@@ -91,6 +91,10 @@ func VerifyManagedRotation(ctx context.Context, appID, primary string, rotation 
 	if policy.AppID != appID || len(policy.ActiveKeyID) != 32 {
 		return false, nil
 	}
+	activeKeyID, err := hex.DecodeString(policy.ActiveKeyID)
+	if err != nil || hex.EncodeToString(activeKeyID) != policy.ActiveKeyID {
+		return false, nil
+	}
 	digest := sha256.Sum256([]byte(strings.ToLower(key)))
 	keyID := hex.EncodeToString(digest[:16])
 	return keyID == policy.ActiveKeyID ||

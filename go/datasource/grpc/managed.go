@@ -267,6 +267,9 @@ func (s *ManagedServer) usesSignatures() bool {
 }
 
 func (s *ManagedServer) signingKeysFor(ctx context.Context, identity AccessTokenIdentity) (SigningKeys, error) {
+	if s.managedSigningKeyRotation != nil && (s.signingKeyResolver != nil || s.signingKeysResolver != nil) {
+		return SigningKeys{}, stderrors.New("configure managed Signing Key rotation in the datasource's per-app key resolver")
+	}
 	if s.signingKeysResolver != nil {
 		keys, err := s.signingKeysResolver(ctx, identity)
 		keys.Primary = strings.TrimSpace(keys.Primary)

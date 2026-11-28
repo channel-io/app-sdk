@@ -83,16 +83,17 @@ export function verifySignature(signature: string, signingKey: string, body: Buf
  *
  * Or use the `SignatureMiddleware` which handles body buffering automatically.
  */
-@Injectable()
-export class SignatureGuard implements CanActivate {
-  private readonly logger = new Logger(SignatureGuard.name);
+class SignatureGuardBase {
+  private readonly logger = new Logger("SignatureGuard");
 
-  constructor(
-    @Inject(CHANNEL_APP_OPTIONS)
-    private readonly options: ChannelAppModuleOptions
-  ) {}
+  protected constructor(protected readonly options: ChannelAppModuleOptions) {}
 
-  canActivate(context: ExecutionContext): boolean | Promise<boolean> {
+  protected verify(context: ExecutionContext): boolean;
+  protected verify(context: ExecutionContext, useManagedPolicy: true): boolean | Promise<boolean>;
+  protected verify(
+    context: ExecutionContext,
+    useManagedPolicy = false
+  ): boolean | Promise<boolean> {
     // Skip if signature verification is disabled
     if (this.options.skipSignatureVerification) {
       return true;
@@ -107,7 +108,10 @@ export class SignatureGuard implements CanActivate {
     }
 
     // Get the signing key (use signingKey if provided, otherwise derive from appSecret)
-    const { signingKeyOverlap, managedSigningKeyRotation } = this.options;
+    const { signingKeyOverlap } = this.options;
+    const managedSigningKeyRotation = useManagedPolicy
+      ? this.options.managedSigningKeyRotation
+      : undefined;
     const signingKey =
       this.options.signingKey ??
       (signingKeyOverlap || managedSigningKeyRotation ? undefined : this.options.appSecret);
@@ -160,14 +164,34 @@ export class SignatureGuard implements CanActivate {
   }
 }
 
+@Injectable()
+export class SignatureGuard extends SignatureGuardBase implements CanActivate {
+  constructor(@Inject(CHANNEL_APP_OPTIONS) options: ChannelAppModuleOptions) {
+    super(options);
+  }
+
+  canActivate(context: ExecutionContext): boolean {
+    if (this.options.managedSigningKeyRotation && !this.options.skipSignatureVerification) {
+      throw new ServiceUnavailableException(
+        "Managed Signing Key rotation requires createSignatureGuard()"
+      );
+    }
+    return this.verify(context);
+  }
+}
+
 /**
  * Factory function to create SignatureGuard with custom options
  * Useful when you need to customize the guard behavior
  */
 export function createSignatureGuard(options?: { skipForRoutes?: string[] }): Type<CanActivate> {
   @Injectable()
-  class ConfigurableSignatureGuard extends SignatureGuard {
-    override canActivate(context: ExecutionContext): boolean | Promise<boolean> {
+  class ConfigurableSignatureGuard extends SignatureGuardBase implements CanActivate {
+    constructor(@Inject(CHANNEL_APP_OPTIONS) options: ChannelAppModuleOptions) {
+      super(options);
+    }
+
+    canActivate(context: ExecutionContext): boolean | Promise<boolean> {
       // Check if route should be skipped
       if (options?.skipForRoutes) {
         const request = context.switchToHttp().getRequest();
@@ -176,7 +200,7 @@ export function createSignatureGuard(options?: { skipForRoutes?: string[] }): Ty
           return true;
         }
       }
-      return super.canActivate(context);
+      return this.verify(context, true);
     }
   }
 

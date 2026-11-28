@@ -36,6 +36,9 @@ func TestManagedPolicyVerifiesOnlyAuthorizedLocalKeys(t *testing.T) {
 	}
 	check(active, true)
 	check(previous, true)
+	policy.ActiveKeyID = strings.Repeat("z", 32)
+	check(previous, false)
+	policy.ActiveKeyID = id(active)
 	policy.RetiringExpiresAt = now
 	check(previous, false)
 	check(active, true)

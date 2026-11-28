@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { aborted } from "node:util";
 import { isRotationSigningKey } from "./signing-key.js";
 
 export interface SigningKeyPolicy {
@@ -25,7 +26,13 @@ export function createSigningKeyPolicyLoader(options: {
   }
   return async () => {
     const signal = AbortSignal.timeout(5_000);
-    const token = await options.getAppAccessToken(signal);
+    const pendingToken = options.getAppAccessToken(signal);
+    const token = await Promise.race([
+      pendingToken,
+      aborted(signal, pendingToken).then(() => {
+        throw signal.reason;
+      }),
+    ]);
     const response = await fetch(endpoint, {
       headers: { authorization: `Bearer ${token}`, "cache-control": "no-store" },
       redirect: "error",

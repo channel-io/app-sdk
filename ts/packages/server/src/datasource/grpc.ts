@@ -191,6 +191,14 @@ export function addDataSourceService(
   handlers: DataSourceServiceHandlers,
   options: DataSourceGrpcOptions = {}
 ): void {
+  if (
+    options.managedSigningKeyRotation &&
+    (options.signingKeyResolver || options.signingKeysResolver)
+  ) {
+    throw new Error(
+      "Configure managed Signing Key rotation in the datasource's per-app key resolver"
+    );
+  }
   if (options.requireAccessToken && !usesSignatures(options) && !options.accessTokenValidator) {
     throw new Error("Datasource access token authentication requires a signing key or validator");
   }

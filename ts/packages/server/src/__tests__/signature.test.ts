@@ -1,8 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createHash, createHmac } from "crypto";
 import { ExecutionContext, UnauthorizedException } from "@nestjs/common";
-import { verifySignature, SignatureGuard, SIGNATURE_HEADER } from "../guards/signature.guard.js";
+import {
+  createSignatureGuard,
+  verifySignature,
+  SignatureGuard,
+  SIGNATURE_HEADER,
+} from "../guards/signature.guard.js";
 import type { ChannelAppModuleOptions } from "../nestjs/types.js";
+import { createSigningKeyPolicyLoader } from "../signing-key-policy.js";
 
 /**
  * Helper: compute HMAC-SHA256 signature the same way Channel App platform does.
@@ -150,18 +156,43 @@ describe("SignatureGuard", () => {
         headers: { [SIGNATURE_HEADER]: computeSignature(key, body) },
         rawBody: body,
       });
-    await expect(guard.canActivate(contextFor(VALID_HEX_KEY))).rejects.toThrow("Invalid signature");
+    const ManagedGuard = createSignatureGuard();
+    const managedGuard = new ManagedGuard(options);
+    expect(() => guard.canActivate(contextFor(primary))).toThrow("requires createSignatureGuard()");
+    await expect(managedGuard.canActivate(contextFor(VALID_HEX_KEY))).rejects.toThrow(
+      "Invalid signature"
+    );
     expect(loadPolicy).not.toHaveBeenCalled();
-    await expect(guard.canActivate(contextFor(retiring))).resolves.toBe(true);
+    await expect(managedGuard.canActivate(contextFor(retiring))).resolves.toBe(true);
     policy.retiringExpiresAt = new Date(0).toISOString();
-    await expect(guard.canActivate(contextFor(retiring))).rejects.toThrow("Invalid signature");
-    await expect(guard.canActivate(contextFor(primary))).resolves.toBe(true);
+    await expect(managedGuard.canActivate(contextFor(retiring))).rejects.toThrow(
+      "Invalid signature"
+    );
+    await expect(managedGuard.canActivate(contextFor(primary))).resolves.toBe(true);
     policy.appId = "other";
-    await expect(guard.canActivate(contextFor(primary))).rejects.toThrow("Invalid signature");
+    await expect(managedGuard.canActivate(contextFor(primary))).rejects.toThrow(
+      "Invalid signature"
+    );
     loadPolicy.mockRejectedValue(new Error("unavailable"));
-    await expect(guard.canActivate(contextFor(primary))).rejects.toThrow(
+    await expect(managedGuard.canActivate(contextFor(primary))).rejects.toThrow(
       "Signing Key policy unavailable"
     );
+  });
+
+  it("bounds token acquisition even when the configured provider ignores the signal", async () => {
+    const controller = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+    try {
+      const load = createSigningKeyPolicyLoader({
+        appStoreUrl: "https://fixture.invalid",
+        getAppAccessToken: () => new Promise(() => {}),
+      });
+      const lookup = load();
+      controller.abort(new Error("deadline exceeded"));
+      await expect(lookup).rejects.toThrow("deadline exceeded");
+    } finally {
+      timeout.mockRestore();
+    }
   });
 
   it("should throw when X-Signature header is missing", () => {
