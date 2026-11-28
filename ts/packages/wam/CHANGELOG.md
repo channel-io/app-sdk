@@ -1,5 +1,11 @@
 # @channel.io/app-sdk-wam
 
+## 0.47.0
+
+### Patch Changes
+
+- @channel.io/app-sdk-core@0.47.0
+
 ## 0.46.0
 
 ### Patch Changes

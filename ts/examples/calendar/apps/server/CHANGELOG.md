@@ -1,5 +1,13 @@
 # @calendar-example/server
 
+## 0.0.44
+
+### Patch Changes
+
+- Updated dependencies [9d69783]
+  - @channel.io/app-sdk-server@0.47.0
+  - @channel.io/app-sdk-core@0.47.0
+
 ## 0.0.43
 
 ### Patch Changes

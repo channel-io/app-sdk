@@ -1,5 +1,15 @@
 # @channel.io/app-sdk-server
 
+## 0.47.0
+
+### Minor Changes
+
+- 9d69783: Support a time-limited second signing key for Function and datasource requests. A datasource configured to require token authentication must provide a signing key or an access-token validator.
+
+### Patch Changes
+
+- @channel.io/app-sdk-core@0.47.0
+
 ## 0.46.0
 
 ### Minor Changes
