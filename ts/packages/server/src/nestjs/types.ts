@@ -1,4 +1,5 @@
 import type { DynamicModule, Type, ForwardReference, InjectionToken } from "@nestjs/common";
+import type { SigningKeyOverlap } from "../signing-key.js";
 import type { TokenCacheStorage } from "../token/types.js";
 
 /**
@@ -57,6 +58,8 @@ export interface ChannelAppModuleOptions {
    * This should be the 64-character hex string from your app settings
    */
   signingKey?: string;
+  /** Temporarily verify with the old key after configuring the new signingKey. */
+  signingKeyOverlap?: SigningKeyOverlap;
   /**
    * Skip signature verification (for development/testing only)
    * WARNING: Never enable this in production!

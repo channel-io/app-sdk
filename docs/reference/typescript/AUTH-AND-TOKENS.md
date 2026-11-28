@@ -27,6 +27,8 @@ Channel client or system → AppStore → signed PUT /functions/:version → app
 
 AppStore sends `x-signature`, calculated as HMAC-SHA256 over the exact raw request body with the hex-encoded Signing Key and encoded as Base64. Verify it before trusting `method`, `params`, or `context`. Do not parse and re-serialize JSON before verification because that changes the signed bytes.
 
+To rotate a key, deploy `signingKey: newKey` with `signingKeyOverlap: { key: oldKey, expiresAt }` on every receiver before activating the new key in AppStore. Pass a `Date` for `expiresAt`. At that time only the new key is accepted. Datasource gRPC uses the same static options or an app-scoped `signingKeysResolver` returning `{ primary, overlap }`. Remove the old key from the deployment after the transition. Datasource configurations using `requireAccessToken: true` must also provide a signing key, a signing-key resolver, or an `accessTokenValidator` before registering the service.
+
 For NestJS, enable raw-body capture and install the SDK guard:
 
 ```ts

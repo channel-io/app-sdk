@@ -7,7 +7,8 @@ import {
   Inject,
   type Type,
 } from "@nestjs/common";
-import { createHmac, timingSafeEqual } from "crypto";
+import { timingSafeEqual } from "node:crypto";
+import { activeOverlapKey, isRotationSigningKey, signingKeyDigest } from "../signing-key.js";
 import { CHANNEL_APP_OPTIONS, type ChannelAppModuleOptions } from "../nestjs/types.js";
 
 /**
@@ -31,15 +32,9 @@ export const SIGNATURE_HEADER = "x-signature";
  */
 export function verifySignature(signature: string, signingKey: string, body: Buffer): boolean {
   try {
-    // Decode the signing key from hex format
-    const keyBuffer = Buffer.from(signingKey, "hex");
-
-    // Create HMAC-SHA256 hash
-    const hmac = createHmac("sha256", keyBuffer);
-    hmac.update(body);
-
-    // Get Base64 encoded signature
-    const computedSignature = hmac.digest("base64");
+    const digest = signingKeyDigest(signingKey, body);
+    if (!digest) return false;
+    const computedSignature = digest.toString("base64");
 
     // Use timing-safe comparison to prevent timing attacks
     const signatureBuffer = Buffer.from(signature, "utf-8");
@@ -110,9 +105,11 @@ export class SignatureGuard implements CanActivate {
     }
 
     // Get the signing key (use signingKey if provided, otherwise derive from appSecret)
-    const signingKey = this.options.signingKey ?? this.options.appSecret;
+    const { signingKeyOverlap } = this.options;
+    const signingKey =
+      this.options.signingKey ?? (signingKeyOverlap ? undefined : this.options.appSecret);
 
-    if (!signingKey) {
+    if (!signingKey || (signingKeyOverlap && !isRotationSigningKey(signingKey))) {
       this.logger.error("No signing key configured");
       throw new UnauthorizedException("Signature verification not configured");
     }
@@ -124,7 +121,10 @@ export class SignatureGuard implements CanActivate {
       throw new UnauthorizedException("Cannot verify signature - raw body not available");
     }
 
-    const isValid = verifySignature(signature, signingKey, rawBody);
+    const overlapKey = activeOverlapKey(signingKeyOverlap);
+    const isValid =
+      verifySignature(signature, signingKey, rawBody) ||
+      (overlapKey !== undefined && verifySignature(signature, overlapKey, rawBody));
 
     if (!isValid) {
       this.logger.warn("Invalid signature");
