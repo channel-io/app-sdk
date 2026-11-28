@@ -1,3 +1,4 @@
+import type { ManagedSigningKeyRotation } from "../signing-key-policy.js";
 import type { SigningKeyOverlap } from "../signing-key.js";
 
 export const DataSourceErrorCode = {
@@ -188,6 +189,7 @@ export type DataSourceSigningKeyResolver = (
 export interface DataSourceSigningKeys {
   primary: string;
   overlap?: SigningKeyOverlap;
+  managedRotation?: ManagedSigningKeyRotation;
 }
 
 export type DataSourceSigningKeysResolver = (
@@ -238,6 +240,7 @@ export interface DataSourceGrpcOptions {
   signingKey?: string;
   signingKeyResolver?: DataSourceSigningKeyResolver;
   signingKeyOverlap?: SigningKeyOverlap;
+  managedSigningKeyRotation?: ManagedSigningKeyRotation;
   /** Takes precedence over static keys and signingKeyResolver. */
   signingKeysResolver?: DataSourceSigningKeysResolver;
   accessTokenValidator?: DataSourceAccessTokenValidator;

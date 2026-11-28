@@ -19,6 +19,12 @@ export * from "./appstore/index.js";
 // Export guards and middleware
 export * from "./guards/index.js";
 export type { SigningKeyOverlap } from "./signing-key.js";
+export {
+  createSigningKeyPolicyLoader,
+  type ManagedSigningKeyRotation,
+  type SigningKeyPolicy,
+  type SigningKeyPolicyLoader,
+} from "./signing-key-policy.js";
 
 // Export native function client
 export * from "./native/index.js";

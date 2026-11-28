@@ -3,11 +3,13 @@ import {
   CanActivate,
   ExecutionContext,
   UnauthorizedException,
+  ServiceUnavailableException,
   Logger,
   Inject,
   type Type,
 } from "@nestjs/common";
 import { timingSafeEqual } from "node:crypto";
+import { verifyManagedSigningKey } from "../signing-key-policy.js";
 import { activeOverlapKey, isRotationSigningKey, signingKeyDigest } from "../signing-key.js";
 import { CHANNEL_APP_OPTIONS, type ChannelAppModuleOptions } from "../nestjs/types.js";
 
@@ -90,7 +92,7 @@ export class SignatureGuard implements CanActivate {
     private readonly options: ChannelAppModuleOptions
   ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  canActivate(context: ExecutionContext): boolean | Promise<boolean> {
     // Skip if signature verification is disabled
     if (this.options.skipSignatureVerification) {
       return true;
@@ -105,9 +107,10 @@ export class SignatureGuard implements CanActivate {
     }
 
     // Get the signing key (use signingKey if provided, otherwise derive from appSecret)
-    const { signingKeyOverlap } = this.options;
+    const { signingKeyOverlap, managedSigningKeyRotation } = this.options;
     const signingKey =
-      this.options.signingKey ?? (signingKeyOverlap ? undefined : this.options.appSecret);
+      this.options.signingKey ??
+      (signingKeyOverlap || managedSigningKeyRotation ? undefined : this.options.appSecret);
 
     if (!signingKey || (signingKeyOverlap && !isRotationSigningKey(signingKey))) {
       this.logger.error("No signing key configured");
@@ -121,11 +124,29 @@ export class SignatureGuard implements CanActivate {
       throw new UnauthorizedException("Cannot verify signature - raw body not available");
     }
 
+    if (managedSigningKeyRotation) {
+      return verifyManagedSigningKey(
+        this.options.appId,
+        signingKey,
+        managedSigningKeyRotation,
+        (key) => verifySignature(signature, key, rawBody)
+      ).then(
+        (valid) => this.requireValidSignature(valid),
+        () => {
+          throw new ServiceUnavailableException("Signing Key policy unavailable");
+        }
+      );
+    }
+
     const overlapKey = activeOverlapKey(signingKeyOverlap);
     const isValid =
       verifySignature(signature, signingKey, rawBody) ||
       (overlapKey !== undefined && verifySignature(signature, overlapKey, rawBody));
 
+    return this.requireValidSignature(isValid);
+  }
+
+  private requireValidSignature(isValid: boolean): true {
     if (!isValid) {
       this.logger.warn("Invalid signature");
       throw new UnauthorizedException("Invalid signature");
@@ -146,7 +167,7 @@ export class SignatureGuard implements CanActivate {
 export function createSignatureGuard(options?: { skipForRoutes?: string[] }): Type<CanActivate> {
   @Injectable()
   class ConfigurableSignatureGuard extends SignatureGuard {
-    override canActivate(context: ExecutionContext): boolean {
+    override canActivate(context: ExecutionContext): boolean | Promise<boolean> {
       // Check if route should be skipped
       if (options?.skipForRoutes) {
         const request = context.switchToHttp().getRequest();

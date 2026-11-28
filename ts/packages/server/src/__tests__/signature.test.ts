@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { createHmac } from "crypto";
+import { createHash, createHmac } from "crypto";
 import { ExecutionContext, UnauthorizedException } from "@nestjs/common";
 import { verifySignature, SignatureGuard, SIGNATURE_HEADER } from "../guards/signature.guard.js";
 import type { ChannelAppModuleOptions } from "../nestjs/types.js";
@@ -128,6 +128,40 @@ describe("SignatureGuard", () => {
     options.signingKeyOverlap.expiresAt = new Date(now - 60_000);
     expect(guard.canActivate(contextFor(newKey))).toBe(true);
     expect(() => guard.canActivate(contextFor(oldKey))).toThrow("Invalid signature");
+  });
+
+  it("accepts only the keys in the App Store policy for this app", async () => {
+    const primary = "cd".repeat(32);
+    const retiring = "ef".repeat(32);
+    const body = Buffer.from("{}");
+    const keyId = (key: string) => createHash("sha256").update(key).digest("hex").slice(0, 32);
+    const policy = {
+      appId: options.appId,
+      activeKeyId: keyId(primary),
+      retiringKeyId: keyId(retiring),
+      retiringExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+    };
+    const loadPolicy = vi.fn().mockResolvedValue(policy);
+    options.signingKey = primary;
+    options.signingKeyOverlap = { key: retiring, expiresAt: new Date(Date.now() + 60_000) };
+    options.managedSigningKeyRotation = { candidateKey: retiring, loadPolicy };
+    const contextFor = (key: string) =>
+      createMockExecutionContext({
+        headers: { [SIGNATURE_HEADER]: computeSignature(key, body) },
+        rawBody: body,
+      });
+    await expect(guard.canActivate(contextFor(VALID_HEX_KEY))).rejects.toThrow("Invalid signature");
+    expect(loadPolicy).not.toHaveBeenCalled();
+    await expect(guard.canActivate(contextFor(retiring))).resolves.toBe(true);
+    policy.retiringExpiresAt = new Date(0).toISOString();
+    await expect(guard.canActivate(contextFor(retiring))).rejects.toThrow("Invalid signature");
+    await expect(guard.canActivate(contextFor(primary))).resolves.toBe(true);
+    policy.appId = "other";
+    await expect(guard.canActivate(contextFor(primary))).rejects.toThrow("Invalid signature");
+    loadPolicy.mockRejectedValue(new Error("unavailable"));
+    await expect(guard.canActivate(contextFor(primary))).rejects.toThrow(
+      "Signing Key policy unavailable"
+    );
   });
 
   it("should throw when X-Signature header is missing", () => {
