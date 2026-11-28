@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/channel-io/app-sdk/go/internal/signingkey"
+	"github.com/channel-io/app-sdk/go/signing"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -28,12 +29,13 @@ const (
 type StopHook func(ctx context.Context) error
 
 type ManagedServerConfig struct {
-	Enabled            bool
-	Port               string
-	AuthToken          string
-	SigningKey         string
-	SigningKeyResolver SigningKeyResolver
-	SigningKeyOverlap  SigningKeyOverlap
+	Enabled                   bool
+	Port                      string
+	AuthToken                 string
+	SigningKey                string
+	SigningKeyResolver        SigningKeyResolver
+	SigningKeyOverlap         SigningKeyOverlap
+	ManagedSigningKeyRotation *signing.ManagedRotation
 	// SigningKeysResolver supplies both keys for one identity. It takes precedence over static keys and SigningKeyResolver.
 	SigningKeysResolver  SigningKeysResolver
 	AccessTokenValidator AccessTokenValidator
@@ -47,20 +49,21 @@ type ManagedServerConfig struct {
 }
 
 type ManagedServer struct {
-	enabled              bool
-	port                 string
-	auth                 datasourceAuth
-	signingKey           string
-	signingKeyResolver   SigningKeyResolver
-	signingKeyOverlap    SigningKeyOverlap
-	signingKeysResolver  SigningKeysResolver
-	accessTokenValidator AccessTokenValidator
-	authRequired         bool
-	server               *grpc.Server
-	health               *health.Server
-	stopHooks            []StopHook
-	gracefulStopTimeout  time.Duration
-	logger               *slog.Logger
+	enabled                   bool
+	port                      string
+	auth                      datasourceAuth
+	signingKey                string
+	signingKeyResolver        SigningKeyResolver
+	signingKeyOverlap         SigningKeyOverlap
+	managedSigningKeyRotation *signing.ManagedRotation
+	signingKeysResolver       SigningKeysResolver
+	accessTokenValidator      AccessTokenValidator
+	authRequired              bool
+	server                    *grpc.Server
+	health                    *health.Server
+	stopHooks                 []StopHook
+	gracefulStopTimeout       time.Duration
+	logger                    *slog.Logger
 }
 
 func NewManagedServer(handler ExecuteQueryHandler, cfg ManagedServerConfig) *ManagedServer {
@@ -86,20 +89,21 @@ func NewManagedServer(handler ExecuteQueryHandler, cfg ManagedServerConfig) *Man
 		grpc.MaxSendMsgSize(sendSize),
 	)
 	managed := &ManagedServer{
-		enabled:              cfg.Enabled,
-		port:                 strings.TrimSpace(cfg.Port),
-		auth:                 newDatasourceAuth(cfg.AuthToken),
-		signingKey:           strings.TrimSpace(cfg.SigningKey),
-		signingKeyResolver:   cfg.SigningKeyResolver,
-		signingKeyOverlap:    cfg.SigningKeyOverlap,
-		signingKeysResolver:  cfg.SigningKeysResolver,
-		accessTokenValidator: cfg.AccessTokenValidator,
-		authRequired:         cfg.AuthRequired,
-		server:               grpcServer,
-		health:               health.NewServer(),
-		stopHooks:            append([]StopHook(nil), cfg.StopHooks...),
-		gracefulStopTimeout:  timeout,
-		logger:               logger,
+		enabled:                   cfg.Enabled,
+		port:                      strings.TrimSpace(cfg.Port),
+		auth:                      newDatasourceAuth(cfg.AuthToken),
+		signingKey:                strings.TrimSpace(cfg.SigningKey),
+		signingKeyResolver:        cfg.SigningKeyResolver,
+		signingKeyOverlap:         cfg.SigningKeyOverlap,
+		managedSigningKeyRotation: cfg.ManagedSigningKeyRotation,
+		signingKeysResolver:       cfg.SigningKeysResolver,
+		accessTokenValidator:      cfg.AccessTokenValidator,
+		authRequired:              cfg.AuthRequired,
+		server:                    grpcServer,
+		health:                    health.NewServer(),
+		stopHooks:                 append([]StopHook(nil), cfg.StopHooks...),
+		gracefulStopTimeout:       timeout,
+		logger:                    logger,
 	}
 
 	options := append([]Option(nil), cfg.ServerOptions...)
@@ -123,6 +127,9 @@ func (s *ManagedServer) Start(ctx context.Context) error {
 	}
 	if s.authRequired && !s.auth.enabled && !s.usesSignatures() && s.accessTokenValidator == nil {
 		return fmt.Errorf("datasource gRPC auth is required")
+	}
+	if err := s.validateSigningKeyConfiguration(); err != nil {
+		return err
 	}
 
 	listener, err := net.Listen("tcp", ":"+s.port)
@@ -217,8 +224,20 @@ func (s *ManagedServer) withAccessTokenIdentity(req *ExecuteQueryRequest, stream
 			return nil, status.Error(codes.Unauthenticated, "missing datasource signature")
 		}
 		payload, err := DataSourceSignaturePayload(req, token)
-		if err != nil || (!verifyDataSourceSignaturePayload(signature, keys.Primary, payload) &&
-			!(keys.Overlap.Active(time.Now()) && verifyDataSourceSignaturePayload(signature, keys.Overlap.Key, payload))) {
+		if err != nil {
+			return nil, status.Error(codes.Unauthenticated, "invalid datasource signature")
+		}
+		verify := func(key string) bool { return verifyDataSourceSignaturePayload(signature, key, payload) }
+		var valid bool
+		if keys.ManagedRotation != nil {
+			valid, err = signing.VerifyManagedRotation(stream.Context(), identity.AppID, keys.Primary, *keys.ManagedRotation, verify)
+			if err != nil {
+				return nil, status.Error(codes.Unavailable, "Signing Key policy unavailable")
+			}
+		} else {
+			valid = verify(keys.Primary) || (keys.Overlap.Active(time.Now()) && verify(keys.Overlap.Key))
+		}
+		if !valid {
 			return nil, status.Error(codes.Unauthenticated, "invalid datasource signature")
 		}
 	}
@@ -247,10 +266,20 @@ func (s *ManagedServer) parseAccessTokenIdentity(token string) (AccessTokenIdent
 
 func (s *ManagedServer) usesSignatures() bool {
 	return s.signingKey != "" || s.signingKeyOverlap != (SigningKeyOverlap{}) ||
-		s.signingKeyResolver != nil || s.signingKeysResolver != nil
+		s.signingKeyResolver != nil || s.signingKeysResolver != nil || s.managedSigningKeyRotation != nil
+}
+
+func (s *ManagedServer) validateSigningKeyConfiguration() error {
+	if s.managedSigningKeyRotation != nil && (s.signingKeyResolver != nil || s.signingKeysResolver != nil) {
+		return stderrors.New("configure managed Signing Key rotation in the datasource's per-app key resolver")
+	}
+	return nil
 }
 
 func (s *ManagedServer) signingKeysFor(ctx context.Context, identity AccessTokenIdentity) (SigningKeys, error) {
+	if err := s.validateSigningKeyConfiguration(); err != nil {
+		return SigningKeys{}, err
+	}
 	if s.signingKeysResolver != nil {
 		keys, err := s.signingKeysResolver(ctx, identity)
 		keys.Primary = strings.TrimSpace(keys.Primary)
@@ -261,7 +290,7 @@ func (s *ManagedServer) signingKeysFor(ctx context.Context, identity AccessToken
 		// A shared fallback must never authenticate an identity selected by a per-app resolver.
 		return SigningKeys{Primary: strings.TrimSpace(key)}, err
 	}
-	return SigningKeys{Primary: s.signingKey, Overlap: s.signingKeyOverlap}, nil
+	return SigningKeys{Primary: s.signingKey, Overlap: s.signingKeyOverlap, ManagedRotation: s.managedSigningKeyRotation}, nil
 }
 
 type executeQueryServerWithContext struct {

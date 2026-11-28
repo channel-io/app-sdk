@@ -1,5 +1,6 @@
 import * as grpc from "@grpc/grpc-js";
 import protobuf from "protobufjs";
+import { verifyManagedSigningKey } from "../signing-key-policy.js";
 import { activeOverlapKey, isRotationSigningKey, verifyBase64Signature } from "../signing-key.js";
 import { dataSourceSignaturePayload, parseJWTAccessTokenUnverified } from "./auth.js";
 import {
@@ -190,6 +191,14 @@ export function addDataSourceService(
   handlers: DataSourceServiceHandlers,
   options: DataSourceGrpcOptions = {}
 ): void {
+  if (
+    options.managedSigningKeyRotation &&
+    (options.signingKeyResolver || options.signingKeysResolver)
+  ) {
+    throw new Error(
+      "Configure managed Signing Key rotation in the datasource's per-app key resolver"
+    );
+  }
   if (options.requireAccessToken && !usesSignatures(options) && !options.accessTokenValidator) {
     throw new Error("Datasource access token authentication requires a signing key or validator");
   }
@@ -228,11 +237,14 @@ async function handleExecuteQuery(
   const context = createExecuteQueryContext(call.metadata);
   const authResult = await authenticateExecuteQuery(call.request, context, options);
   if (authResult.error) {
+    const { error, policyUnavailable } = authResult;
     writeTerminalError(
       call,
-      errorChunk(DataSourceErrorCode.Unauthenticated, authResult.error.message),
-      grpc.status.UNAUTHENTICATED,
-      authResult.error.message
+      policyUnavailable
+        ? errorChunk(DataSourceErrorCode.Unavailable, error.message, { retryable: true })
+        : errorChunk(DataSourceErrorCode.Unauthenticated, error.message),
+      policyUnavailable ? grpc.status.UNAVAILABLE : grpc.status.UNAUTHENTICATED,
+      error.message
     );
     return;
   }
@@ -252,6 +264,7 @@ async function handleExecuteQuery(
 interface ExecuteQueryAuthResult {
   context: ExecuteQueryContext;
   error?: Error;
+  policyUnavailable?: boolean;
 }
 
 async function authenticateExecuteQuery(
@@ -299,13 +312,28 @@ async function authenticateExecuteQuery(
     }
     const requestBytes = serializeMessage(messageTypes.ExecuteQueryRequest, request);
     const payload = dataSourceSignaturePayload(requestBytes, accessToken);
-    const overlapKey = activeOverlapKey(keys.overlap);
-    if (
-      !verifyBase64Signature(signature, keys.primary, payload) &&
-      !(overlapKey && verifyBase64Signature(signature, overlapKey, payload))
-    ) {
-      return { context, error: new Error("invalid datasource signature") };
+    const verify = (key: string) => verifyBase64Signature(signature, key, payload);
+    let valid: boolean;
+    if (keys.managedRotation) {
+      try {
+        valid = await verifyManagedSigningKey(
+          identity.appId,
+          keys.primary,
+          keys.managedRotation,
+          verify
+        );
+      } catch {
+        return {
+          context,
+          error: new Error("Signing Key policy unavailable"),
+          policyUnavailable: true,
+        };
+      }
+    } else {
+      const overlapKey = activeOverlapKey(keys.overlap);
+      valid = verify(keys.primary) || Boolean(overlapKey && verify(overlapKey));
     }
+    if (!valid) return { context, error: new Error("invalid datasource signature") };
   }
 
   try {
@@ -330,6 +358,7 @@ function usesSignatures(options: DataSourceGrpcOptions): boolean {
   return (
     Boolean(options.signingKey?.trim()) ||
     options.signingKeyOverlap !== undefined ||
+    options.managedSigningKeyRotation !== undefined ||
     options.signingKeyResolver !== undefined ||
     options.signingKeysResolver !== undefined
   );
@@ -344,6 +373,9 @@ async function resolveSigningKeys(
   if (options.signingKeyResolver) {
     // Do not authenticate a per-app identity with a shared fallback key.
     return { primary: await options.signingKeyResolver(identity) };
+  }
+  if (options.managedSigningKeyRotation) {
+    return { primary: staticSigningKey, managedRotation: options.managedSigningKeyRotation };
   }
   return options.signingKeyOverlap
     ? { primary: staticSigningKey, overlap: options.signingKeyOverlap }

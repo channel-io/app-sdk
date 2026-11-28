@@ -61,6 +61,8 @@ An empty Signing Key disables validation, so reject missing configuration at pro
 
 To rotate a key, deploy `WithSignatureRotation(newKey, oldKey, expiresAt)` on every receiver before activating the new key in AppStore. The expiry is exclusive, and only the new key is accepted after it. For datasource gRPC, use `ManagedServerConfig.SigningKey` with `SigningKeyOverlap`, or return both keys from `SigningKeysResolver` for the current app identity. Remove the old key from the deployment after the transition.
 
+For App Store-managed rotations, use `WithManagedSignature(appID, currentKey, signing.ManagedRotation{CandidateKey: newKey, LoadPolicy: loader})` before activation. Obtain the loader from `signing.NewPolicyLoader` with a trusted App Store HTTPS origin and an app access-token provider such as `native.TokenManager`. Datasource receivers can set `ManagedSigningKeyRotation` or return `ManagedRotation` in a per-app `SigningKeysResolver`. The managed verifier checks the live policy and denies formerly valid keys after expiry or retirement.
+
 ## Auto-Registration
 
 `server.WithAutoRegister()` creates a registrar from `appsdk.Options`. Standard Extension builders declare their registration targets. Apps with only standalone Functions register the fallback `core:v1` target.

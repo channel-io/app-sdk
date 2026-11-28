@@ -29,6 +29,8 @@ AppStore sends `x-signature`, calculated as HMAC-SHA256 over the exact raw reque
 
 To rotate a key, deploy `signingKey: newKey` with `signingKeyOverlap: { key: oldKey, expiresAt }` on every receiver before activating the new key in AppStore. Pass a `Date` for `expiresAt`. At that time only the new key is accepted. Datasource gRPC uses the same static options or an app-scoped `signingKeysResolver` returning `{ primary, overlap }`. Remove the old key from the deployment after the transition. Datasource configurations using `requireAccessToken: true` must also provide a signing key, a signing-key resolver, or an `accessTokenValidator` before registering the service.
 
+For App Store-managed rotations, use `createSignatureGuard()` for NestJS and set `managedSigningKeyRotation: { candidateKey, loadPolicy }` alongside your current local `signingKey`. Configure both keys before activation. Build the loader with `createSigningKeyPolicyLoader` and a cached app access-token provider. Datasource receivers with a shared static key can set the same option. Receivers with per-app resolution return `managedRotation` from their plural key resolver for each managed app. The SDK checks the exact app and signer ID, denies a key absent from the current policy, and returns a service-unavailable error if it cannot verify the policy. A local overlap deadline does not extend a managed policy.
+
 For NestJS, enable raw-body capture and install the SDK guard:
 
 ```ts
@@ -42,7 +44,7 @@ const app = await NestFactory.create(AppModule, { rawBody: true });
     MyFunctions,
     {
       provide: APP_GUARD,
-      useFactory: () => new SignatureGuard(channelAppOptions),
+      useClass: createSignatureGuard(),
     },
   ],
 })

@@ -7,6 +7,7 @@ import (
 	"github.com/channel-io/app-sdk/go/appsdk"
 	"github.com/channel-io/app-sdk/go/native"
 	sdkgin "github.com/channel-io/app-sdk/go/server/gin"
+	"github.com/channel-io/app-sdk/go/signing"
 )
 
 type Option func(*config)
@@ -62,6 +63,11 @@ func WithSignature(signingKey string) Option {
 // WithSignatureRotation accepts the old verification key until expiresAt.
 func WithSignatureRotation(newKey, oldKey string, expiresAt time.Time) Option {
 	return ginOption(sdkgin.WithSignatureRotation(newKey, oldKey, expiresAt))
+}
+
+// WithManagedSignature verifies against the live App Store policy.
+func WithManagedSignature(appID, primaryKey string, rotation signing.ManagedRotation) Option {
+	return ginOption(sdkgin.WithManagedSignature(appID, primaryKey, rotation))
 }
 
 func WithSignatureError(status int, body any) Option {

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/channel-io/app-sdk/go/internal/signingkey"
+	"github.com/channel-io/app-sdk/go/signing"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/proto"
 )
@@ -45,8 +46,9 @@ type SigningKeyOverlap = signingkey.Overlap
 
 // SigningKeys contains the primary verification key and an optional expiring second key.
 type SigningKeys struct {
-	Primary string
-	Overlap SigningKeyOverlap
+	Primary         string
+	Overlap         SigningKeyOverlap
+	ManagedRotation *signing.ManagedRotation
 }
 
 type SigningKeysResolver func(ctx context.Context, identity AccessTokenIdentity) (SigningKeys, error)

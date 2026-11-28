@@ -1,4 +1,5 @@
 import type { DynamicModule, Type, ForwardReference, InjectionToken } from "@nestjs/common";
+import type { ManagedSigningKeyRotation } from "../signing-key-policy.js";
 import type { SigningKeyOverlap } from "../signing-key.js";
 import type { TokenCacheStorage } from "../token/types.js";
 
@@ -60,6 +61,8 @@ export interface ChannelAppModuleOptions {
   signingKey?: string;
   /** Temporarily verify with the old key after configuring the new signingKey. */
   signingKeyOverlap?: SigningKeyOverlap;
+  /** Verify local keys against the live policy. Takes precedence over a local overlap. */
+  managedSigningKeyRotation?: ManagedSigningKeyRotation;
   /**
    * Skip signature verification (for development/testing only)
    * WARNING: Never enable this in production!
