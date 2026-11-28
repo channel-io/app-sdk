@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { verifyBase64Signature } from "../signing-key.js";
 import type { DataSourceAccessTokenIdentity } from "./types.js";
 
 interface JWTHeader {
@@ -102,11 +103,11 @@ export function verifyDataSourceSignature(
   accessToken: string
 ): boolean {
   try {
-    const key = Buffer.from(signingKey.trim(), "hex");
-    const payload = dataSourceSignaturePayload(serializedRequest, accessToken);
-    const expected = createHmac("sha256", key).update(payload).digest();
-    const actual = Buffer.from(signature.trim(), "base64");
-    return expected.length === actual.length && timingSafeEqual(expected, actual);
+    return verifyBase64Signature(
+      signature,
+      signingKey.trim(),
+      dataSourceSignaturePayload(serializedRequest, accessToken)
+    );
   } catch {
     return false;
   }

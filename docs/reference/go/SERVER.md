@@ -59,6 +59,8 @@ Use `sdkgin.WithEngine` with `sdkgin.NewServer` when the SDK should mount and ru
 
 An empty Signing Key disables validation, so reject missing configuration at process startup instead of passing an empty value in production. `WithSignatureError` can customize the HTTP status and body, but it must not reveal secrets or request content.
 
+To rotate a key, deploy `WithSignatureRotation(newKey, oldKey, expiresAt)` on every receiver before activating the new key in AppStore. The expiry is exclusive, and only the new key is accepted after it. For datasource gRPC, use `ManagedServerConfig.SigningKey` with `SigningKeyOverlap`, or return both keys from `SigningKeysResolver` for the current app identity. Remove the old key from the deployment after the transition.
+
 ## Auto-Registration
 
 `server.WithAutoRegister()` creates a registrar from `appsdk.Options`. Standard Extension builders declare their registration targets. Apps with only standalone Functions register the fallback `core:v1` target.

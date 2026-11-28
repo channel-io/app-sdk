@@ -112,6 +112,39 @@ func TestHandlerRejectsInvalidSignature(t *testing.T) {
 	}
 }
 
+func TestHandlerVerifiesSigningKeyRotation(t *testing.T) {
+	ginlib.SetMode(ginlib.TestMode)
+	newKey, oldKey := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
+	body := []byte(`{"method":"extension.test.echo","params":{"message":"hello"}}`)
+	for _, test := range []struct {
+		name    string
+		primary string
+		key     string
+		window  time.Duration
+		want    int
+	}{
+		{"new key", newKey, newKey, time.Hour, http.StatusOK},
+		{"previous key", newKey, oldKey, time.Hour, http.StatusOK},
+		{"expired previous key", newKey, oldKey, -time.Hour, http.StatusUnauthorized},
+		{"new key after expiry", newKey, newKey, -time.Hour, http.StatusOK},
+		{"unconfigured key", newKey, strings.Repeat("ef", 32), time.Hour, http.StatusUnauthorized},
+		{"missing primary", "", oldKey, time.Hour, http.StatusUnauthorized},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			handler := sdkgin.New(newEchoApp(t), sdkgin.WithSignatureRotation(test.primary, oldKey, time.Now().Add(test.window)))
+			req := httptest.NewRequest(http.MethodPut, "/functions/v1", bytes.NewReader(body))
+			req.Header.Set("x-signature", sign(test.key, body))
+			rec := httptest.NewRecorder()
+			ctx, _ := ginlib.CreateTestContext(rec)
+			ctx.Request = req
+			handler.Handle(ctx)
+			if rec.Code != test.want {
+				t.Fatalf("expected %d, got %d", test.want, rec.Code)
+			}
+		})
+	}
+}
+
 func TestHandlerUsesCustomSignatureError(t *testing.T) {
 	ginlib.SetMode(ginlib.TestMode)
 	handler := sdkgin.New(newEchoApp(t),

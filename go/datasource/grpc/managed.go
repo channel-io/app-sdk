@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/channel-io/app-sdk/go/internal/signingkey"
+
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/health"
@@ -26,11 +28,14 @@ const (
 type StopHook func(ctx context.Context) error
 
 type ManagedServerConfig struct {
-	Enabled              bool
-	Port                 string
-	AuthToken            string
-	SigningKey           string
-	SigningKeyResolver   SigningKeyResolver
+	Enabled            bool
+	Port               string
+	AuthToken          string
+	SigningKey         string
+	SigningKeyResolver SigningKeyResolver
+	SigningKeyOverlap  SigningKeyOverlap
+	// SigningKeysResolver supplies both keys for one identity. It takes precedence over static keys and SigningKeyResolver.
+	SigningKeysResolver  SigningKeysResolver
 	AccessTokenValidator AccessTokenValidator
 	AuthRequired         bool
 	Logger               *slog.Logger
@@ -47,6 +52,8 @@ type ManagedServer struct {
 	auth                 datasourceAuth
 	signingKey           string
 	signingKeyResolver   SigningKeyResolver
+	signingKeyOverlap    SigningKeyOverlap
+	signingKeysResolver  SigningKeysResolver
 	accessTokenValidator AccessTokenValidator
 	authRequired         bool
 	server               *grpc.Server
@@ -84,6 +91,8 @@ func NewManagedServer(handler ExecuteQueryHandler, cfg ManagedServerConfig) *Man
 		auth:                 newDatasourceAuth(cfg.AuthToken),
 		signingKey:           strings.TrimSpace(cfg.SigningKey),
 		signingKeyResolver:   cfg.SigningKeyResolver,
+		signingKeyOverlap:    cfg.SigningKeyOverlap,
+		signingKeysResolver:  cfg.SigningKeysResolver,
 		accessTokenValidator: cfg.AccessTokenValidator,
 		authRequired:         cfg.AuthRequired,
 		server:               grpcServer,
@@ -112,7 +121,7 @@ func (s *ManagedServer) Start(ctx context.Context) error {
 	if s.port == "" {
 		return fmt.Errorf("datasource gRPC port is required when server is enabled")
 	}
-	if s.authRequired && !s.auth.enabled && s.signingKey == "" && s.signingKeyResolver == nil && s.accessTokenValidator == nil {
+	if s.authRequired && !s.auth.enabled && !s.usesSignatures() && s.accessTokenValidator == nil {
 		return fmt.Errorf("datasource gRPC auth is required")
 	}
 
@@ -172,7 +181,7 @@ func (s *ManagedServer) runStopHooks(ctx context.Context) error {
 
 func (s *ManagedServer) withAuth(handler ExecuteQueryHandler) ExecuteQueryHandler {
 	return func(req *ExecuteQueryRequest, stream ExecuteQueryServer) error {
-		if s.signingKey != "" || s.signingKeyResolver != nil || s.accessTokenValidator != nil {
+		if s.usesSignatures() || s.accessTokenValidator != nil {
 			authenticatedStream, err := s.withAccessTokenIdentity(req, stream)
 			if err != nil {
 				return SendErrorAndReturn(stream, err)
@@ -197,16 +206,19 @@ func (s *ManagedServer) withAccessTokenIdentity(req *ExecuteQueryRequest, stream
 	if err != nil {
 		return nil, status.Error(codes.Unauthenticated, "invalid datasource access token")
 	}
-	signingKey, err := s.signingKeyFor(stream.Context(), identity)
-	if err != nil {
-		return nil, status.Error(codes.Unauthenticated, "invalid datasource signing key")
-	}
-	if signingKey != "" {
+	if s.usesSignatures() {
+		keys, err := s.signingKeysFor(stream.Context(), identity)
+		if err != nil || keys.Primary == "" ||
+			(keys.Overlap != (SigningKeyOverlap{}) && !signingkey.ValidRotationKey(keys.Primary)) {
+			return nil, status.Error(codes.Unauthenticated, "invalid datasource signing key")
+		}
 		signature := SignatureFromContext(stream.Context())
 		if signature == "" {
 			return nil, status.Error(codes.Unauthenticated, "missing datasource signature")
 		}
-		if !VerifyDataSourceSignature(signature, signingKey, req, token) {
+		payload, err := DataSourceSignaturePayload(req, token)
+		if err != nil || (!verifyDataSourceSignaturePayload(signature, keys.Primary, payload) &&
+			!(keys.Overlap.Active(time.Now()) && verifyDataSourceSignaturePayload(signature, keys.Overlap.Key, payload))) {
 			return nil, status.Error(codes.Unauthenticated, "invalid datasource signature")
 		}
 	}
@@ -226,22 +238,30 @@ func (s *ManagedServer) withAccessTokenIdentity(req *ExecuteQueryRequest, stream
 }
 
 func (s *ManagedServer) parseAccessTokenIdentity(token string) (AccessTokenIdentity, bool, error) {
-	if s.signingKey != "" || s.signingKeyResolver != nil || s.accessTokenValidator == nil {
+	if s.usesSignatures() || s.accessTokenValidator == nil {
 		identity, err := ParseJWTAccessTokenUnverified(token)
 		return identity, err == nil, err
 	}
 	return AccessTokenIdentity{}, false, nil
 }
 
-func (s *ManagedServer) signingKeyFor(ctx context.Context, identity AccessTokenIdentity) (string, error) {
+func (s *ManagedServer) usesSignatures() bool {
+	return s.signingKey != "" || s.signingKeyOverlap != (SigningKeyOverlap{}) ||
+		s.signingKeyResolver != nil || s.signingKeysResolver != nil
+}
+
+func (s *ManagedServer) signingKeysFor(ctx context.Context, identity AccessTokenIdentity) (SigningKeys, error) {
+	if s.signingKeysResolver != nil {
+		keys, err := s.signingKeysResolver(ctx, identity)
+		keys.Primary = strings.TrimSpace(keys.Primary)
+		return keys, err
+	}
 	if s.signingKeyResolver != nil {
 		key, err := s.signingKeyResolver(ctx, identity)
-		if err != nil {
-			return "", err
-		}
-		return strings.TrimSpace(key), nil
+		// A shared fallback must never authenticate an identity selected by a per-app resolver.
+		return SigningKeys{Primary: strings.TrimSpace(key)}, err
 	}
-	return s.signingKey, nil
+	return SigningKeys{Primary: s.signingKey, Overlap: s.signingKeyOverlap}, nil
 }
 
 type executeQueryServerWithContext struct {

@@ -54,10 +54,9 @@ describe("verifySignature", () => {
     expect(verifySignature("", VALID_HEX_KEY, body)).toBe(false);
   });
 
-  it("should return false for malformed signing key", () => {
+  it.each(["", "not-hex!", "abcdefg"])("rejects truncated hex key %j", (key) => {
     const body = Buffer.from("{}");
-    // "zz" is not valid hex, Buffer.from will produce empty/garbage
-    expect(verifySignature("anysig", "not-hex!", body)).toBe(false);
+    expect(verifySignature(computeSignature(key, body), key, body)).toBe(false);
   });
 });
 
@@ -108,6 +107,27 @@ describe("SignatureGuard", () => {
     });
 
     expect(guard.canActivate(ctx)).toBe(true);
+  });
+
+  it("only accepts the previous signing key during the overlap", () => {
+    const newKey = "cd".repeat(32);
+    const oldKey = "ef".repeat(32);
+    const body = Buffer.from("{}");
+    const contextFor = (key: string) =>
+      createMockExecutionContext({
+        headers: { [SIGNATURE_HEADER]: computeSignature(key, body) },
+        rawBody: body,
+      });
+    const now = Date.now();
+    options.signingKey = newKey;
+    options.signingKeyOverlap = { key: oldKey, expiresAt: new Date(now + 60_000) };
+    expect(guard.canActivate(contextFor(oldKey))).toBe(true);
+    expect(guard.canActivate(contextFor(newKey))).toBe(true);
+    expect(() => guard.canActivate(contextFor(options.appSecret))).toThrow("Invalid signature");
+
+    options.signingKeyOverlap.expiresAt = new Date(now - 60_000);
+    expect(guard.canActivate(contextFor(newKey))).toBe(true);
+    expect(() => guard.canActivate(contextFor(oldKey))).toThrow("Invalid signature");
   });
 
   it("should throw when X-Signature header is missing", () => {

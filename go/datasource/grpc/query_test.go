@@ -11,6 +11,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	datasourcev1 "github.com/channel-io/app-sdk/go/internal/gen/io/channel/datasource/v1"
 	"google.golang.org/grpc/codes"
@@ -370,6 +371,46 @@ func TestManagedServerResolvesSigningKeyFromAccessTokenIdentity(t *testing.T) {
 	})(req, &managedCaptureStream{ctx: ctx})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestManagedServerSigningKeyRotation(t *testing.T) {
+	newKey, oldKey := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
+	token := signedJWT(t, "auth-secret", map[string]any{"scope": []string{"app-test"}})
+	req := &ExecuteQueryRequest{SourceId: "bigquery", Query: "select 1"}
+	for _, test := range []struct {
+		name    string
+		primary string
+		key     string
+		window  time.Duration
+		want    codes.Code
+	}{
+		{"previous key", newKey, oldKey, time.Hour, codes.OK},
+		{"expired previous key", newKey, oldKey, -time.Hour, codes.Unauthenticated},
+		{"new key", newKey, newKey, -time.Hour, codes.OK},
+		{"resolver returned no primary", "", "", time.Hour, codes.Unauthenticated},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := NewManagedServer(nil, ManagedServerConfig{
+				SigningKeysResolver: func(_ context.Context, identity AccessTokenIdentity) (SigningKeys, error) {
+					if identity.AppID != "test" {
+						t.Fatalf("unexpected app identity %q", identity.AppID)
+					}
+					return SigningKeys{
+						Primary: test.primary,
+						Overlap: SigningKeyOverlap{Key: oldKey, ExpiresAt: time.Now().Add(test.window)},
+					}, nil
+				},
+			})
+			ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+				AccessTokenMetadataKey, token,
+				SignatureMetadataKey, signDatasourceRequest(t, test.key, req, token),
+			))
+			_, err := server.withAccessTokenIdentity(req, &managedCaptureStream{ctx: ctx})
+			if status.Code(err) != test.want {
+				t.Fatalf("expected %v, got %v: %v", test.want, status.Code(err), err)
+			}
+		})
 	}
 }
 

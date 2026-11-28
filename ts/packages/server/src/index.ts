@@ -18,6 +18,7 @@ export * from "./appstore/index.js";
 
 // Export guards and middleware
 export * from "./guards/index.js";
+export type { SigningKeyOverlap } from "./signing-key.js";
 
 // Export native function client
 export * from "./native/index.js";
