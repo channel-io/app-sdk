@@ -188,6 +188,7 @@ describe("SignatureGuard", () => {
         getAppAccessToken: () => new Promise(() => {}),
       });
       const lookup = load();
+      await Promise.resolve();
       controller.abort(new Error("deadline exceeded"));
       await expect(lookup).rejects.toThrow("deadline exceeded");
     } finally {

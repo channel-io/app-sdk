@@ -128,6 +128,9 @@ func (s *ManagedServer) Start(ctx context.Context) error {
 	if s.authRequired && !s.auth.enabled && !s.usesSignatures() && s.accessTokenValidator == nil {
 		return fmt.Errorf("datasource gRPC auth is required")
 	}
+	if err := s.validateSigningKeyConfiguration(); err != nil {
+		return err
+	}
 
 	listener, err := net.Listen("tcp", ":"+s.port)
 	if err != nil {
@@ -266,9 +269,16 @@ func (s *ManagedServer) usesSignatures() bool {
 		s.signingKeyResolver != nil || s.signingKeysResolver != nil || s.managedSigningKeyRotation != nil
 }
 
-func (s *ManagedServer) signingKeysFor(ctx context.Context, identity AccessTokenIdentity) (SigningKeys, error) {
+func (s *ManagedServer) validateSigningKeyConfiguration() error {
 	if s.managedSigningKeyRotation != nil && (s.signingKeyResolver != nil || s.signingKeysResolver != nil) {
-		return SigningKeys{}, stderrors.New("configure managed Signing Key rotation in the datasource's per-app key resolver")
+		return stderrors.New("configure managed Signing Key rotation in the datasource's per-app key resolver")
+	}
+	return nil
+}
+
+func (s *ManagedServer) signingKeysFor(ctx context.Context, identity AccessTokenIdentity) (SigningKeys, error) {
+	if err := s.validateSigningKeyConfiguration(); err != nil {
+		return SigningKeys{}, err
 	}
 	if s.signingKeysResolver != nil {
 		keys, err := s.signingKeysResolver(ctx, identity)
