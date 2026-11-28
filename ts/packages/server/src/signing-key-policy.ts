@@ -26,7 +26,12 @@ export function createSigningKeyPolicyLoader(options: {
   return async () => {
     const signal = AbortSignal.timeout(5_000);
     const token = await new Promise<string>((resolve, reject) => {
-      const onAbort = () => reject(signal.reason);
+      const onAbort = () => {
+        const reason: unknown = signal.reason;
+        reject(
+          reason instanceof Error ? reason : new Error("Signing Key policy token lookup timed out")
+        );
+      };
       signal.addEventListener("abort", onAbort, { once: true });
       void Promise.resolve()
         .then(() => {

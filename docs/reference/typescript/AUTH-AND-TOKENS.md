@@ -44,7 +44,7 @@ const app = await NestFactory.create(AppModule, { rawBody: true });
     MyFunctions,
     {
       provide: APP_GUARD,
-      useFactory: () => new SignatureGuard(channelAppOptions),
+      useClass: createSignatureGuard(),
     },
   ],
 })
