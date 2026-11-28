@@ -1,5 +1,14 @@
 # @channel.io/app-sdk
 
+## 0.47.0
+
+### Patch Changes
+
+- Updated dependencies [9d69783]
+  - @channel.io/app-sdk-server@0.47.0
+  - @channel.io/app-sdk-core@0.47.0
+  - @channel.io/app-sdk-wam@0.47.0
+
 ## 0.46.0
 
 ### Minor Changes

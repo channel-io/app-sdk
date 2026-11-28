@@ -1,5 +1,13 @@
 # @tutorial-example/server
 
+## 0.0.42
+
+### Patch Changes
+
+- Updated dependencies [9d69783]
+  - @channel.io/app-sdk-server@0.47.0
+  - @channel.io/app-sdk-core@0.47.0
+
 ## 0.0.41
 
 ### Patch Changes
