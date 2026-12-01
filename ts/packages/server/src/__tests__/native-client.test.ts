@@ -1,4 +1,6 @@
 import { describe, it, expect, expectTypeOf, vi, beforeEach, afterEach, type Mock } from "vitest";
+import type { Context } from "@channel.io/app-sdk-core";
+import type { NativeFunctionRequest } from "../native/types.js";
 import { NativeFunctionClient, NativeFunctionError } from "../native/client.js";
 
 /**
@@ -89,6 +91,55 @@ describe("NativeFunctionClient", () => {
   });
 
   describe("per-call transport options", () => {
+    it("retains the complete context type on the existing request contract", () => {
+      expectTypeOf<NonNullable<NativeFunctionRequest["context"]>>().toEqualTypeOf<Context>();
+    });
+
+    it("exposes an authenticated contextual native call without changing params", async () => {
+      mockFetch.mockResolvedValueOnce(mockFetchResponse({ result: { accepted: true } }));
+      const result = await client.callNativeFunctionWithContext(
+        "sampleOperation",
+        { channelId: "channel-1" },
+        "token",
+        { channel: { id: "channel-1" } }
+      );
+      expect(result).toEqual({ accepted: true });
+      expect(parseFetchBody(mockFetch)).toEqual({
+        method: "sampleOperation",
+        params: { channelId: "channel-1" },
+        context: { channel: { id: "channel-1" } },
+      });
+      expect(getFetchInit(mockFetch).headers).toEqual(
+        expect.objectContaining({ "x-access-token": "token" })
+      );
+    });
+
+    it.each([false, true])(
+      "sends explicitly supplied native context (with token: %s)",
+      async (withToken) => {
+        const options = {
+          context: { channel: { id: "channel-1" } },
+          signal: new AbortController().signal,
+        };
+        mockFetch.mockResolvedValueOnce(mockFetchResponse({ result: { accepted: true } }));
+        const result = withToken
+          ? await client.callNativeFunctionWithToken(
+              "sampleOperation",
+              { value: 1 },
+              "token",
+              options
+            )
+          : await client.callNativeFunction("sampleOperation", { value: 1 }, options);
+        expect(result).toEqual({ accepted: true });
+        expect(parseFetchBody(mockFetch)).toEqual({
+          method: "sampleOperation",
+          params: { value: 1 },
+          context: { channel: { id: "channel-1" } },
+        });
+        expect(getFetchInit(mockFetch).signal).toBe(options.signal);
+      }
+    );
+
     it.each([false, true])(
       "omits native payloads by default (with token: %s)",
       async (withToken) => {

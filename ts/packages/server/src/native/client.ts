@@ -380,9 +380,10 @@ export class NativeFunctionClient {
   ): Promise<TResult> {
     const url = `${this.appStoreUrl}/general/v1/native/functions`;
 
-    const request: NativeFunctionRequest<TParams> = {
+    const request: NativeFunctionRequest<TParams, Partial<Context>> = {
       method,
       ...(params && { params }),
+      ...(options.context && { context: options.context }),
     };
 
     this.log(`Calling native function: ${method}`, this.omitPayload(options) ? undefined : params);
@@ -428,9 +429,10 @@ export class NativeFunctionClient {
   ): Promise<TResult> {
     const url = `${this.appStoreUrl}/general/v1/native/functions`;
 
-    const request: NativeFunctionRequest<TParams> = {
+    const request: NativeFunctionRequest<TParams, Partial<Context>> = {
       method,
       params,
+      ...(options.context && { context: options.context }),
     };
 
     this.log(
@@ -449,6 +451,20 @@ export class NativeFunctionClient {
     });
 
     return this.handleResponse<TResult>(response, method, options);
+  }
+
+  /** Authenticated native invocation with explicit context; token authority is unchanged. */
+  callNativeFunctionWithContext<TParams, TResult>(
+    method: string,
+    params: TParams,
+    accessToken: string,
+    context: Partial<Context>,
+    options: NativeFunctionCallOptions = {}
+  ): Promise<TResult> {
+    return this.callNativeFunctionWithToken<TParams, TResult>(method, params, accessToken, {
+      ...options,
+      context,
+    });
   }
 
   /**
@@ -472,7 +488,7 @@ export class NativeFunctionClient {
   ): Promise<TResult> {
     const url = `${this.appStoreUrl}/general/v1/apps/${encodeURIComponent(appId)}/functions`;
 
-    const request: NativeFunctionRequest<TParams> = {
+    const request: NativeFunctionRequest<TParams, Partial<Context>> = {
       method,
       params,
       context,

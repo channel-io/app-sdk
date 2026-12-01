@@ -17,6 +17,8 @@ export interface NativeFunctionClientConfig {
 
 /** Per-call transport controls for a native function invocation. */
 export interface NativeFunctionCallOptions {
+  /** Invocation context; the server still validates identity and token scope. */
+  context?: Partial<Context> | undefined;
   /** Cancels the underlying HTTP request when aborted. */
   signal?: AbortSignal | undefined;
   /**
@@ -32,10 +34,10 @@ import type { Context } from "@channel.io/app-sdk-core";
 /**
  * Native function request
  */
-export interface NativeFunctionRequest<TParams = unknown> {
+export interface NativeFunctionRequest<TParams = unknown, TContext = Context> {
   method: string;
   params?: TParams;
-  context?: Context;
+  context?: TContext;
   systemVersion?: string;
 }
 

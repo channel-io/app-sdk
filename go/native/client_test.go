@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/channel-io/app-sdk/go/appsdk"
 	"github.com/channel-io/app-sdk/go/native"
 )
 
@@ -348,5 +349,44 @@ func TestProxyAPIPatchMessage(t *testing.T) {
 		if result.Message["id"] != "message-1" || calls != 1 {
 			t.Fatalf("unexpected result: %+v, calls: %d", result, calls)
 		}
+	}
+}
+
+func TestNativeCallWithContext(t *testing.T) {
+	calls := 0
+	httpClient := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.URL.Path != "/general/v1/native/functions" || r.Header.Get("x-access-token") != "channel-token" {
+			t.Fatal("wrong native route or credential")
+		}
+		var request struct {
+			Method  string            `json:"method"`
+			Params  map[string]string `json:"params"`
+			Context *appsdk.Context   `json:"context"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Fatal(err)
+		}
+		if request.Method != "sampleOperation" || request.Params["value"] != "one" {
+			t.Fatalf("unexpected request: %+v", request)
+		}
+		if calls == 1 && (request.Context == nil || request.Context.Channel.ID != "channel-1") {
+			t.Fatalf("missing native context: %+v", request.Context)
+		}
+		if calls == 2 && request.Context != nil {
+			t.Fatal("context leaked into a subsequent call")
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"result":{"accepted":true}}`)), Header: make(http.Header), Request: r}, nil
+	})}
+	client := native.NewClient(native.WithBaseURL("https://app-store.test"), native.WithHTTPClient(httpClient))
+	result, err := client.CallNativeFunctionWithContext(context.Background(), "channel-token", "sampleOperation", map[string]string{"value": "one"}, appsdk.Context{Channel: appsdk.Channel{ID: "channel-1"}})
+	if err != nil || string(result) != `{"accepted":true}` {
+		t.Fatalf("result=%s err=%v", result, err)
+	}
+	if _, err := client.CallNativeFunction(context.Background(), "channel-token", "sampleOperation", map[string]string{"value": "one"}); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 {
+		t.Fatalf("calls=%d", calls)
 	}
 }

@@ -232,6 +232,11 @@ func (c *Client) CallNativeFunction(ctx context.Context, accessToken, method str
 	return c.call(ctx, "/general/v1/native/functions", accessToken, functionRequest{Method: method, Params: params})
 }
 
+// CallNativeFunctionWithContext supplies invocation context without changing token authority.
+func (c *Client) CallNativeFunctionWithContext(ctx context.Context, accessToken, method string, params any, fnCtx appsdk.Context) (json.RawMessage, error) {
+	return c.call(ctx, "/general/v1/native/functions", accessToken, functionRequest{Method: method, Params: params, Context: &fnCtx})
+}
+
 // CallNative invokes a public AppStore Native Function and decodes its result into T.
 // Prefer a typed Client or ProxyAPI method when one is available.
 func CallNative[T any](ctx context.Context, c *Client, accessToken, method string, params any) (*T, error) {
