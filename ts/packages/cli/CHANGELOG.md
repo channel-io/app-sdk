@@ -1,5 +1,15 @@
 # @channel.io/app-sdk
 
+## 0.47.1
+
+### Patch Changes
+
+- d9be0be: Support signature verification on the SDK's Function HTTP routes with `skipSignatureVerification: false`. New CLI projects using the bundled SDK version enable this setting and retain raw-body capture. Existing projects can enable it after verifying that their Function callers sign requests.
+- Updated dependencies [d9be0be]
+  - @channel.io/app-sdk-server@0.47.1
+  - @channel.io/app-sdk-core@0.47.1
+  - @channel.io/app-sdk-wam@0.47.1
+
 ## 0.47.0
 
 ### Patch Changes
@@ -919,9 +929,11 @@
 ### Minor Changes
 
 - ### Bug Fixes
+
   - **SignatureGuard**: Fix raw body handling for HMAC signature verification
 
   ### Features
+
   - **TokenManager**: TTL-based token caching with auto-refresh, thundering herd prevention, app/channel/manager/user token support
   - **MessageBuilder**: Chaining API for message composition with typed blocks, buttons, files, and mention() helper
   - **Native Function Types**: Typed wrappers for registerExtension, registerCommands, registerAlfTasks, getAlfTaskVersions
