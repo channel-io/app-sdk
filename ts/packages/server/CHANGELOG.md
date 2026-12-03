@@ -1,5 +1,12 @@
 # @channel.io/app-sdk-server
 
+## 0.47.1
+
+### Patch Changes
+
+- d9be0be: Support signature verification on the SDK's Function HTTP routes with `skipSignatureVerification: false`. New CLI projects using the bundled SDK version enable this setting and retain raw-body capture. Before enabling it in an existing project, configure the matching signing key, enable raw-body capture, and verify that Function callers sign requests.
+  - @channel.io/app-sdk-core@0.47.1
+
 ## 0.47.0
 
 ### Minor Changes
@@ -699,6 +706,7 @@
   refresh tokens, auth tokens, and api credentials before printing request or
   response payloads. The native client docs also clarify that TokenManager should
   be used when callers need built-in token caching and refresh behavior.
+
   - @channel.io/app-sdk-core@0.6.9
 
 ## 0.6.8

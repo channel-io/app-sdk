@@ -1,5 +1,11 @@
 # @basic-example/wam
 
+## 0.0.45
+
+### Patch Changes
+
+- @channel.io/app-sdk-wam@0.47.1
+
 ## 0.0.44
 
 ### Patch Changes
