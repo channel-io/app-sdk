@@ -11,6 +11,7 @@ import {
   Param,
   HttpException,
   HttpStatus,
+  UseGuards,
 } from "@nestjs/common";
 import type { z } from "zod";
 import { zodToJsonSchema } from "@channel.io/app-sdk-core";
@@ -30,8 +31,10 @@ import { AppStoreClient } from "../appstore/client.js";
 import { normalizeExtensionResult } from "../utils/extension-result-normalizer.js";
 import { parseFunctionInputParams } from "../utils/function-input-validator.js";
 
+import { FunctionSignatureGuard } from "../guards/signature.guard.js";
+import { CHANNEL_APP_OPTIONS, type ChannelAppModuleOptions } from "../nestjs/types.js";
+
 const SIMPLE_FUNCTIONS = Symbol("SIMPLE_FUNCTIONS");
-const SIMPLE_OPTIONS = Symbol("SIMPLE_OPTIONS");
 
 interface SimpleFunctionDefinition {
   name: string;
@@ -42,13 +45,17 @@ interface SimpleFunctionDefinition {
   handler: (ctx: Context, params: unknown) => Promise<unknown>;
 }
 
-interface SimpleAppOptions {
-  appId: string;
-  appSecret: string;
-  autoRegister?: boolean;
-  appStoreUrl?: string;
-  debug?: boolean;
-}
+type SimpleAppOptions = Pick<
+  ChannelAppModuleOptions,
+  | "appId"
+  | "appSecret"
+  | "autoRegister"
+  | "appStoreUrl"
+  | "debug"
+  | "signingKey"
+  | "signingKeyOverlap"
+  | "skipSignatureVerification"
+>;
 
 /**
  * Simple MCP-like API for Channel.io apps
@@ -157,7 +164,7 @@ export class ChannelApp {
       module: ChannelAppSimpleModule,
       providers: [
         { provide: SIMPLE_FUNCTIONS, useValue: this.functions },
-        { provide: SIMPLE_OPTIONS, useValue: this.options },
+        { provide: CHANNEL_APP_OPTIONS, useValue: this.options },
         // eslint-disable-next-line @typescript-eslint/no-deprecated
         ChannelAppSimpleService,
       ],
@@ -182,7 +189,7 @@ class ChannelAppSimpleService implements OnModuleInit {
   constructor(
     @Inject(SIMPLE_FUNCTIONS)
     private readonly functions: Map<string, SimpleFunctionDefinition>,
-    @Inject(SIMPLE_OPTIONS)
+    @Inject(CHANNEL_APP_OPTIONS)
     private readonly options: SimpleAppOptions
   ) {}
 
@@ -322,6 +329,7 @@ class ChannelAppSimpleService implements OnModuleInit {
  * Simple controller for handling function calls
  */
 @Controller("functions")
+@UseGuards(FunctionSignatureGuard)
 class ChannelAppSimpleController {
   // eslint-disable-next-line @typescript-eslint/no-deprecated
   constructor(private readonly service: ChannelAppSimpleService) {}

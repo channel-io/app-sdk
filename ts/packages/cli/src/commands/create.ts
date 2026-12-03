@@ -40,6 +40,7 @@ export async function createApp(name: string, options: CreateAppOptions = {}): P
 
   const targetDir = resolve(options.cwd ?? process.cwd(), name);
   const sdkVersion = options.sdkVersion ?? packageVersion;
+  const useExplicitSignatureGuard = sdkVersion !== packageVersion;
   await mkdir(targetDir);
 
   const directories = ["apps/server/src", "apps/wam/src", "packages/shared/src"];
@@ -126,8 +127,8 @@ export async function createApp(name: string, options: CreateAppOptions = {}): P
       include: ["src/**/*.ts"],
       exclude: ["node_modules"],
     }),
-    "apps/server/src/config.ts": serverConfig(),
-    "apps/server/src/app.module.ts": serverModule(),
+    "apps/server/src/config.ts": serverConfig(useExplicitSignatureGuard),
+    "apps/server/src/app.module.ts": serverModule(useExplicitSignatureGuard),
     "apps/server/src/main.ts": serverMain(),
     "apps/server/src/command.extension.ts": commandExtension(name),
     "packages/shared/package.json": json({
@@ -218,12 +219,20 @@ function json(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
-function serverConfig(): string {
-  return `import "dotenv/config";\nimport type { ChannelAppModuleOptions } from "@channel.io/app-sdk-server";\n\nfunction required(name: string): string {\n  const value = process.env[name]?.trim();\n  if (!value) throw new Error(\`\${name} is required\`);\n  return value;\n}\n\nexport const appId = required("APP_ID");\nexport const channelAppOptions: ChannelAppModuleOptions = {\n  appId,\n  appSecret: required("APP_SECRET"),\n  signingKey: required("SIGNING_KEY"),\n  autoRegister: true,\n};\n`;
+function serverConfig(useExplicitSignatureGuard: boolean): string {
+  const signatureOption = useExplicitSignatureGuard ? "" : "  skipSignatureVerification: false,\n";
+  return `import "dotenv/config";\nimport type { ChannelAppModuleOptions } from "@channel.io/app-sdk-server";\n\nfunction required(name: string): string {\n  const value = process.env[name]?.trim();\n  if (!value) throw new Error(\`\${name} is required\`);\n  return value;\n}\n\nexport const appId = required("APP_ID");\nexport const channelAppOptions: ChannelAppModuleOptions = {\n  appId,\n  appSecret: required("APP_SECRET"),\n  signingKey: required("SIGNING_KEY"),\n${signatureOption}  autoRegister: true,\n};\n`;
 }
 
-function serverModule(): string {
-  return `import { Module } from "@nestjs/common";\nimport { APP_GUARD } from "@nestjs/core";\nimport { ChannelAppModule, SignatureGuard } from "@channel.io/app-sdk-server";\nimport { channelAppOptions } from "./config.js";\nimport { CommandExtension, HelloFunctions } from "./command.extension.js";\n\n@Module({\n  imports: [ChannelAppModule.forRoot(channelAppOptions)],\n  providers: [CommandExtension, HelloFunctions, { provide: APP_GUARD, useClass: SignatureGuard }],\n})\nexport class AppModule {}\n`;
+function serverModule(useExplicitSignatureGuard: boolean): string {
+  const guardImport = useExplicitSignatureGuard
+    ? 'import { APP_GUARD } from "@nestjs/core";\n'
+    : "";
+  const guardExport = useExplicitSignatureGuard ? ", SignatureGuard" : "";
+  const guardProvider = useExplicitSignatureGuard
+    ? ", { provide: APP_GUARD, useFactory: () => new SignatureGuard(channelAppOptions) }"
+    : "";
+  return `import { Module } from "@nestjs/common";\n${guardImport}import { ChannelAppModule${guardExport} } from "@channel.io/app-sdk-server";\nimport { channelAppOptions } from "./config.js";\nimport { CommandExtension, HelloFunctions } from "./command.extension.js";\n\n@Module({\n  imports: [ChannelAppModule.forRoot(channelAppOptions)],\n  providers: [CommandExtension, HelloFunctions${guardProvider}],\n})\nexport class AppModule {}\n`;
 }
 
 function serverMain(): string {

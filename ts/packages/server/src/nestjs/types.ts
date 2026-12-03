@@ -61,9 +61,10 @@ export interface ChannelAppModuleOptions {
   /** Temporarily verify with the old key after configuring the new signingKey. */
   signingKeyOverlap?: SigningKeyOverlap;
   /**
-   * Skip signature verification (for development/testing only)
-   * WARNING: Never enable this in production!
-   * @default false
+   * Set to false to verify signatures on SDK Function HTTP routes. Enable Nest
+   * raw body capture and configure the app's signing key first.
+   * Omit to preserve the legacy HTTP route behavior. An explicitly installed
+   * SignatureGuard still verifies by default. Set to true only for local tests.
    */
   skipSignatureVerification?: boolean;
 }
