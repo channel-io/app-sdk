@@ -87,7 +87,7 @@ export class SignatureGuard implements CanActivate {
 
   constructor(
     @Inject(CHANNEL_APP_OPTIONS)
-    private readonly options: ChannelAppModuleOptions
+    protected readonly options: ChannelAppModuleOptions
   ) {}
 
   canActivate(context: ExecutionContext): boolean {
@@ -136,6 +136,14 @@ export class SignatureGuard implements CanActivate {
     }
 
     return true;
+  }
+}
+
+/** SDK HTTP routes opt in during migration. Explicitly installed guards still verify by default. */
+@Injectable()
+export class FunctionSignatureGuard extends SignatureGuard {
+  override canActivate(context: ExecutionContext): boolean {
+    return this.options.skipSignatureVerification !== false || super.canActivate(context);
   }
 }
 

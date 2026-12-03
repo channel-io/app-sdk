@@ -29,27 +29,22 @@ AppStore sends `x-signature`, calculated as HMAC-SHA256 over the exact raw reque
 
 To rotate a key, deploy `signingKey: newKey` with `signingKeyOverlap: { key: oldKey, expiresAt }` on every receiver before activating the new key in AppStore. Pass a `Date` for `expiresAt`. At that time only the new key is accepted. Datasource gRPC uses the same static options or an app-scoped `signingKeysResolver` returning `{ primary, overlap }`. Remove the old key from the deployment after the transition. Datasource configurations using `requireAccessToken: true` must also provide a signing key, a signing-key resolver, or an `accessTokenValidator` before registering the service.
 
-For NestJS, enable raw-body capture and install the SDK guard:
+For SDK Function HTTP routes, pass `skipSignatureVerification: false` in
+`ChannelAppModule.forRoot()` (or return it from `forRootAsync()`). The Simple
+`ChannelApp` takes the same option. Configure the dedicated `signingKey` and
+capture the original request body:
 
 ```ts
 const app = await NestFactory.create(AppModule, { rawBody: true });
 ```
 
-```ts
-@Module({
-  imports: [ChannelAppModule.forRoot(channelAppOptions)],
-  providers: [
-    MyFunctions,
-    {
-      provide: APP_GUARD,
-      useFactory: () => new SignatureGuard(channelAppOptions),
-    },
-  ],
-})
-export class AppModule {}
-```
-
-`skipSignatureVerification` is for isolated local tests only. Do not enable it in a deployed app. Reject a missing signature, invalid signature, or unavailable raw body.
+The current CLI starter configures both options. Existing applications can opt in
+after their AppStore, scheduled, and deployment calls are signed. If you already
+use an explicitly registered `SignatureGuard`, it continues to verify by default.
+For a custom Function controller with static options, attach
+`@UseGuards(new SignatureGuard(channelAppOptions))` to that controller. Keep
+`skipSignatureVerification: true` for isolated tests. The guard rejects missing
+or invalid signatures and requests whose raw body is unavailable.
 
 ## Server-Outbound Native Calls
 

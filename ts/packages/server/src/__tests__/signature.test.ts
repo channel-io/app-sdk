@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createHmac } from "crypto";
 import { ExecutionContext, UnauthorizedException } from "@nestjs/common";
-import { verifySignature, SignatureGuard, SIGNATURE_HEADER } from "../guards/signature.guard.js";
+import {
+  FunctionSignatureGuard,
+  verifySignature,
+  SignatureGuard,
+  SIGNATURE_HEADER,
+} from "../guards/signature.guard.js";
 import type { ChannelAppModuleOptions } from "../nestjs/types.js";
 
 /**
@@ -95,6 +100,20 @@ describe("SignatureGuard", () => {
     };
     // Construct guard with injected options
     guard = new SignatureGuard(options);
+  });
+
+  it("requires a signature on SDK routes only when explicitly enabled", () => {
+    const routeGuard = new FunctionSignatureGuard(options);
+    const request = createMockExecutionContext({
+      headers: {},
+      rawBody: Buffer.from("{}"),
+    });
+
+    expect(routeGuard.canActivate(request)).toBe(true);
+    options.skipSignatureVerification = true;
+    expect(routeGuard.canActivate(request)).toBe(true);
+    options.skipSignatureVerification = false;
+    expect(() => routeGuard.canActivate(request)).toThrow(UnauthorizedException);
   });
 
   it("should pass when signature is valid", () => {
