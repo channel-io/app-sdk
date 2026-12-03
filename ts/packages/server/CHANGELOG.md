@@ -861,11 +861,9 @@
 ### Minor Changes
 
 - ### Bug Fixes
-
   - **SignatureGuard**: Fix raw body handling for HMAC signature verification
 
   ### Features
-
   - **TokenManager**: TTL-based token caching with auto-refresh, thundering herd prevention, app/channel/manager/user token support
   - **MessageBuilder**: Chaining API for message composition with typed blocks, buttons, files, and mention() helper
   - **Native Function Types**: Typed wrappers for registerExtension, registerCommands, registerAlfTasks, getAlfTaskVersions
