@@ -53,6 +53,51 @@ fast path only. The URL can be absent and Hook delivery can fail, so reconcile
 manager targets by polling as the recovery path. Do not expect a webhook URL
 for channel OAuth or `oauth.disconnected`.
 
+## App Lifecycle Hooks
+
+`app.installed` and `app.uninstalled` handlers receive `params` with `appId`,
+`channelId`, and `installationId`. Reinstalling the app in the same channel issues a new
+`installationId`, so compare it to ignore a late `app.uninstalled` from an earlier
+installation. Older AppStore deployments omit `installationId`, so treat it as optional,
+and do not validate `params` with `.strict()`: AppStore may add fields.
+
+```ts
+const AppLifecycleParamsSchema = z.object({
+  appId: z.string(),
+  channelId: z.string(),
+  installationId: z.string().optional(),
+});
+```
+
+### Config for uninstall cleanup
+
+AppStore deletes the channel Config when the app is uninstalled. An app that must clean
+up external resources created with a channel's own credentials (for example a customer
+API key) opts in to receive the needed fields in `app.uninstalled` by listing their
+names in `includeConfigFields`:
+
+```ts
+{
+  type: "app.uninstalled",
+  actionFunctionName: "hooks.app.uninstalled",
+  includeConfigFields: ["apiKey"],
+}
+```
+
+- Only `app.uninstalled` accepts `includeConfigFields`; every other hook type rejects it.
+- List at most 32 unique names. Each is 1-255 characters without leading or trailing
+  whitespace.
+- Omitting the field or registering `[]` opts out, and `ctx.config` stays absent.
+- AppStore accepts it only for a single channel Config (`configScope: "channel"` without
+  `supportsMultiple: true`), and every name must be a persisted (non-transient) field of
+  that Config schema. Otherwise AppStore rejects the registration.
+
+AppStore keeps the listed values from just before deletion and passes them in `ctx.config`
+of the `app.uninstalled` call. `ctx.config` is absent when the channel had no stored
+Config or every listed value was empty, so handle `undefined`. Request only the fields
+the cleanup needs. Roll out AppStore support before registering the field; apps that
+omit it need no re-registration.
+
 ## Optional OAuth Flow Hooks
 
 Register either hook through the existing `metadata.getHooks` function. No new

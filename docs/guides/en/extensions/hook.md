@@ -63,6 +63,24 @@ appsdk.MustRegister(app, "example.hook.receive", handler.Receive)
 
 See the [Go Extension reference](../../../reference/go/EXTENSIONS.md).
 
+## App lifecycle params and uninstall config
+
+`app.installed` and `app.uninstalled` receive `params` with `appId`, `channelId`, and
+`installationId`. A reinstall issues a new `installationId`, so use it to ignore a late
+`app.uninstalled` from an earlier installation. Older AppStore deployments omit it, so treat it
+as optional and do not validate `params` with `.strict()`.
+
+AppStore deletes the channel Config on uninstall. To clean up external resources created with a
+channel's own credentials, opt in on the `app.uninstalled` hook with
+`includeConfigFields: ["apiKey"]`. Only `app.uninstalled` accepts it: at most 32 unique names, each
+1-255 characters without leading or trailing whitespace. Omitting it or registering `[]` opts out.
+AppStore accepts it only for a single channel Config (`configScope: "channel"` without
+`supportsMultiple: true`) whose listed fields are persisted (non-transient), and passes the values
+from just before deletion in `context.config`. `context.config` is absent when nothing was stored,
+so handle that case. Roll out AppStore support before registering the field, and test the
+uninstall handler with and without `context.config`. See
+[Config for uninstall cleanup](../../../reference/typescript/extensions/hook.md#config-for-uninstall-cleanup).
+
 ## Fixed webhook acknowledgements
 
 Optional `webhook.response` works in both app and manager scopes. Set required

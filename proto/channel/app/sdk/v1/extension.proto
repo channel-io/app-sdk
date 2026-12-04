@@ -729,6 +729,10 @@ message HookConfig {
   optional string auth_scope = 7;
   // Authorization flow hooks only.
   OAuthStepDisplay display = 8;
+  // app.uninstalled only: persisted field names of the single channel Config that
+  // AppStore passes as context.config. Up to 32 unique names, each 1-255 characters
+  // without leading or trailing whitespace. Omit or leave empty to opt out.
+  repeated string include_config_fields = 9;
 }
 
 // Optional OAuth flow hooks are ordinary app functions registered by getHooks.

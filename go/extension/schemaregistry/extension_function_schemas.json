@@ -17994,6 +17994,15 @@
                   "type": {
                     "type": "string",
                     "const": "app.uninstalled"
+                  },
+                  "includeConfigFields": {
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255
+                    }
                   }
                 },
                 "required": [

@@ -6684,9 +6684,13 @@ type HookConfig struct {
 	// OAuth hooks only: channel or manager. Omit for the shared fallback.
 	AuthScope *string `protobuf:"bytes,7,opt,name=auth_scope,json=authScope,proto3,oneof" json:"auth_scope,omitempty"`
 	// Authorization flow hooks only.
-	Display       *OAuthStepDisplay `protobuf:"bytes,8,opt,name=display,proto3" json:"display,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Display *OAuthStepDisplay `protobuf:"bytes,8,opt,name=display,proto3" json:"display,omitempty"`
+	// app.uninstalled only: persisted field names of the single channel Config that
+	// AppStore passes as context.config. Up to 32 unique names, each 1-255 characters
+	// without leading or trailing whitespace. Omit or leave empty to opt out.
+	IncludeConfigFields []string `protobuf:"bytes,9,rep,name=include_config_fields,json=includeConfigFields,proto3" json:"include_config_fields,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *HookConfig) Reset() {
@@ -6771,6 +6775,13 @@ func (x *HookConfig) GetAuthScope() string {
 func (x *HookConfig) GetDisplay() *OAuthStepDisplay {
 	if x != nil {
 		return x.Display
+	}
+	return nil
+}
+
+func (x *HookConfig) GetIncludeConfigFields() []string {
+	if x != nil {
+		return x.IncludeConfigFields
 	}
 	return nil
 }
@@ -23595,7 +23606,7 @@ const file_channel_app_sdk_v1_extension_proto_rawDesc = "" +
 	"\vstatus_code\x18\x01 \x01(\x05R\n" +
 	"statusCode\x12!\n" +
 	"\fcontent_type\x18\x02 \x01(\tR\vcontentType\x12\x12\n" +
-	"\x04body\x18\x03 \x01(\tR\x04body\"\xf5\x02\n" +
+	"\x04body\x18\x03 \x01(\tR\x04body\"\xa9\x03\n" +
 	"\n" +
 	"HookConfig\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x120\n" +
@@ -23606,7 +23617,8 @@ const file_channel_app_sdk_v1_extension_proto_rawDesc = "" +
 	"\x10redirect_origins\x18\x06 \x03(\tR\x0fredirectOrigins\x12\"\n" +
 	"\n" +
 	"auth_scope\x18\a \x01(\tH\x00R\tauthScope\x88\x01\x01\x12>\n" +
-	"\adisplay\x18\b \x01(\v2$.channel.app.sdk.v1.OAuthStepDisplayR\adisplayB\r\n" +
+	"\adisplay\x18\b \x01(\v2$.channel.app.sdk.v1.OAuthStepDisplayR\adisplay\x122\n" +
+	"\x15include_config_fields\x18\t \x03(\tR\x13includeConfigFieldsB\r\n" +
 	"\v_auth_scope\"k\n" +
 	"\x12OAuthFlowHookInput\x12\x17\n" +
 	"\aflow_id\x18\x01 \x01(\tR\x06flowId\x12\x1d\n" +

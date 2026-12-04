@@ -150,6 +150,61 @@ describe("HookConfigSchema", () => {
       }).success
     ).toBe(false);
   });
+
+  it("accepts includeConfigFields on app.uninstalled, including empty and omitted lists", () => {
+    const hook = { type: "app.uninstalled", actionFunctionName: "hooks.app.uninstalled" } as const;
+    for (const includeConfigFields of [
+      ["apiKey"],
+      ["apiKey", "botToken"],
+      [],
+      ["k".repeat(255)],
+      Array.from({ length: 32 }, (_, i) => `field${i}`),
+    ]) {
+      expect(HookConfigSchema.parse({ ...hook, includeConfigFields })).toEqual({
+        ...hook,
+        includeConfigFields,
+      });
+    }
+    expect(HookConfigSchema.parse(hook)).toEqual(hook);
+  });
+
+  it.each([
+    [""],
+    [" apiKey"],
+    ["apiKey "],
+    ["\tapiKey"],
+    ["k".repeat(256)],
+    Array.from({ length: 33 }, (_, i) => `field${i}`),
+    ["apiKey", "apiKey"],
+    null,
+    "apiKey",
+  ])("rejects app.uninstalled includeConfigFields %j", (includeConfigFields) => {
+    expect(
+      HookConfigSchema.safeParse({
+        type: "app.uninstalled",
+        actionFunctionName: "hooks.app.uninstalled",
+        includeConfigFields,
+      }).success
+    ).toBe(false);
+  });
+
+  it.each(HookTypeSchema.options.filter((type) => type !== "app.uninstalled"))(
+    "rejects includeConfigFields on %s hooks",
+    (type) => {
+      const hook = {
+        type,
+        actionFunctionName: "hooks.handle",
+        ...(type.startsWith("widget.") ? { targetId: "quick_actions" } : {}),
+        ...(type === "webhook.received"
+          ? { targetId: "provider.events", webhook: { endpointToken } }
+          : {}),
+      };
+      expect(HookConfigSchema.safeParse(hook).success).toBe(true);
+      expect(HookConfigSchema.safeParse({ ...hook, includeConfigFields: ["apiKey"] }).success).toBe(
+        false
+      );
+    }
+  );
   it.each(["oauth.connected", "oauth.disconnected"] as const)(
     "accepts %s lifecycle hooks with an action function and system version",
     (type) => {

@@ -133,6 +133,18 @@ writer, and content fields from that `structpb.Struct`. Register
 `TypeTeamChatMessageCreated` through `StaticHooks` and keep the referenced
 action handler as an ordinary app Function.
 
+`TypeAppInstalled` and `TypeAppUninstalled` handlers receive `params` with
+`appId`, `channelId`, and `installationId`; older AppStore deployments omit
+`installationId`, so do not reject unknown or missing params fields. To receive
+fields of a single channel Config in `fnCtx.Config` on uninstall, register
+`&hook.Config{Type: hook.TypeAppUninstalled, ActionFunctionName: "...",
+IncludeConfigFields: []string{"apiKey"}}`. `GetHooks` and `StaticHooks` reject
+the field on other hook types, more than 32 names, duplicates, and names that
+are empty, longer than 255 characters, or padded with whitespace. AppStore
+additionally requires persisted fields of a channel Config without
+`supportsMultiple`, and omits `fnCtx.Config` when nothing was stored. See
+[Config for uninstall cleanup](../typescript/extensions/hook.md#config-for-uninstall-cleanup).
+
 Optional `TypeOAuthBeforeAuthorization` and `TypeOAuthAfterAuthorization` hooks
 also use ordinary app Functions. Declare `RedirectOrigins` as canonical HTTPS
 origins (an empty list permits only continuation), accept `OAuthFlowHookInput`,
