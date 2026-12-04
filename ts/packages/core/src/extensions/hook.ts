@@ -335,6 +335,21 @@ const BaseHookConfigSchema = z.object({
 });
 
 /**
+ * Persisted field names of the single channel Config that AppStore passes to an
+ * `app.uninstalled` hook as `context.config`. Omit or leave empty to opt out.
+ */
+const IncludeConfigFieldsSchema = z
+  .array(
+    z
+      .string()
+      .min(1)
+      .max(255)
+      .refine((v) => v.trim() === v, "Field name must not have leading or trailing whitespace")
+  )
+  .max(32)
+  .refine((keys) => new Set(keys).size === keys.length, "Field names must be unique");
+
+/**
  * Hook metadata schema returned from extension.hook.metadata.getHooks.
  *
  * App, command, and config hooks do not require a target identifier.
@@ -348,6 +363,7 @@ export const HookConfigSchema = z.discriminatedUnion("type", [
   }).strict(),
   BaseHookConfigSchema.extend({
     type: z.literal("app.uninstalled"),
+    includeConfigFields: IncludeConfigFieldsSchema.optional(),
   }).strict(),
   BaseHookConfigSchema.extend({
     type: z.literal("command.toggle"),

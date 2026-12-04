@@ -885,7 +885,15 @@ export interface HookConfig {
     | string
     | undefined;
   /** Authorization flow hooks only. */
-  display?: OAuthStepDisplay | undefined;
+  display?:
+    | OAuthStepDisplay
+    | undefined;
+  /**
+   * app.uninstalled only: persisted field names of the single channel Config that
+   * AppStore passes as context.config. Up to 32 unique names, each 1-255 characters
+   * without leading or trailing whitespace. Omit or leave empty to opt out.
+   */
+  includeConfigFields?: string[] | undefined;
 }
 
 /**

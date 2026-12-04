@@ -61,6 +61,24 @@ appsdk.MustRegister(app, "example.hook.receive", handler.Receive)
 
 [Go Extension 레퍼런스](../../../reference/go/EXTENSIONS.md)도 확인하세요.
 
+## App lifecycle params와 설치 해제 Config
+
+`app.installed`와 `app.uninstalled`는 `appId`, `channelId`, `installationId`가 담긴 `params`를
+받습니다. 재설치하면 새 `installationId`가 발급되므로 이전 설치 회차에서 늦게 도착한
+`app.uninstalled`를 이 값으로 구분합니다. 이전 AppStore 배포에서는 이 값이 빠지므로 선택 값으로
+다루고 `params`를 `.strict()`로 검증하지 않습니다.
+
+AppStore는 설치 해제 시 채널 Config를 삭제합니다. 채널이 직접 넣은 자격 증명으로 만든 외부
+리소스를 정리해야 하면 `app.uninstalled` 훅에 `includeConfigFields: ["apiKey"]`로 필요한 필드를
+opt-in합니다. 이 필드는 `app.uninstalled`에만 허용하며, 중복 없는 이름을 최대 32개까지 넣고 각
+이름은 앞뒤 공백 없이 1-255자여야 합니다. 생략하거나 `[]`로 등록하면 opt-in하지 않습니다.
+AppStore는 단일 채널 Config(`configScope: "channel"`이고 `supportsMultiple: true`가 아님)의 영속
+(non-transient) 필드에만 이를 허용하고, 삭제 직전 값을 `context.config`로 전달합니다. 저장된 값이
+없으면 `context.config`가 없으므로 이 경우도 처리합니다. AppStore 지원이 배포된 뒤 이 필드를
+등록하고, `context.config`가 있을 때와 없을 때의 설치 해제 handler를 모두 테스트하세요. 자세한
+내용은 [설치 해제 정리용 Config](../../../reference/typescript/extensions/hook.md#config-for-uninstall-cleanup)를
+참고하세요.
+
 ## Webhook 고정 접수 응답
 
 앱 범위와 매니저 범위 모두 선택적 `webhook.response`를 지원합니다. 필수

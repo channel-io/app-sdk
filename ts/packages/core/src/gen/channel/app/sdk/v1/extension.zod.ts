@@ -789,6 +789,7 @@ export const HookConfigProtoSchema = z.object({
   redirectOrigins: z.array(z.string()).optional(),
   authScope: z.string().optional(),
   display: z.lazy(() => OAuthStepDisplayProtoSchema).optional(),
+  includeConfigFields: z.array(z.string()).optional(),
 }) satisfies z.ZodType<pb.HookConfig>;
 export type HookConfigProto = z.infer<typeof HookConfigProtoSchema>;
 

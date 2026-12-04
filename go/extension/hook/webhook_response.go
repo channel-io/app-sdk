@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"mime"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -11,7 +12,10 @@ func validateHookMetadata(hooks []*Config) error {
 	if err := validateOAuthHookMetadata(hooks); err != nil {
 		return err
 	}
-	for _, config := range hooks {
+	for i, config := range hooks {
+		if err := validateIncludeConfigFields(config); err != nil {
+			return fmt.Errorf("hook %d: %w", i, err)
+		}
 		switch config.GetWebhook().GetBodyDelivery() {
 		case "", WebhookBodyDeliveryBody, WebhookBodyDeliveryReference:
 		default:
@@ -37,6 +41,31 @@ func validateHookMetadata(hooks []*Config) error {
 		if (response.StatusCode == 204 || response.StatusCode == 205) && response.Body != "" {
 			return fmt.Errorf("webhook.response.body must be empty for status 204 or 205")
 		}
+	}
+	return nil
+}
+
+func validateIncludeConfigFields(config *Config) error {
+	fields := config.GetIncludeConfigFields()
+	if len(fields) == 0 {
+		return nil
+	}
+	if config.GetType() != TypeAppUninstalled {
+		return fmt.Errorf("includeConfigFields is only supported for app.uninstalled")
+	}
+	if len(fields) > 32 {
+		return fmt.Errorf("includeConfigFields must contain at most 32 field names")
+	}
+	seen := make(map[string]bool, len(fields))
+	for _, field := range fields {
+		// UTF-16 length matches the TypeScript schema's max(255).
+		if field == "" || strings.TrimSpace(field) != field || len(utf16.Encode([]rune(field))) > 255 {
+			return fmt.Errorf("includeConfigFields must contain non-empty names of at most 255 characters without leading or trailing whitespace")
+		}
+		if seen[field] {
+			return fmt.Errorf("includeConfigFields must not contain duplicate field names")
+		}
+		seen[field] = true
 	}
 	return nil
 }

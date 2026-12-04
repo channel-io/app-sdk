@@ -63,6 +63,25 @@ appsdk.MustRegister(app, "example.hook.receive", handler.Receive)
 
 [Go Extension reference](../../../reference/go/EXTENSIONS.md) も参照してください。
 
+## App lifecycle params とアンインストール時の Config
+
+`app.installed` と `app.uninstalled` は `appId`、`channelId`、`installationId` を含む `params` を
+受け取ります。再インストールすると新しい `installationId` が発行されるため、以前のインストールから
+遅れて届いた `app.uninstalled` をこの値で区別します。以前の AppStore デプロイではこの値が含まれない
+ため任意の値として扱い、`params` を `.strict()` で検証しないでください。
+
+AppStore はアンインストール時にチャンネルの Config を削除します。チャンネル自身の認証情報で作成した
+外部リソースを片付ける必要がある場合は、`app.uninstalled` hook に `includeConfigFields: ["apiKey"]`
+で必要なフィールドを opt-in します。このフィールドは `app.uninstalled` でのみ使え、重複のない名前を
+最大 32 個まで指定し、各名前は前後の空白がない 1-255 文字にします。省略するか `[]` で登録すると
+opt-in しません。AppStore は単一のチャンネル Config（`configScope: "channel"` で
+`supportsMultiple: true` ではないもの）の永続（non-transient）フィールドにのみこれを許可し、削除直前の
+値を `context.config` で渡します。保存された値がない場合は `context.config` が含まれないため、その
+場合も処理してください。AppStore のサポートがデプロイされてからこのフィールドを登録し、
+`context.config` がある場合とない場合のアンインストール handler を両方テストしてください。詳細は
+[アンインストール時の Config](../../../reference/typescript/extensions/hook.md#config-for-uninstall-cleanup)
+を参照してください。
+
 ## Webhook の固定受付レスポンス
 
 app scope と manager scope の両方で任意の `webhook.response` を設定できます。

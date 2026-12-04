@@ -379,6 +379,20 @@ describe("hook metadata schema", () => {
 
     expect(parsed.hooks).toHaveLength(3);
   });
+
+  it("keeps app.uninstalled includeConfigFields in the metadata response", () => {
+    const hook = {
+      type: "app.uninstalled",
+      actionFunctionName: "hooks.lifecycle.onAppUninstalled",
+      includeConfigFields: ["apiKey"],
+    };
+    expect(GetHooksOutputSchema.parse({ hooks: [hook] }).hooks).toEqual([hook]);
+    expect(
+      GetHooksOutputSchema.safeParse({
+        hooks: [{ ...hook, type: "config.deleted" }],
+      }).success
+    ).toBe(false);
+  });
 });
 
 describe("polling metadata schema", () => {
