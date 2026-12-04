@@ -11,7 +11,7 @@ concurrency:
 jobs:
   release:
     name: Release
-    runs-on: ubuntu-latest
+    runs-on: channel-runner
     environment: npm-release
     timeout-minutes: 20
     permissions:
