@@ -1,0 +1,22 @@
+{
+  "mode": "pre",
+  "tag": "oidc",
+  "initialVersions": {
+    "@basic-example/server": "0.0.45",
+    "@basic-example/wam": "0.0.45",
+    "@basic-example/shared": "0.0.1",
+    "@calendar-example/server": "0.0.45",
+    "@calendar-example/wam": "0.0.45",
+    "@calendar-example/shared": "0.0.1",
+    "@tutorial-example/server": "0.0.43",
+    "@tutorial-example/wam": "0.0.43",
+    "@channel.io/app-sdk": "0.47.1",
+    "@channel.io/app-sdk-core": "0.47.1",
+    "@channel.io/app-sdk-server": "0.47.1",
+    "@channel.io/app-sdk-wam": "0.47.1",
+    "@channel.io/app-sdk-wam-ui": "0.4.1"
+  },
+  "changesets": [
+    "add-uninstall-include-config-fields"
+  ]
+}

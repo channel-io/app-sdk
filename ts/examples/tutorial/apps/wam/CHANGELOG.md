@@ -1,5 +1,11 @@
 # @tutorial-example/wam
 
+## 0.0.44-oidc.0
+
+### Patch Changes
+
+- @channel.io/app-sdk-wam@0.48.0-oidc.0
+
 ## 0.0.43
 
 ### Patch Changes
