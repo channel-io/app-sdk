@@ -35,8 +35,8 @@ jobs:
     permissions:
       contents: read
     outputs:
-      node_version: ${{ steps.build_info.outputs.node_version }}
-      artifact_attempt: ${{ steps.build_info.outputs.artifact_attempt }}
+      node_version: ${{ steps.node.outputs.node-version }}
+      artifact_id: ${{ steps.release_artifact.outputs.artifact-id }}
     defaults:
       run:
         shell: bash
@@ -85,17 +85,12 @@ jobs:
           package_json_file: ts/package.json
 
       - name: Setup Node.js
+        id: node
         uses: actions/setup-node@v4
         with:
           node-version-file: "ts/.nvmrc"
           cache: "pnpm"
           cache-dependency-path: "ts/pnpm-lock.yaml"
-
-      - name: Record build information
-        id: build_info
-        run: |
-          printf 'node_version=%s\nartifact_attempt=%s\n' \
-            "$(node -p process.versions.node)" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
       - name: Setup Go
         uses: actions/setup-go@v5
@@ -161,6 +156,7 @@ jobs:
           fi
 
       - name: Upload verified release tarballs
+        id: release_artifact
         if: inputs.publish
         uses: actions/upload-artifact@v4
         with:
@@ -185,7 +181,8 @@ jobs:
       - name: Download verified release tarballs
         uses: actions/download-artifact@v4
         with:
-          name: sdk-release-${{ needs.verify.outputs.artifact_attempt }}
+          artifact-ids: ${{ needs.verify.outputs.artifact_id }}
+          merge-multiple: true
           path: ${{ runner.temp }}/sdk-release
 
       - name: Setup Node.js
