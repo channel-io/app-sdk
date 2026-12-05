@@ -26,8 +26,9 @@ Follow the prompts to:
    independent versions.
 3. Review the build-only run and its package list. Dispatch again with the same inputs and enable
    **Publish to npm after validation** while `main` still points to the release commit, so npm
-   provenance records the built commit. If publishing fails partway through, restart the original
-   publish run to keep its release commit. The workflow skips versions already present on npm.
+   provenance records the built commit. If publishing fails partway through, use **Re-run failed
+   jobs** while the verified artifact is available to reuse those same tarballs. The workflow skips
+   versions already present on npm.
 4. Once npm serves the planned versions, create the GitHub tags and releases from the same commit.
    Use `<package-name>@<version>` as each tag and the matching package changelog for its release notes.
 

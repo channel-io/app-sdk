@@ -178,6 +178,15 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Require a verified release artifact
+        env:
+          ARTIFACT_ID: ${{ needs.verify.outputs.artifact_id }}
+        run: |
+          if [[ ! "$ARTIFACT_ID" =~ ^[0-9]+$ ]]; then
+            echo "No verified SDK release artifact was recorded for this run." >&2
+            exit 1
+          fi
+
       - name: Download verified release tarballs
         uses: actions/download-artifact@v4
         with:
