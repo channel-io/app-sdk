@@ -61,7 +61,7 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6.1.0
         with:
-          version: 11.24.0
+          package_json_file: ts/package.json
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -132,6 +132,7 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
+          release_plan=$(cat "$RUNNER_TEMP/sdk-release.tsv")
           pending="$RUNNER_TEMP/sdk-pending.tsv"
           : > "$pending"
           while IFS=$'\t' read -r name version tarball; do
@@ -166,8 +167,29 @@ jobs:
                 exit 1
                 ;;
             esac
+
+            dependencies=$(tar -xOf "$tarball" package/package.json | jq -r '
+              (.dependencies // {}) | to_entries[]
+              | select(.key == "@channel.io/app-sdk" or (.key | startswith("@channel.io/app-sdk-")))
+              | [.key, .value] | @tsv
+            ')
+            while IFS=$'\t' read -r dependency required_version && [[ -n "$dependency" ]]; do
+              if awk -F '\t' -v name="$dependency" -v version="$required_version" '
+                $1 == name && $2 == version { found = 1 }
+                END { exit !found }
+              ' <<< "$release_plan"; then
+                continue
+              fi
+              dependency_path=${dependency/\//%2F}
+              if ! curl -fsS --retry 2 -o /dev/null "https://registry.npmjs.org/$dependency_path/$required_version"; then
+                printf '%s@%s requires %s@%s, which could not be verified on npm.\n' \
+                  "$name" "$version" "$dependency" "$required_version" >&2
+                exit 1
+              fi
+            done <<< "$dependencies"
+
             printf '%s\n' "$tarball" >> "$pending"
-          done < "$RUNNER_TEMP/sdk-release.tsv"
+          done <<< "$release_plan"
 
           while IFS= read -r tarball; do
             npm publish "$tarball" --access public --tag latest

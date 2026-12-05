@@ -20,8 +20,8 @@ Follow the prompts to:
 
 1. From a branch based on `main`, run `pnpm changeset version` in `ts`. Open a pull request for
    the resulting version bumps, changelogs, and consumed changesets.
-2. After merging the pull request, dispatch the **Release** workflow from `main` with the full
-   merge commit SHA and one of the stable SDK versions introduced by that commit. The workflow
+2. Squash-merge the pull request. Dispatch the **Release** workflow from `main` with the full
+   resulting commit SHA and one of the stable SDK versions introduced by that commit. The workflow
    selects all SDK packages whose versions changed in that commit, including packages with
    independent versions.
 3. Review the build-only run and its package list. Dispatch again with the same inputs and enable
