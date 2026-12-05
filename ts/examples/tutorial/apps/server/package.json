@@ -1,6 +1,6 @@
 {
   "name": "@tutorial-example/server",
-  "version": "0.0.43",
+  "version": "0.0.44-oidc.0",
   "private": true,
   "type": "module",
   "scripts": {
