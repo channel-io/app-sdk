@@ -16,7 +16,5 @@
     "@channel.io/app-sdk-wam": "0.47.1",
     "@channel.io/app-sdk-wam-ui": "0.4.1"
   },
-  "changesets": [
-    "add-uninstall-include-config-fields"
-  ]
+  "changesets": ["add-uninstall-include-config-fields"]
 }
