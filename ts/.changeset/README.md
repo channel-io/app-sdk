@@ -18,7 +18,14 @@ Follow the prompts to:
 
 ## Releasing
 
-Releases are automated via GitHub Actions. When changesets are merged to main:
-
-1. A "Release" PR is created with version bumps
-2. When merged, packages are published to npm
+1. From a branch based on `main`, run `pnpm changeset version` in `ts`. Open a pull request for
+   the resulting version bumps, changelogs, and consumed changesets.
+2. After merging the pull request, dispatch the **Release** workflow from `main` with the full
+   merge commit SHA and one of the stable SDK versions introduced by that commit. The workflow
+   selects all SDK packages whose versions changed in that commit, including packages with
+   independent versions.
+3. Review the build-only run and its package list. Dispatch again with the same inputs and enable
+   **Publish to npm after validation**. If a publish fails partway through, check npm and retry
+   the same commit. The workflow skips versions already present on npm.
+4. Once npm serves the planned versions, create the GitHub tags and releases from the same commit.
+   Use `<package-name>@<version>` as each tag and the matching package changelog for its release notes.

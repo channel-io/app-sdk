@@ -126,8 +126,9 @@ cd ts
 pnpm changeset
 ```
 
-Do not edit package versions or changelog release sections by hand. The release workflow creates a
-release pull request and publishes npm packages when that pull request is merged.
+Do not edit package versions or changelog release sections by hand. Follow the
+[Changesets release instructions](ts/.changeset/README.md#releasing) to open a version pull request
+and publish the merged release.
 
 The Go SDK is released separately with module tags such as `go/v0.1.0`. Keep the module path as
 `github.com/channel-io/app-sdk/go`.
