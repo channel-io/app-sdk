@@ -2,11 +2,23 @@ name: Release
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
+    inputs:
+      source_sha:
+        description: Full SHA of the merged release commit
+        required: true
+        type: string
+      version:
+        description: Stable npm package version to release
+        required: true
+        type: string
+      publish:
+        description: Publish to npm after validation
+        default: false
+        type: boolean
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -15,12 +27,28 @@ jobs:
     environment: npm-release
     timeout-minutes: 20
     permissions:
-      contents: write
-      pull-requests: write
-      id-token: write
+      contents: read
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select merged release commit
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ || ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Provide a full commit SHA and a stable X.Y.Z version." >&2
+            exit 1
+          fi
+          git merge-base --is-ancestor "$SOURCE_SHA" origin/main
+          git checkout --detach "$SOURCE_SHA"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6.1.0
@@ -52,99 +80,61 @@ jobs:
         working-directory: ts
         run: pnpm build
 
-      - name: Verify publishable package contents
+      - name: Pack SDK packages and verify release version
         working-directory: ts
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          mkdir -p /tmp/npm-packs
-          pnpm --dir packages/cli pack --pack-destination /tmp/npm-packs
-          pnpm --dir packages/core pack --pack-destination /tmp/npm-packs
-          pnpm --dir packages/server pack --pack-destination /tmp/npm-packs
-          pnpm --dir packages/wam pack --pack-destination /tmp/npm-packs
-          pnpm --dir packages/wam-ui pack --pack-destination /tmp/npm-packs
+          manifest="$RUNNER_TEMP/sdk-release.tsv"
+          : > "$manifest"
 
-      - name: Create Release Pull Request or Publish
-        id: changesets
-        uses: changesets/action@v1
-        with:
-          cwd: ts
-          publish: pnpm changeset publish
-          version: pnpm changeset version
-          commit: "chore: release packages"
-          title: "chore: release packages"
+          for package in core server wam wam-ui cli; do
+            pack_dir="$RUNNER_TEMP/sdk-packs/$package"
+            mkdir -p "$pack_dir"
+            pnpm --dir "packages/$package" pack --pack-destination "$pack_dir"
+            tarball=("$pack_dir"/*.tgz)
+            test "${#tarball[@]}" -eq 1
+            test -f "${tarball[0]}"
+            metadata=$(tar -xOf "${tarball[0]}" package/package.json)
+            version=$(jq -er .version <<< "$metadata")
+            if [[ "$version" == "$RELEASE_VERSION" ]]; then
+              name=$(jq -er .name <<< "$metadata")
+              printf '%s\t%s\n' "$name" "${tarball[0]}" >> "$manifest"
+              printf '%s@%s\n' "$name" "$version"
+            fi
+          done
+
+          if [[ ! -s "$manifest" ]]; then
+            echo "No SDK packages match the requested version." >&2
+            exit 1
+          fi
+
+      - name: Publish missing versions to npm
+        if: inputs.publish && github.ref == 'refs/heads/main'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          while IFS=$'\t' read -r name tarball; do
+            registry_name=${name/\//%2F}
+            registry_url="https://registry.npmjs.org/$registry_name"
+            status=$(curl -sS --retry 2 -o /dev/null -w '%{http_code}' "$registry_url/$RELEASE_VERSION")
+            case "$status" in
+              200)
+                printf '%s@%s is already published.\n' "$name" "$RELEASE_VERSION"
+                continue
+                ;;
+              404) ;;
+              *)
+                printf 'Registry lookup for %s@%s returned HTTP %s.\n' "$name" "$RELEASE_VERSION" "$status" >&2
+                exit 1
+                ;;
+            esac
 
-      - name: Request review from the merger
-        if: steps.changesets.outputs.pullRequestNumber != ''
-        uses: actions/github-script@v7
-        env:
-          RELEASE_PULL_REQUEST_NUMBER: ${{ steps.changesets.outputs.pullRequestNumber }}
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const releasePullNumber = Number(
-              process.env.RELEASE_PULL_REQUEST_NUMBER,
-            )
-
-            const { data: associatedPulls } =
-              await github.rest.repos.listPullRequestsAssociatedWithCommit({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                commit_sha: context.sha,
-              })
-
-            const mergedPull = associatedPulls
-              .filter((pull) => pull.merged_at)
-              .sort(
-                (left, right) =>
-                  new Date(right.merged_at) - new Date(left.merged_at),
-              )[0]
-
-            if (!mergedPull) {
-              core.warning(`No merged pull request found for ${context.sha}`)
-              return
-            }
-
-            const { data: sourcePull } = await github.rest.pulls.get({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              pull_number: mergedPull.number,
-            })
-            const reviewer = sourcePull.merged_by?.login
-
-            if (!reviewer || reviewer.endsWith('[bot]')) {
-              core.warning('The merge actor cannot be requested as a reviewer')
-              return
-            }
-
-            const { data: releasePull } = await github.rest.pulls.get({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              pull_number: releasePullNumber,
-            })
-            const requestedReviewers = releasePull.requested_reviewers.map(
-              ({ login }) => login,
-            )
-            const reviewersToRemove = requestedReviewers.filter(
-              (login) => login !== reviewer,
-            )
-
-            if (reviewersToRemove.length > 0) {
-              await github.rest.pulls.removeRequestedReviewers({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                pull_number: releasePullNumber,
-                reviewers: reviewersToRemove,
-              })
-            }
-
-            if (!requestedReviewers.includes(reviewer)) {
-              await github.rest.pulls.requestReviewers({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                pull_number: releasePullNumber,
-                reviewers: [reviewer],
-              })
-            }
+            latest=$(curl -fsS --retry 2 "$registry_url/latest" | jq -er .version)
+            if [[ "$(printf '%s\n' "$latest" "$RELEASE_VERSION" | sort -V | tail -n 1)" != "$RELEASE_VERSION" ]]; then
+              printf 'Refusing to move %s latest from %s to %s.\n' "$name" "$latest" "$RELEASE_VERSION" >&2
+              exit 1
+            fi
+            npm publish "$tarball" --access public --tag latest
+          done < "$RUNNER_TEMP/sdk-release.tsv"
