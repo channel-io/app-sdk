@@ -25,7 +25,6 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "clean": "turbo run clean && rm -rf node_modules",
-    "release": "pnpm changeset version && pnpm changeset publish",
     "prepare": "husky"
   },
   "devDependencies": {
