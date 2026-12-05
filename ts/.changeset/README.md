@@ -25,7 +25,14 @@ Follow the prompts to:
    selects all SDK packages whose versions changed in that commit, including packages with
    independent versions.
 3. Review the build-only run and its package list. Dispatch again with the same inputs and enable
-   **Publish to npm after validation**. If a publish fails partway through, check npm and retry
-   the same commit. The workflow skips versions already present on npm.
+   **Publish to npm after validation** while `main` still points to the release commit, so npm
+   provenance records the built commit. If publishing fails partway through, use **Re-run failed
+   jobs** while the verified artifact is available to reuse those same tarballs. The workflow skips
+   versions already present on npm.
 4. Once npm serves the planned versions, create the GitHub tags and releases from the same commit.
    Use `<package-name>@<version>` as each tag and the matching package changelog for its release notes.
+
+To verify npm Trusted Publishing, a Changesets prerelease in `oidc` mode can use the
+`oidc-test` distribution tag. The workflow accepts only `X.Y.Z-oidc.N` versions with
+`oidc-test` and only stable versions with `latest`. Exit prerelease mode before preparing
+the next stable release.

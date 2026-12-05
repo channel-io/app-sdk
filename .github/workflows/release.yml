@@ -11,6 +11,13 @@ on:
         description: Expected version of one package bumped by the release commit
         required: true
         type: string
+      dist_tag:
+        description: npm distribution tag for the release
+        default: latest
+        type: choice
+        options:
+          - latest
+          - oidc-test
       publish:
         description: Publish to npm after validation
         default: false
@@ -21,13 +28,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Release
+  verify:
+    name: Verify SDK release
     runs-on: ubuntu-latest
-    environment: npm-release
     timeout-minutes: 20
     permissions:
       contents: read
+    outputs:
+      node_version: ${{ steps.node.outputs.node-version }}
+      artifact_id: ${{ steps.release_artifact.outputs.artifact-id }}
     defaults:
       run:
         shell: bash
@@ -39,17 +48,28 @@ jobs:
           persist-credentials: false
 
       - name: Select merged release commit
+        id: release
         env:
           SOURCE_SHA: ${{ inputs.source_sha }}
           RELEASE_VERSION: ${{ inputs.version }}
+          DIST_TAG: ${{ inputs.dist_tag }}
           PUBLISH_REQUESTED: ${{ inputs.publish }}
         run: |
-          if [[ "$PUBLISH_REQUESTED" == true && "$GITHUB_REF" != refs/heads/main ]]; then
-            echo "Dispatch publish from main." >&2
+          if [[ "$PUBLISH_REQUESTED" == true && ( "$GITHUB_REF" != refs/heads/main || "$SOURCE_SHA" != "$GITHUB_SHA" ) ]]; then
+            echo "Dispatch publishing from main at the selected release commit so provenance identifies the built source." >&2
             exit 1
           fi
-          if [[ ! "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ || ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Provide a full commit SHA and a stable X.Y.Z version." >&2
+          case "$DIST_TAG" in
+            latest) version_pattern='^[0-9]+\.[0-9]+\.[0-9]+$' ;;
+            oidc-test) version_pattern='^[0-9]+\.[0-9]+\.[0-9]+-oidc\.[0-9]+$' ;;
+            *) echo "Unsupported npm tag: $DIST_TAG" >&2; exit 1 ;;
+          esac
+          if [[ ! "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Provide a full release commit SHA." >&2
+            exit 1
+          fi
+          if [[ ! "$RELEASE_VERSION" =~ $version_pattern ]]; then
+            echo "Use latest for X.Y.Z and oidc-test for X.Y.Z-oidc.N." >&2
             exit 1
           fi
           if ! git rev-list --first-parent origin/main | grep -Fx "$SOURCE_SHA" > /dev/null; then
@@ -57,6 +77,7 @@ jobs:
             exit 1
           fi
           git checkout --detach "$SOURCE_SHA"
+          printf 'version_pattern=%s\n' "$version_pattern" >> "$GITHUB_OUTPUT"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6.1.0
@@ -64,12 +85,12 @@ jobs:
           package_json_file: ts/package.json
 
       - name: Setup Node.js
+        id: node
         uses: actions/setup-node@v4
         with:
           node-version-file: "ts/.nvmrc"
           cache: "pnpm"
           cache-dependency-path: "ts/pnpm-lock.yaml"
-          registry-url: "https://registry.npmjs.org"
 
       - name: Setup Go
         uses: actions/setup-go@v5
@@ -92,8 +113,12 @@ jobs:
         working-directory: ts
         env:
           RELEASE_VERSION: ${{ inputs.version }}
+          DIST_TAG: ${{ inputs.dist_tag }}
+          VERSION_PATTERN: ${{ steps.release.outputs.version_pattern }}
         run: |
-          manifest="$RUNNER_TEMP/sdk-release.tsv"
+          artifact_dir="$RUNNER_TEMP/sdk-release"
+          mkdir -p "$artifact_dir"
+          manifest="$artifact_dir/manifest.tsv"
           : > "$manifest"
 
           for package in core server wam wam-ui cli; do
@@ -113,12 +138,15 @@ jobs:
             if [[ "$version" == "$previous_version" ]]; then
               continue
             fi
-            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "This workflow publishes stable SDK versions only." >&2
+            if [[ ! "$version" =~ $VERSION_PATTERN ]]; then
+              printf 'Package version %s does not match the selected npm tag %s.\n' "$version" "$DIST_TAG" >&2
               exit 1
             fi
             name=$(jq -er .name <<< "$metadata")
-            printf '%s\t%s\t%s\n' "$name" "$version" "${tarball[0]}" >> "$manifest"
+            relative_tarball="$package/${tarball[0]##*/}"
+            mkdir -p "$artifact_dir/$package"
+            cp "${tarball[0]}" "$artifact_dir/$relative_tarball"
+            printf '%s\t%s\t%s\n' "$name" "$version" "$relative_tarball" >> "$manifest"
             printf '%s@%s\n' "$name" "$version"
           done
 
@@ -127,12 +155,58 @@ jobs:
             exit 1
           fi
 
-      - name: Publish missing versions to npm
-        if: inputs.publish && github.ref == 'refs/heads/main'
+      - name: Upload verified release tarballs
+        id: release_artifact
+        if: inputs.publish
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-release-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sdk-release
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish SDK release via OIDC
+    needs: verify
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: npm-release
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Require a verified release artifact
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          ARTIFACT_ID: ${{ needs.verify.outputs.artifact_id }}
         run: |
-          release_plan=$(cat "$RUNNER_TEMP/sdk-release.tsv")
+          if [[ ! "$ARTIFACT_ID" =~ ^[0-9]+$ ]]; then
+            echo "No verified SDK release artifact was recorded for this run." >&2
+            exit 1
+          fi
+
+      - name: Download verified release tarballs
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/sdk-release
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ needs.verify.outputs.node_version }}
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Publish missing versions to npm
+        working-directory: ${{ runner.temp }}/sdk-release
+        env:
+          DIST_TAG: ${{ inputs.dist_tag }}
+        run: |
+          release_plan=$(cat manifest.tsv)
           pending="$RUNNER_TEMP/sdk-pending.tsv"
           : > "$pending"
           while IFS=$'\t' read -r name version tarball; do
@@ -151,19 +225,19 @@ jobs:
                 ;;
             esac
 
-            latest_file="$RUNNER_TEMP/sdk-latest.json"
-            status=$(curl -sS --retry 2 -o "$latest_file" -w '%{http_code}' "$registry_url/latest")
+            tag_file="$RUNNER_TEMP/sdk-dist-tag.json"
+            status=$(curl -sS --retry 2 -o "$tag_file" -w '%{http_code}' "$registry_url/$DIST_TAG")
             case "$status" in
               200)
-                latest=$(jq -er .version "$latest_file")
-                if [[ "$(printf '%s\n' "$latest" "$version" | sort -V | tail -n 1)" != "$version" ]]; then
-                  printf 'Refusing to move %s latest from %s to %s.\n' "$name" "$latest" "$version" >&2
+                tagged_version=$(jq -er .version "$tag_file")
+                if [[ "$(printf '%s\n' "$tagged_version" "$version" | sort -V | tail -n 1)" != "$version" ]]; then
+                  printf 'Refusing to move %s %s from %s to %s.\n' "$name" "$DIST_TAG" "$tagged_version" "$version" >&2
                   exit 1
                 fi
                 ;;
               404) ;;
               *)
-                printf 'Registry lookup for %s/latest returned HTTP %s.\n' "$name" "$status" >&2
+                printf 'Registry lookup for %s/%s returned HTTP %s.\n' "$name" "$DIST_TAG" "$status" >&2
                 exit 1
                 ;;
             esac
@@ -192,5 +266,5 @@ jobs:
           done <<< "$release_plan"
 
           while IFS= read -r tarball; do
-            npm publish "$tarball" --access public --tag latest
+            npm publish "./$tarball" --access public --tag "$DIST_TAG" --provenance
           done < "$pending"
