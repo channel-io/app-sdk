@@ -1,12 +1,5 @@
 # @channel.io/app-sdk-wam
 
-## 0.48.0-oidc.0
-
-### Patch Changes
-
-- Updated dependencies [17e1d57]
-  - @channel.io/app-sdk-core@0.48.0-oidc.0
-
 ## 0.47.1
 
 ### Patch Changes
