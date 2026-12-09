@@ -34,6 +34,11 @@ Supported methods:
 
 Reuse the SDK-exported value types for addresses, payments, fulfillment, and claims.
 
+`getOrders` may also return `products`, the catalog products that its orders' items refer to, in
+the same `CommerceProduct` shape as `getProducts`. Join `products[].id` to `orders[].items[].productId`
+and `products[].variants[].id` to `items[].variantId`. Include each product once. The field is
+optional: omit it when the app cannot read products together with orders.
+
 `getProducts` is a catalog read, not a search. Its `searchFilter` accepts `productId` (one id or
 several), `state`, and `createdAt`; advertise the keys you accept as the enum `allowedValues` of
 `getProductsOptions.fieldConfigs["searchFilter.key"]`, reject any other key, and do not accept

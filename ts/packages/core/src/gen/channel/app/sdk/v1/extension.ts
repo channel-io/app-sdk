@@ -1724,7 +1724,17 @@ export interface CommerceGetOrdersInput {
 
 export interface CommerceGetOrdersOutput {
   orders?: CommerceOrder[] | undefined;
-  next?: string | undefined;
+  next?:
+    | string
+    | undefined;
+  /**
+   * orders 의 아이템이 가리키는 상품. 주문 아이템에 없는 상품 속성(tags·vendor·product_type·
+   * variants[].sku)을 getProducts 를 다시 부르지 않고 읽게 한다. products[].id 와
+   * orders[].items[].product_id 를 맞춰 조인하고, variant 는 products[].variants[].id 와
+   * items[].variant_id 로 조인한다. getProducts 와 같은 CommerceProduct 모양이다.
+   * 선택 필드다 — 상품을 함께 읽지 못하는 몰은 생략한다. 같은 상품은 한 번만 싣는다.
+   */
+  products?: CommerceProduct[] | undefined;
 }
 
 export interface CommerceAppCapabilities {

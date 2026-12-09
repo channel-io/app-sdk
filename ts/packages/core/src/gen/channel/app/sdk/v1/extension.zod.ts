@@ -1484,6 +1484,7 @@ export type CommerceGetOrdersInputProto = z.infer<typeof CommerceGetOrdersInputP
 export const CommerceGetOrdersOutputProtoSchema = z.object({
   orders: z.array(z.lazy(() => CommerceOrderProtoSchema)).optional(),
   next: z.string().optional(),
+  products: z.array(z.lazy(() => CommerceProductProtoSchema)).optional(),
 }) satisfies z.ZodType<pb.CommerceGetOrdersOutput>;
 export type CommerceGetOrdersOutputProto = z.infer<typeof CommerceGetOrdersOutputProtoSchema>;
 

@@ -207,15 +207,6 @@ export type CommerceGetOrdersInput = ProtoBacked<
   ProtoCommerceGetOrdersInput
 >;
 
-export const CommerceGetOrdersOutputSchema = z.object({
-  orders: z.array(CommerceOrderSchema).optional(),
-  next: z.string().optional(),
-});
-export type CommerceGetOrdersOutput = ProtoBacked<
-  z.infer<typeof CommerceGetOrdersOutputSchema>,
-  ProtoCommerceGetOrdersOutput
->;
-
 export const CommerceAppCapabilitiesSchema = z.object({
   getOrdersOptions: OperationOptionsSchema.optional(),
   requestCancelOrderOptions: OperationOptionsSchema.optional(),
@@ -447,6 +438,19 @@ export const CommerceProductSchema = z.object({
 export type CommerceProduct = ProtoBacked<
   z.infer<typeof CommerceProductSchema>,
   ProtoCommerceProduct
+>;
+
+export const CommerceGetOrdersOutputSchema = z.object({
+  orders: z.array(CommerceOrderSchema).optional(),
+  next: z.string().optional(),
+  // orders 의 아이템이 가리키는 상품. products[].id 와 orders[].items[].productId 를 맞춰 조인하고,
+  // variant 는 products[].variants[].id 와 items[].variantId 로 조인한다. 상품을 함께 읽지 못하는
+  // 몰은 생략한다. 같은 상품은 한 번만 싣는다.
+  products: z.array(CommerceProductSchema).optional(),
+});
+export type CommerceGetOrdersOutput = ProtoBacked<
+  z.infer<typeof CommerceGetOrdersOutputSchema>,
+  ProtoCommerceGetOrdersOutput
 >;
 
 // Existing Cafe24 searchProducts names and zero-value semantics are intentional.

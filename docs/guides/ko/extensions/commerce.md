@@ -33,6 +33,11 @@ err := app.Use(commerce.Extension().
 
 주소·결제·이행·클레임에는 SDK가 export하는 값 타입을 재사용합니다.
 
+`getOrders`는 주문 아이템이 가리키는 카탈로그 상품을 `products`로 함께 돌려줄 수 있습니다. 모양은
+`getProducts`와 같은 `CommerceProduct`입니다. `products[].id`와 `orders[].items[].productId`,
+`products[].variants[].id`와 `items[].variantId`를 맞춰 조인합니다. 같은 상품은 한 번만 싣습니다. 선택
+필드이므로 주문과 함께 상품을 읽지 못하는 앱은 생략합니다.
+
 `getProducts`는 검색이 아니라 카탈로그 조회입니다. `searchFilter`는 `productId`(단건·복수 id)·
 `state`·`createdAt`을 받습니다. 받는 키는 `getProductsOptions.fieldConfigs["searchFilter.key"]`의
 enum `allowedValues`로 광고하고, 그 밖의 키는 거부하며 `name`은 받지 않습니다. `since`에는 이전
