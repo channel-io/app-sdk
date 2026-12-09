@@ -57,33 +57,16 @@ interface ProjectType {
 function detectProjectType(): ProjectType {
   const cwd = process.cwd();
 
-  // Check for monorepo structure
-  const appsServerPath = path.join(cwd, "apps/server");
-  const appsWamPath = path.join(cwd, "apps/wam");
+  // Check each package independently so an app can have only a server or WAM.
+  for (const root of [path.join(cwd, "apps"), cwd]) {
+    const serverPath = path.join(root, "server");
+    const wamPath = path.join(root, "wam");
+    const hasServer = fs.existsSync(path.join(serverPath, "package.json"));
+    const hasWam = fs.existsSync(path.join(wamPath, "package.json"));
 
-  if (fs.existsSync(appsServerPath) && fs.existsSync(appsWamPath)) {
-    return {
-      hasServer: true,
-      serverPath: appsServerPath,
-      hasWam: true,
-      wamPath: appsWamPath,
-    };
-  }
-
-  // Check for standalone server/wam directories
-  const serverPath = path.join(cwd, "server");
-  const wamPath = path.join(cwd, "wam");
-
-  if (
-    fs.existsSync(path.join(serverPath, "package.json")) &&
-    fs.existsSync(path.join(wamPath, "package.json"))
-  ) {
-    return {
-      hasServer: true,
-      serverPath: serverPath,
-      hasWam: true,
-      wamPath: wamPath,
-    };
+    if (hasServer || hasWam) {
+      return { hasServer, serverPath, hasWam, wamPath };
+    }
   }
 
   // Check for single project
