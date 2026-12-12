@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { getExtensionFunctionSchemas } from "../../extensions/function-schemas.js";
 import {
   ExternalIssueSchema,
+  IssueActorSchema,
   IssueGetUpdateSchemaInputSchema,
   IssueGetUpdateSchemaOutputSchema,
   IssueSearchIssuesInputSchema,
@@ -21,6 +23,9 @@ const baseIssue = {
 
 describe("issue metadata, search filters, and update contract", () => {
   it("accepts optional assignees, tags, and priority on ExternalIssue", () => {
+    expect(IssueActorSchema.safeParse({ id: "m-1", name: "Dumba", type: "user" }).success).toBe(
+      true
+    );
     expect(ExternalIssueSchema.safeParse(baseIssue).success).toBe(true);
     expect(
       ExternalIssueSchema.parse({
@@ -124,6 +129,55 @@ describe("issue metadata, search filters, and update contract", () => {
       ],
     };
     expect(IssueGetUpdateSchemaOutputSchema.safeParse(available).success).toBe(true);
+    // Legacy stored values may exceed current input bounds or contain newlines in text fields;
+    // getUpdateSchema must still open the update form while keeping type and choiceType checks.
+    expect(
+      IssueGetUpdateSchemaOutputSchema.safeParse({
+        ...available,
+        fields: [
+          {
+            key: "title",
+            label: "Title",
+            type: "text",
+            maxLength: 5,
+            currentValue: "Legacy\nmultiline title",
+          },
+          {
+            key: "assignees",
+            label: "Assignees",
+            type: "multiselect",
+            choices: [
+              { label: "A", value: "m-1" },
+              { label: "B", value: "m-2" },
+            ],
+            maxItems: 1,
+            currentValue: ["m-1", "m-2"],
+          },
+          {
+            key: "estimate",
+            label: "Estimate",
+            type: "number",
+            min: 1,
+            max: 5,
+            currentValue: 99,
+          },
+        ],
+      }).success
+    ).toBe(true);
+    expect(
+      IssueGetUpdateSchemaOutputSchema.safeParse({
+        ...available,
+        fields: [
+          {
+            key: "priority",
+            label: "Priority",
+            type: "select",
+            choices: [{ label: "High", value: 3 }],
+            currentValue: "3",
+          },
+        ],
+      }).success
+    ).toBe(false);
     expect(
       IssueGetUpdateSchemaOutputSchema.safeParse({
         availability: "externalOnly",
@@ -220,5 +274,13 @@ describe("issue metadata, search filters, and update contract", () => {
     }
 
     expect(IssueUpdateIssueOutputSchema.safeParse({ issue: baseIssue }).success).toBe(true);
+
+    const updateSchema = getExtensionFunctionSchemas().find(
+      (fn) => fn.name === "extension.issue.core.updateIssue"
+    );
+    const fieldsItems = (
+      updateSchema?.inputSchema["properties"] as Record<string, Record<string, unknown>>
+    )?.["fields"]?.["items"] as Record<string, unknown>;
+    expect(fieldsItems?.["oneOf"]).toHaveLength(3);
   });
 });

@@ -21494,7 +21494,85 @@
             "required": [
               "key"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "value"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "clear"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "add"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "remove"
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "required": [
+                  "clear"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "value"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "add"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "remove"
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "anyOf": [
+                  {
+                    "required": [
+                      "add"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "remove"
+                    ]
+                  }
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "value"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "clear"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
           }
         }
       },

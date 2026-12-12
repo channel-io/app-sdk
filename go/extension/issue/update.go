@@ -3,6 +3,7 @@ package issue
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/channel-io/app-sdk/go/appsdk"
 	"github.com/channel-io/app-sdk/go/extension/schemaregistry"
@@ -82,7 +83,7 @@ func handleUpdate[In, Out any](handler appsdk.TypedHandlerFunc[In, Out], update 
 			return nil, err
 		}
 		if output == nil {
-			return json.RawMessage(`{}`), nil
+			return nil, errors.New("issue handler returned nil response")
 		}
 		return (&issueResult{response: any(output).(proto.Message)}).MarshalSDKResult()
 	})
