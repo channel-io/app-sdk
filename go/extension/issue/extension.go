@@ -127,7 +127,8 @@ func (r *issueResult) MarshalSDKResult() (json.RawMessage, error) {
 			}
 		}
 	case *GetUpdateSchemaResponse:
-		if value["availability"] == "externalOnly" {
+		switch value["availability"] {
+		case "externalOnly":
 			if _, ok := value["fields"]; ok {
 				return nil, errors.New("externalOnly response cannot contain fields")
 			}
@@ -137,7 +138,25 @@ func (r *issueResult) MarshalSDKResult() (json.RawMessage, error) {
 			if _, ok := value["stateToken"]; ok {
 				return nil, errors.New("externalOnly response cannot contain stateToken")
 			}
-		} else if value["availability"] == "available" {
+			if reason, ok := value["reason"].(string); !ok || !hasIssueText(reason) {
+				return nil, errors.New("externalOnly response requires reason")
+			}
+			if extURL, ok := value["externalUrl"].(string); !ok || !hasIssueText(extURL) {
+				return nil, errors.New("externalOnly response requires externalUrl")
+			}
+		case "available":
+			if _, ok := value["reason"]; ok {
+				return nil, errors.New("available response cannot contain reason")
+			}
+			if _, ok := value["externalUrl"]; ok {
+				return nil, errors.New("available response cannot contain externalUrl")
+			}
+			if accountRef, ok := value["accountRef"].(string); !ok || !hasIssueText(accountRef) {
+				return nil, errors.New("available response requires accountRef")
+			}
+			if stateToken, ok := value["stateToken"].(string); !ok || !hasIssueText(stateToken) {
+				return nil, errors.New("available response requires stateToken")
+			}
 			if _, ok := value["fields"]; !ok {
 				value["fields"] = []any{}
 			}
@@ -149,6 +168,8 @@ func (r *issueResult) MarshalSDKResult() (json.RawMessage, error) {
 					}
 				}
 			}
+		default:
+			return nil, errors.New("getUpdateSchema response requires availability of available or externalOnly")
 		}
 	case *GetIssueTransitionsResponse:
 		if _, ok := value["transitions"]; !ok {

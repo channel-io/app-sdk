@@ -17,6 +17,7 @@ import type {
   IssueGetUpdateSchemaOutput as ProtoIssueGetUpdateSchemaOutput,
   IssueUpdateIssueInput as ProtoIssueUpdateIssueInput,
   IssueUpdateIssueOutput as ProtoIssueUpdateIssueOutput,
+  IssueActor as ProtoIssueActor,
   IssueTag as ProtoIssueTag,
   IssuePriority as ProtoIssuePriority,
   IssueFieldError as ProtoIssueFieldError,
@@ -60,7 +61,7 @@ export const IssueProviderStateSchema = z
     name: Text,
   })
   .strict();
-const IssueActorSchema = z
+export const IssueActorSchema = z
   .object({
     name: Text,
     id: Text.optional(),
@@ -288,6 +289,7 @@ export const IssueExecuteIssueTransitionInputSchema = z
 export const IssueExecuteIssueTransitionOutputSchema = IssueGetIssueOutputSchema;
 
 export type ExternalIssueState = z.infer<typeof ExternalIssueStateSchema>;
+export type IssueActor = ProtoBacked<z.infer<typeof IssueActorSchema>, ProtoIssueActor>;
 export type IssueTag = ProtoBacked<z.infer<typeof IssueTagSchema>, ProtoIssueTag>;
 export type IssuePriority = ProtoBacked<z.infer<typeof IssuePrioritySchema>, ProtoIssuePriority>;
 export type ExternalIssue = ProtoBacked<z.infer<typeof ExternalIssueSchema>, ProtoExternalIssue>;
@@ -681,18 +683,6 @@ export const IssueUpdateFormFieldSchema = z
       fail("Invalid current value type");
       return;
     }
-    if (
-      (typeof value === "string" &&
-        field.maxLength !== undefined &&
-        value.length > field.maxLength) ||
-      (Array.isArray(value) && field.maxItems !== undefined && value.length > field.maxItems) ||
-      (typeof value === "number" &&
-        ((field.min !== undefined && value < field.min) ||
-          (field.max !== undefined && value > field.max)))
-    )
-      fail("Current value exceeds bounds");
-    if (field.type === "text" && typeof value === "string" && /[\r\n]/.test(value))
-      fail("Text current value must be a single line");
     const firstChoice = field.choices?.[0];
     if (selectable && firstChoice) {
       const choiceType = typeof firstChoice.value;

@@ -830,6 +830,31 @@ export function getExtensionFunctionSchemas(): FunctionSchema[] {
           if (field) field["uniqueItems"] = true;
         }
       }
+      if (definition.name.endsWith(".updateIssue")) {
+        const properties = input["properties"] as Record<string, Record<string, unknown>>;
+        const fields = properties["fields"];
+        const items = fields?.["items"] as Record<string, unknown> | undefined;
+        if (items) {
+          items["oneOf"] = [
+            {
+              required: ["value"],
+              not: {
+                anyOf: [{ required: ["clear"] }, { required: ["add"] }, { required: ["remove"] }],
+              },
+            },
+            {
+              required: ["clear"],
+              not: {
+                anyOf: [{ required: ["value"] }, { required: ["add"] }, { required: ["remove"] }],
+              },
+            },
+            {
+              anyOf: [{ required: ["add"] }, { required: ["remove"] }],
+              not: { anyOf: [{ required: ["value"] }, { required: ["clear"] }] },
+            },
+          ];
+        }
+      }
     }
     return schema;
   });

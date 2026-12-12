@@ -338,3 +338,77 @@ func TestUpdateInputAndWire(t *testing.T) {
 		t.Fatalf("recoveryOnly update: %+v calls=%d", recovered, calls)
 	}
 }
+
+func TestGetUpdateSchemaResponseValidationAndNilOutputs(t *testing.T) {
+	account := "channel:1:teamMember:10"
+	token := "state-v1"
+	reason := "Provider requires web UI"
+	extURL := "https://example.com/issues/1/edit"
+
+	for _, tc := range []struct {
+		name string
+		resp *issue.GetUpdateSchemaResponse
+	}{
+		{"nil response", nil},
+		{"empty availability", &issue.GetUpdateSchemaResponse{}},
+		{"available with reason", &issue.GetUpdateSchemaResponse{Availability: "available", AccountRef: &account, StateToken: &token, Reason: &reason}},
+		{"available with externalUrl", &issue.GetUpdateSchemaResponse{Availability: "available", AccountRef: &account, StateToken: &token, ExternalUrl: &extURL}},
+		{"available missing accountRef", &issue.GetUpdateSchemaResponse{Availability: "available", StateToken: &token}},
+		{"available missing stateToken", &issue.GetUpdateSchemaResponse{Availability: "available", AccountRef: &account}},
+		{"externalOnly with stateToken", &issue.GetUpdateSchemaResponse{Availability: "externalOnly", Reason: &reason, ExternalUrl: &extURL, StateToken: &token}},
+		{"externalOnly missing reason", &issue.GetUpdateSchemaResponse{Availability: "externalOnly", ExternalUrl: &extURL}},
+		{"externalOnly missing externalUrl", &issue.GetUpdateSchemaResponse{Availability: "externalOnly", Reason: &reason}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := appsdk.New(appsdk.Options{AppID: "test"})
+			if err := app.Use(issue.Extension().GetUpdateSchema(func(context.Context, appsdk.Context, *issue.GetUpdateSchemaRequest) (*issue.GetUpdateSchemaResponse, error) {
+				return tc.resp, nil
+			})); err != nil {
+				t.Fatal(err)
+			}
+			res := app.HandleRequest(context.Background(), appsdk.FunctionRequest{
+				Method: issue.FunctionGetUpdateSchema,
+				Params: json.RawMessage(`{"issueId":"issue-1"}`),
+			})
+			if res.Error == nil {
+				t.Fatalf("expected error for %s, got result=%s", tc.name, string(res.Result))
+			}
+		})
+	}
+
+	t.Run("valid externalOnly", func(t *testing.T) {
+		app := appsdk.New(appsdk.Options{AppID: "test"})
+		if err := app.Use(issue.Extension().GetUpdateSchema(func(context.Context, appsdk.Context, *issue.GetUpdateSchemaRequest) (*issue.GetUpdateSchemaResponse, error) {
+			return &issue.GetUpdateSchemaResponse{
+				Availability: "externalOnly",
+				Reason:       &reason,
+				ExternalUrl:  &extURL,
+			}, nil
+		})); err != nil {
+			t.Fatal(err)
+		}
+		res := app.HandleRequest(context.Background(), appsdk.FunctionRequest{
+			Method: issue.FunctionGetUpdateSchema,
+			Params: json.RawMessage(`{"issueId":"issue-1"}`),
+		})
+		if res.Error != nil || !strings.Contains(string(res.Result), `"externalUrl":"https://example.com/issues/1/edit"`) {
+			t.Fatalf("expected valid externalOnly, got %+v", res)
+		}
+	})
+
+	t.Run("nil updateIssue response returns error", func(t *testing.T) {
+		app := appsdk.New(appsdk.Options{AppID: "test"})
+		if err := app.Use(issue.Extension().UpdateIssue(func(context.Context, appsdk.Context, *issue.UpdateIssueRequest) (*issue.UpdateIssueResponse, error) {
+			return nil, nil
+		})); err != nil {
+			t.Fatal(err)
+		}
+		res := app.HandleRequest(context.Background(), appsdk.FunctionRequest{
+			Method: issue.FunctionUpdateIssue,
+			Params: json.RawMessage(`{"issueId":"issue-1","accountRef":"a","stateToken":"t","requestId":"00000000-0000-4000-8000-000000000000","title":"Updated"}`),
+		})
+		if res.Error == nil || res.Error.Code != appsdk.CodeInternal {
+			t.Fatalf("expected internal error for nil updateIssue response, got %+v", res)
+		}
+	})
+}

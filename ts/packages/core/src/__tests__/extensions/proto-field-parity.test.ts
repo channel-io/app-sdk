@@ -17,6 +17,7 @@ import {
   IssueGetUpdateSchemaOutputSchema,
   IssueUpdateIssueInputSchema,
   IssueUpdateIssueOutputSchema,
+  IssueActorSchema,
   IssueTagSchema,
   IssuePrioritySchema,
   IssueFieldErrorSchema,
@@ -338,6 +339,7 @@ const contracts: Contract[] = [
     "IssueSubscriptionStopOutput"
   ),
   contract("ExternalIssue", ExternalIssueSchema, "extension", "ExternalIssue"),
+  contract("IssueActor", IssueActorSchema, "extension", "IssueActor"),
   contract("IssueTag", IssueTagSchema, "extension", "IssueTag"),
   contract("IssuePriority", IssuePrioritySchema, "extension", "IssuePriority"),
   contract("IssueProviderState", IssueProviderStateSchema, "extension", "IssueProviderState"),
