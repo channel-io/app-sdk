@@ -426,3 +426,12 @@ no record must not cause a new write. Do not resend a write whose outcome is unk
 recover the recorded result instead. Provider-specific behavior belongs in the adapter,
 not the wire contract. The SDK definition requires the corresponding platform function
 definition before invocation.
+
+## Issue updates, metadata, and search filters
+
+`extension.issue.core.getUpdateSchema` and `extension.issue.core.updateIssue` form an optional pair
+on the Issue builder (`GetUpdateSchema` / `UpdateIssue`). `ExternalIssue` additionally supports
+optional `Assignees`, `Tags`, and `Priority`, and `SearchIssuesRequest` supports optional
+`AssigneeIds`, `States`, and `TagIds` filters. See the
+[Issue extension reference](../typescript/extensions/issue.md) for field validation, patch, and
+concurrency semantics.

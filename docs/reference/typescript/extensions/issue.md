@@ -12,6 +12,8 @@ The non-exclusive `issue` extension exposes external issues through canonical fu
 | `extension.issue.core.getCreateSchema`        | Optional, together with createIssue     | Creation form schema        |
 | `extension.issue.core.createIssue`            | Optional, together with getCreateSchema | `{issue}`                   |
 | `extension.issue.core.createComment`          | Optional, independent                   | `{commentId, url?}`         |
+| `extension.issue.core.getUpdateSchema`        | Optional, together with updateIssue     | Update form schema          |
+| `extension.issue.core.updateIssue`            | Optional, together with getUpdateSchema | `{issue}`                   |
 
 Use `@Extension({name: "issue", systemVersion: "v1", exclusive: false})`, implement
 `IssueExtensionInterface`, and attach the exported `Issue…InputSchema` and
@@ -139,3 +141,24 @@ result, including by a previously recorded provider comment ID. If there is no r
 it must not create a comment. If a write outcome is unknown, do not resend the write;
 recover the recorded result instead. Provider-specific behavior belongs in the adapter,
 not the wire contract.
+
+## Optional issue metadata, search filters, and updates
+
+`ExternalIssue` supports optional `assignees` (`IssueActor[]`), `tags` (`{id, name}[]`), and
+`priority` (`{name, id?, value?} | null`). Providers may omit unsupported metadata fields.
+
+`searchIssues` accepts optional `assigneeIds` (1-20 unique IDs), `states` (1-5 unique
+`ExternalIssueState` values), and `tagIds` (1-20 unique IDs). Multiple values within a filter use
+OR semantics and different filter categories combine with AND. Providers that do not support a
+requested filter must return `unsupportedFilter` and bind normalized filters into the `since`
+cursor.
+
+Register `extension.issue.core.getUpdateSchema` and `extension.issue.core.updateIssue` together.
+TypeScript apps can implement `IssueUpdateExtensionInterface`; Go exposes `GetUpdateSchema` and
+`UpdateIssue` on `extension/issue.Extension()`. `getUpdateSchema` accepts `{issueId, page?}` and
+returns either `{availability: "available", accountRef, stateToken, fields}` (with optional
+`currentValue` and multiselect `supportsPatch`) or `{availability: "externalOnly", reason,
+externalUrl}`. `updateIssue` accepts `issueId`, `accountRef`, `stateToken`, lowercase UUIDv4
+`requestId`, optional `recoveryOnly`, top-level `title`/`description`, and `fields` patches where
+each key specifies exactly one of `value`, `clear: true`, or non-overlapping `add`/`remove`. State
+transitions remain exclusive to `getIssueTransitions` and `executeIssueTransition`.

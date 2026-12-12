@@ -2302,6 +2302,15 @@ message IssueActor {
   optional string url = 3;
   optional string type = 4;
 }
+message IssueTag {
+  string id = 1;
+  string name = 2;
+}
+message IssuePriority {
+  string name = 1;
+  optional string id = 2;
+  optional double value = 3;
+}
 message ExternalIssue {
   string issue_id = 1;
   string identifier = 2;
@@ -2315,6 +2324,9 @@ message ExternalIssue {
   optional string updated_at = 10;
   optional string closed_at = 11;
   IssueActor closed_by = 12;
+  repeated IssueActor assignees = 13;
+  repeated IssueTag tags = 14;
+  IssuePriority priority = 15;
 }
 message IssueError {
   string type = 1;
@@ -2360,6 +2372,9 @@ message IssueSearchIssuesInput {
   optional int32 limit = 4;
   optional string order_by = 5;
   optional string order_direction = 6;
+  repeated string assignee_ids = 7;
+  repeated string states = 8;
+  repeated string tag_ids = 9;
 }
 message IssueSearchIssuesOutput {
   repeated ExternalIssue issues = 1;
@@ -2461,6 +2476,55 @@ message IssueCreateCommentInput {
 message IssueCreateCommentOutput {
   string comment_id = 1;
   optional string url = 2;
+}
+// Optional Issue update group; getUpdateSchema and updateIssue are registered together.
+message IssueUpdateFormField {
+  string key = 1;
+  string label = 2;
+  optional bool required = 3;
+  optional bool read_only = 4;
+  google.protobuf.Value current_value = 5;
+  optional string description = 6;
+  string type = 7;
+  repeated IssueCreateChoice choices = 8;
+  optional double min = 9;
+  optional double max = 10;
+  optional int32 max_length = 11;
+  optional int32 max_items = 12;
+  optional string next = 13;
+  optional bool supports_patch = 14;
+}
+message IssueUpdateFieldPatch {
+  string key = 1;
+  google.protobuf.Value value = 2;
+  optional bool clear = 3;
+  repeated google.protobuf.Value add = 4;
+  repeated google.protobuf.Value remove = 5;
+}
+message IssueGetUpdateSchemaInput {
+  string issue_id = 1;
+  IssueCreateSchemaPage page = 2;
+}
+message IssueGetUpdateSchemaOutput {
+  string availability = 1;
+  optional string account_ref = 2;
+  optional string state_token = 3;
+  repeated IssueUpdateFormField fields = 4;
+  optional string reason = 5;
+  optional string external_url = 6;
+}
+message IssueUpdateIssueInput {
+  string issue_id = 1;
+  string account_ref = 2;
+  string state_token = 3;
+  string request_id = 4;
+  optional bool recovery_only = 5;
+  optional string title = 6;
+  optional string description = 7;
+  repeated IssueUpdateFieldPatch fields = 8;
+}
+message IssueUpdateIssueOutput {
+  ExternalIssue issue = 1;
 }
 message IssueGetIssueTransitionsInput {
   string issue_id = 1;

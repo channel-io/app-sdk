@@ -11,6 +11,14 @@ import type {
   IssueGetCreateSchemaOutput as ProtoIssueGetCreateSchemaOutput,
   IssueCreateIssueInput as ProtoIssueCreateIssueInput,
   IssueCreateIssueOutput as ProtoIssueCreateIssueOutput,
+  IssueUpdateFormField as ProtoIssueUpdateFormField,
+  IssueUpdateFieldPatch as ProtoIssueUpdateFieldPatch,
+  IssueGetUpdateSchemaInput as ProtoIssueGetUpdateSchemaInput,
+  IssueGetUpdateSchemaOutput as ProtoIssueGetUpdateSchemaOutput,
+  IssueUpdateIssueInput as ProtoIssueUpdateIssueInput,
+  IssueUpdateIssueOutput as ProtoIssueUpdateIssueOutput,
+  IssueTag as ProtoIssueTag,
+  IssuePriority as ProtoIssuePriority,
   IssueFieldError as ProtoIssueFieldError,
   IssueRecovery as ProtoIssueRecovery,
   IssueSubscriptionStartInput as ProtoIssueSubscriptionStartInput,
@@ -52,6 +60,27 @@ export const IssueProviderStateSchema = z
     name: Text,
   })
   .strict();
+const IssueActorSchema = z
+  .object({
+    name: Text,
+    id: Text.optional(),
+    url: Text.check(z.url()).optional(),
+    type: z.enum(["user", "bot"]).optional(),
+  })
+  .strict();
+export const IssueTagSchema = z
+  .object({
+    id: Text,
+    name: Text,
+  })
+  .strict();
+export const IssuePrioritySchema = z
+  .object({
+    name: Text,
+    id: Text.nullish(),
+    value: z.number().nullish(),
+  })
+  .strict();
 export const ExternalIssueSchema = z
   .object({
     issueId: Text,
@@ -65,15 +94,10 @@ export const ExternalIssueSchema = z
     description: z.string().optional(),
     updatedAt: z.iso.datetime({ offset: true }).nullish(),
     closedAt: z.iso.datetime({ offset: true }).nullish(),
-    closedBy: z
-      .object({
-        name: Text,
-        id: Text.optional(),
-        url: Text.check(z.url()).optional(),
-        type: z.enum(["user", "bot"]).optional(),
-      })
-      .strict()
-      .nullish(),
+    closedBy: IssueActorSchema.nullish(),
+    assignees: z.array(IssueActorSchema).optional(),
+    tags: z.array(IssueTagSchema).optional(),
+    priority: IssuePrioritySchema.nullish(),
   })
   .strict();
 export const IssueErrorSchema = z
@@ -149,16 +173,49 @@ export const IssueSearchIssuesInputSchema = z
     limit: z.number().int().min(1).max(100).optional(),
     orderBy: z.literal("createdAt").optional(),
     orderDirection: z.literal("desc").optional(),
+    assigneeIds: z
+      .array(Text.regex(/\S/))
+      .min(1)
+      .max(20)
+      .refine(unique, "assigneeIds must be unique")
+      .optional(),
+    states: z
+      .array(ExternalIssueStateSchema)
+      .min(1)
+      .max(5)
+      .refine(unique, "states must be unique")
+      .optional(),
+    tagIds: z
+      .array(Text.regex(/\S/))
+      .min(1)
+      .max(20)
+      .refine(unique, "tagIds must be unique")
+      .optional(),
   })
   .loose()
-  .transform(({ query, containerId, since, limit, orderBy, orderDirection }) => ({
-    ...(query === undefined ? {} : { query }),
-    ...(containerId === undefined ? {} : { containerId }),
-    ...(since === undefined ? {} : { since }),
-    ...(limit === undefined ? {} : { limit }),
-    ...(orderBy === undefined ? {} : { orderBy }),
-    ...(orderDirection === undefined ? {} : { orderDirection }),
-  }));
+  .transform(
+    ({
+      query,
+      containerId,
+      since,
+      limit,
+      orderBy,
+      orderDirection,
+      assigneeIds,
+      states,
+      tagIds,
+    }) => ({
+      ...(query === undefined ? {} : { query }),
+      ...(containerId === undefined ? {} : { containerId }),
+      ...(since === undefined ? {} : { since }),
+      ...(limit === undefined ? {} : { limit }),
+      ...(orderBy === undefined ? {} : { orderBy }),
+      ...(orderDirection === undefined ? {} : { orderDirection }),
+      ...(assigneeIds === undefined ? {} : { assigneeIds }),
+      ...(states === undefined ? {} : { states }),
+      ...(tagIds === undefined ? {} : { tagIds }),
+    })
+  );
 export const IssueSearchIssuesOutputSchema = z
   .object({
     issues: z.array(ExternalIssueSchema).max(100),
@@ -231,6 +288,8 @@ export const IssueExecuteIssueTransitionInputSchema = z
 export const IssueExecuteIssueTransitionOutputSchema = IssueGetIssueOutputSchema;
 
 export type ExternalIssueState = z.infer<typeof ExternalIssueStateSchema>;
+export type IssueTag = ProtoBacked<z.infer<typeof IssueTagSchema>, ProtoIssueTag>;
+export type IssuePriority = ProtoBacked<z.infer<typeof IssuePrioritySchema>, ProtoIssuePriority>;
 export type ExternalIssue = ProtoBacked<z.infer<typeof ExternalIssueSchema>, ProtoExternalIssue>;
 export type IssueError = ProtoBacked<z.infer<typeof IssueErrorSchema>, ProtoIssueError>;
 export type IssueTransition = ProtoBacked<
@@ -567,4 +626,196 @@ export type IssueCreateCommentInput = ProtoBacked<
 export type IssueCreateCommentOutput = ProtoBacked<
   z.infer<typeof IssueCreateCommentOutputSchema>,
   ProtoIssueCreateCommentOutput
+>;
+
+const UpdateRequestID = z
+  .string()
+  .length(36)
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+const UpdatePatchItems = z.union([
+  z.array(z.string()).min(1).refine(unique),
+  z.array(CreateNumber).min(1).refine(unique),
+]);
+export const IssueUpdateFormFieldSchema = z
+  .object({
+    key: Text.refine((key) => key !== "state", "state must use executeIssueTransition"),
+    label: Text,
+    type: z.enum(["text", "textarea", "number", "checkbox", "select", "multiselect"]),
+    required: z.boolean().optional(),
+    readOnly: z.boolean().optional(),
+    currentValue: CreateValue.optional(),
+    description: z.string().optional(),
+    choices: z.array(IssueCreateChoiceSchema).optional(),
+    min: CreateNumber.optional(),
+    max: CreateNumber.optional(),
+    maxLength: z.number().int().nonnegative().optional(),
+    maxItems: z.number().int().nonnegative().optional(),
+    next: Text.optional(),
+    supportsPatch: z.boolean().optional(),
+  })
+  .strict()
+  .superRefine((field, ctx) => {
+    const fail = (message: string) => ctx.addIssue({ code: "custom", message });
+    const selectable = field.type === "select" || field.type === "multiselect";
+    if (selectable && !field.choices) fail("Select fields require choices");
+    if (
+      field.choices &&
+      (!selectable ||
+        !unique(field.choices.map((choice) => choice.value)) ||
+        new Set(field.choices.map((choice) => typeof choice.value)).size > 1)
+    )
+      fail("Invalid choices");
+    if (field.supportsPatch && field.type !== "multiselect")
+      fail("supportsPatch is only valid for multiselect fields");
+    if (field.min !== undefined && field.max !== undefined && field.min > field.max)
+      fail("Invalid bounds");
+    const value = field.currentValue;
+    if (value === undefined) return;
+    if (
+      ((field.type === "text" || field.type === "textarea") && typeof value !== "string") ||
+      (field.type === "number" && typeof value !== "number") ||
+      (field.type === "checkbox" && typeof value !== "boolean") ||
+      (field.type === "select" && typeof value !== "string" && typeof value !== "number") ||
+      (field.type === "multiselect" && !Array.isArray(value))
+    ) {
+      fail("Invalid current value type");
+      return;
+    }
+    if (
+      (typeof value === "string" &&
+        field.maxLength !== undefined &&
+        value.length > field.maxLength) ||
+      (Array.isArray(value) && field.maxItems !== undefined && value.length > field.maxItems) ||
+      (typeof value === "number" &&
+        ((field.min !== undefined && value < field.min) ||
+          (field.max !== undefined && value > field.max)))
+    )
+      fail("Current value exceeds bounds");
+    if (field.type === "text" && typeof value === "string" && /[\r\n]/.test(value))
+      fail("Text current value must be a single line");
+    const firstChoice = field.choices?.[0];
+    if (selectable && firstChoice) {
+      const choiceType = typeof firstChoice.value;
+      if ((Array.isArray(value) ? value : [value]).some((item) => typeof item !== choiceType))
+        fail("Invalid current value choice type");
+    }
+  });
+export const IssueUpdateFieldPatchSchema = z
+  .object({
+    key: Text.refine((key) => !["title", "description", "state"].includes(key)),
+    value: CreateValue.optional(),
+    clear: z.literal(true).optional(),
+    add: UpdatePatchItems.optional(),
+    remove: UpdatePatchItems.optional(),
+  })
+  .strict()
+  .superRefine((patch, ctx) => {
+    const fail = (message: string) => ctx.addIssue({ code: "custom", message });
+    const hasValue = patch.value !== undefined;
+    const hasClear = patch.clear === true;
+    const hasPatch = patch.add !== undefined || patch.remove !== undefined;
+    if (Number(hasValue) + Number(hasClear) + Number(hasPatch) !== 1) {
+      fail("Specify exactly one of value, clear: true, or add/remove");
+      return;
+    }
+    if (patch.add && patch.remove) {
+      if (typeof patch.add[0] !== typeof patch.remove[0]) {
+        fail("add and remove must use the same element type");
+        return;
+      }
+      const removed = new Set<string | number>(patch.remove);
+      if (patch.add.some((item) => removed.has(item))) {
+        fail("add and remove must not overlap");
+      }
+    }
+  });
+export const IssueGetUpdateSchemaInputSchema = z
+  .object({
+    issueId: Text.regex(/\S/),
+    page: IssueCreateSchemaPageSchema.optional(),
+  })
+  .loose()
+  .transform(({ issueId, page }) => ({
+    issueId,
+    ...(page === undefined ? {} : { page }),
+  }));
+export const IssueGetUpdateSchemaOutputSchema = z.discriminatedUnion("availability", [
+  z
+    .object({
+      availability: z.literal("available"),
+      accountRef: Text.regex(/\S/),
+      stateToken: Text.regex(/\S/),
+      fields: z
+        .array(IssueUpdateFormFieldSchema)
+        .refine((fields) => unique(fields.map((field) => field.key))),
+    })
+    .strict(),
+  z
+    .object({
+      availability: z.literal("externalOnly"),
+      reason: Text,
+      externalUrl: Text.check(z.url()),
+    })
+    .strict(),
+]);
+export const IssueUpdateIssueInputSchema = z
+  .object({
+    issueId: Text.regex(/\S/),
+    accountRef: Text.regex(/\S/),
+    stateToken: Text.regex(/\S/),
+    requestId: UpdateRequestID,
+    recoveryOnly: z.boolean().optional(),
+    title: Text.regex(/\S/).optional(),
+    description: z.string().optional(),
+    fields: z
+      .array(IssueUpdateFieldPatchSchema)
+      .min(1)
+      .refine((fields) => unique(fields.map((field) => field.key)))
+      .optional(),
+  })
+  .loose()
+  .transform(
+    ({ issueId, accountRef, stateToken, requestId, recoveryOnly, title, description, fields }) => ({
+      issueId,
+      accountRef,
+      stateToken,
+      requestId,
+      ...(recoveryOnly === undefined ? {} : { recoveryOnly }),
+      ...(title === undefined ? {} : { title }),
+      ...(description === undefined ? {} : { description }),
+      ...(fields === undefined ? {} : { fields }),
+    })
+  )
+  .refine(
+    (value) =>
+      value.recoveryOnly === true ||
+      value.title !== undefined ||
+      value.description !== undefined ||
+      (value.fields !== undefined && value.fields.length > 0),
+    { message: "Provide at least one change" }
+  );
+export const IssueUpdateIssueOutputSchema = IssueGetIssueOutputSchema;
+export type IssueUpdateFormField = ProtoBacked<
+  z.infer<typeof IssueUpdateFormFieldSchema>,
+  ProtoIssueUpdateFormField
+>;
+export type IssueUpdateFieldPatch = ProtoBacked<
+  z.infer<typeof IssueUpdateFieldPatchSchema>,
+  ProtoIssueUpdateFieldPatch
+>;
+export type IssueGetUpdateSchemaInput = ProtoBacked<
+  z.infer<typeof IssueGetUpdateSchemaInputSchema>,
+  ProtoIssueGetUpdateSchemaInput
+>;
+export type IssueGetUpdateSchemaOutput = ProtoBacked<
+  z.infer<typeof IssueGetUpdateSchemaOutputSchema>,
+  ProtoIssueGetUpdateSchemaOutput
+>;
+export type IssueUpdateIssueInput = ProtoBacked<
+  z.infer<typeof IssueUpdateIssueInputSchema>,
+  ProtoIssueUpdateIssueInput
+>;
+export type IssueUpdateIssueOutput = ProtoBacked<
+  z.infer<typeof IssueUpdateIssueOutputSchema>,
+  ProtoIssueUpdateIssueOutput
 >;

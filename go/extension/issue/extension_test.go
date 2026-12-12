@@ -22,8 +22,9 @@ func TestPublicAliasesCoverIssueMessages(t *testing.T) {
 		&issue.StartSubscriptionRequest{}, &issue.StartSubscriptionResponse{},
 		&issue.StopSubscriptionRequest{}, &issue.StopSubscriptionResponse{},
 		&issue.ExternalIssue{}, &issue.ProviderState{}, &issue.Transition{}, &issue.Error{},
-		&issue.GetIssuesResult{}, &issue.TransitionInput{}, &issue.TransitionField{}, &issue.Container{}, &issue.Actor{},
+		&issue.GetIssuesResult{}, &issue.TransitionInput{}, &issue.TransitionField{}, &issue.Container{}, &issue.Actor{}, &issue.Tag{}, &issue.Priority{},
 		&issue.CreateCommentRequest{}, &issue.CreateCommentResponse{}, &issue.GetCreateSchemaRequest{}, &issue.GetCreateSchemaResponse{}, &issue.CreateIssueRequest{}, &issue.CreateIssueResponse{}, &issue.CreateChoice{}, &issue.CreateFieldValue{}, &issue.CreateFormField{}, &issue.CreateValues{}, &issue.CreateSelectedValues{}, &issue.CreateSchemaPage{}, &issue.FieldError{}, &issue.Recovery{},
+		&issue.GetUpdateSchemaRequest{}, &issue.GetUpdateSchemaResponse{}, &issue.UpdateIssueRequest{}, &issue.UpdateIssueResponse{}, &issue.UpdateFormField{}, &issue.UpdateFieldPatch{},
 	}
 	public := map[protoreflect.FullName]bool{}
 	for _, alias := range aliases {
@@ -51,7 +52,7 @@ func TestPublicAliasesCoverIssueMessages(t *testing.T) {
 			}
 		}
 	}
-	for _, alias := range aliases[:14] {
+	for _, alias := range aliases {
 		visit(alias.ProtoReflect().Descriptor())
 	}
 }
@@ -258,5 +259,82 @@ func TestExternalOnlyRejectsAvailableFields(t *testing.T) {
 	result := app.HandleRequest(context.Background(), appsdk.FunctionRequest{Method: issue.FunctionGetCreateSchema, Params: json.RawMessage(`{}`)})
 	if result.Error == nil {
 		t.Fatalf("expected contradictory response to fail: %+v", result)
+	}
+}
+
+func TestUpdateInputAndWire(t *testing.T) {
+	app := appsdk.New(appsdk.Options{AppID: "test"})
+	calls := 0
+	account := "channel:1:teamMember:10"
+	token := "state-v1"
+	priorityVal := 3.0
+	err := app.Use(issue.Extension().GetUpdateSchema(func(_ context.Context, _ appsdk.Context, in *issue.GetUpdateSchemaRequest) (*issue.GetUpdateSchemaResponse, error) {
+		calls++
+		if in.IssueId != "issue-1" {
+			t.Fatalf("unexpected issueId: %q", in.IssueId)
+		}
+		return &issue.GetUpdateSchemaResponse{
+			Availability: "available",
+			AccountRef:   &account,
+			StateToken:   &token,
+			Fields:       []*issue.UpdateFormField{{Key: "tags", Type: "multiselect", Label: "Tags"}},
+		}, nil
+	}).UpdateIssue(func(_ context.Context, _ appsdk.Context, in *issue.UpdateIssueRequest) (*issue.UpdateIssueResponse, error) {
+		calls++
+		if in.IssueId != "issue-1" {
+			t.Fatalf("unexpected update input: %+v", in)
+		}
+		if !in.GetRecoveryOnly() && (len(in.Fields) != 3 || !in.Fields[0].GetClear() || len(in.Fields[1].Add) != 1 || len(in.Fields[2].Remove) != 1) {
+			t.Fatalf("unexpected update fields: %+v", in)
+		}
+		return &issue.UpdateIssueResponse{
+			Issue: &issue.ExternalIssue{
+				IssueId:       "issue-1",
+				Identifier:    "ISS-1",
+				Title:         "Updated",
+				Url:           "https://example.com/issues/1",
+				State:         "started",
+				ProviderState: &issue.ProviderState{Name: "Started"},
+				CreatedAt:     "2026-12-01T00:00:00Z",
+				Assignees:     []*issue.Actor{{Name: "Dumba"}},
+				Tags:          []*issue.Tag{{Id: "t-1", Name: "F-CDD"}},
+				Priority:      &issue.Priority{Name: "High", Value: &priorityVal},
+			},
+		}, nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ method, params string }{
+		{issue.FunctionGetUpdateSchema, `{}`},
+		{issue.FunctionGetUpdateSchema, `{"issueId":" "}`},
+		{issue.FunctionGetUpdateSchema, `{"issueId":"issue-1","page":{"key":"tags"}}`},
+		{issue.FunctionUpdateIssue, `{"issueId":"issue-1","accountRef":"a","stateToken":"t","requestId":"00000000-0000-4000-8000-000000000000"}`},
+		{issue.FunctionUpdateIssue, `{"issueId":"issue-1","accountRef":"a","stateToken":"t","requestId":"00000000-0000-4000-8000-000000000000","title":"   "}`},
+		{issue.FunctionUpdateIssue, `{"issueId":"issue-1","accountRef":"a","stateToken":"t","requestId":"00000000-0000-4000-8000-000000000000","fields":[{"key":"state","value":"completed"}]}`},
+		{issue.FunctionUpdateIssue, `{"issueId":"issue-1","accountRef":"a","stateToken":"t","requestId":"00000000-0000-4000-8000-000000000000","fields":[{"key":"tags","value":["t-1"],"add":["t-2"]}]}`},
+		{issue.FunctionUpdateIssue, `{"issueId":"issue-1","accountRef":"a","stateToken":"t","requestId":"00000000-0000-4000-8000-000000000000","fields":[{"key":"tags","add":["t-1"],"remove":["t-1"]}]}`},
+		{issue.FunctionUpdateIssue, `{"issueId":"issue-1","accountRef":"a","stateToken":"t","requestId":"00000000-0000-4000-8000-000000000000","fields":[{"key":"tags","clear":false}]}`},
+		{issue.FunctionUpdateIssue, `{"issueId":"issue-1","accountRef":"a","stateToken":"t","requestId":"00000000-0000-4000-8000-00000000000A","title":"Ok"}`},
+	} {
+		result := app.HandleRequest(context.Background(), appsdk.FunctionRequest{Method: tc.method, Params: json.RawMessage(tc.params)})
+		if result.Error == nil || result.Error.Type != "invalidInput" {
+			t.Fatalf("expected invalid: %s %+v", tc.params, result)
+		}
+	}
+	if calls != 0 {
+		t.Fatal("invalid input reached handler")
+	}
+	schema := app.HandleRequest(context.Background(), appsdk.FunctionRequest{Method: issue.FunctionGetUpdateSchema, Params: json.RawMessage(`{"issueId":"issue-1","ignored":true}`)})
+	if schema.Error != nil || !strings.Contains(string(schema.Result), `"choices":[]`) || !strings.Contains(string(schema.Result), `"stateToken":"state-v1"`) {
+		t.Fatalf("update schema: %+v", schema)
+	}
+	updated := app.HandleRequest(context.Background(), appsdk.FunctionRequest{Method: issue.FunctionUpdateIssue, Params: json.RawMessage(`{"issueId":"issue-1","accountRef":"a","stateToken":"t","requestId":"00000000-0000-4000-8000-000000000000","fields":[{"key":"priority","clear":true},{"key":"tags","add":["t-1"]},{"key":"assignees","remove":["m-1"]}],"channelId":"ignored"}`)})
+	if updated.Error != nil || calls != 2 || !strings.Contains(string(updated.Result), `"tags":[{"id":"t-1","name":"F-CDD"}]`) {
+		t.Fatalf("update: %+v", updated)
+	}
+	recovered := app.HandleRequest(context.Background(), appsdk.FunctionRequest{Method: issue.FunctionUpdateIssue, Params: json.RawMessage(`{"issueId":"issue-1","accountRef":"a","stateToken":"t","requestId":"00000000-0000-4000-8000-000000000000","recoveryOnly":true}`)})
+	if recovered.Error != nil || calls != 3 {
+		t.Fatalf("recoveryOnly update: %+v calls=%d", recovered, calls)
 	}
 }
