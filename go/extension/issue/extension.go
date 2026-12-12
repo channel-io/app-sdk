@@ -85,6 +85,8 @@ type TransitionInput = sdkv1.IssueTransitionInput
 type TransitionField = sdkv1.IssueTransitionField
 type Container = sdkv1.IssueContainer
 type Actor = sdkv1.IssueActor
+type Tag = sdkv1.IssueTag
+type Priority = sdkv1.IssuePriority
 
 // issueResult preserves required zero values without emitting absent optional fields.
 type issueResult struct{ response proto.Message }
@@ -110,6 +112,30 @@ func (r *issueResult) MarshalSDKResult() (json.RawMessage, error) {
 			}
 			if _, ok := value["accountRef"]; ok {
 				return nil, errors.New("externalOnly response cannot contain accountRef")
+			}
+		} else if value["availability"] == "available" {
+			if _, ok := value["fields"]; !ok {
+				value["fields"] = []any{}
+			}
+			for _, entry := range value["fields"].([]any) {
+				field := entry.(map[string]any)
+				if field["type"] == "select" || field["type"] == "multiselect" {
+					if _, ok := field["choices"]; !ok {
+						field["choices"] = []any{}
+					}
+				}
+			}
+		}
+	case *GetUpdateSchemaResponse:
+		if value["availability"] == "externalOnly" {
+			if _, ok := value["fields"]; ok {
+				return nil, errors.New("externalOnly response cannot contain fields")
+			}
+			if _, ok := value["accountRef"]; ok {
+				return nil, errors.New("externalOnly response cannot contain accountRef")
+			}
+			if _, ok := value["stateToken"]; ok {
+				return nil, errors.New("externalOnly response cannot contain stateToken")
 			}
 		} else if value["availability"] == "available" {
 			if _, ok := value["fields"]; !ok {
