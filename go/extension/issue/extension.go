@@ -85,6 +85,8 @@ type TransitionInput = sdkv1.IssueTransitionInput
 type TransitionField = sdkv1.IssueTransitionField
 type Container = sdkv1.IssueContainer
 type Actor = sdkv1.IssueActor
+type Tag = sdkv1.IssueTag
+type Priority = sdkv1.IssuePriority
 
 // issueResult preserves required zero values without emitting absent optional fields.
 type issueResult struct{ response proto.Message }
@@ -123,6 +125,51 @@ func (r *issueResult) MarshalSDKResult() (json.RawMessage, error) {
 					}
 				}
 			}
+		}
+	case *GetUpdateSchemaResponse:
+		switch value["availability"] {
+		case "externalOnly":
+			if _, ok := value["fields"]; ok {
+				return nil, errors.New("externalOnly response cannot contain fields")
+			}
+			if _, ok := value["accountRef"]; ok {
+				return nil, errors.New("externalOnly response cannot contain accountRef")
+			}
+			if _, ok := value["stateToken"]; ok {
+				return nil, errors.New("externalOnly response cannot contain stateToken")
+			}
+			if reason, ok := value["reason"].(string); !ok || !hasIssueText(reason) {
+				return nil, errors.New("externalOnly response requires reason")
+			}
+			if extURL, ok := value["externalUrl"].(string); !ok || !hasIssueText(extURL) {
+				return nil, errors.New("externalOnly response requires externalUrl")
+			}
+		case "available":
+			if _, ok := value["reason"]; ok {
+				return nil, errors.New("available response cannot contain reason")
+			}
+			if _, ok := value["externalUrl"]; ok {
+				return nil, errors.New("available response cannot contain externalUrl")
+			}
+			if accountRef, ok := value["accountRef"].(string); !ok || !hasIssueText(accountRef) {
+				return nil, errors.New("available response requires accountRef")
+			}
+			if stateToken, ok := value["stateToken"].(string); !ok || !hasIssueText(stateToken) {
+				return nil, errors.New("available response requires stateToken")
+			}
+			if _, ok := value["fields"]; !ok {
+				value["fields"] = []any{}
+			}
+			for _, entry := range value["fields"].([]any) {
+				field := entry.(map[string]any)
+				if field["type"] == "select" || field["type"] == "multiselect" {
+					if _, ok := field["choices"]; !ok {
+						field["choices"] = []any{}
+					}
+				}
+			}
+		default:
+			return nil, errors.New("getUpdateSchema response requires availability of available or externalOnly")
 		}
 	case *GetIssueTransitionsResponse:
 		if _, ok := value["transitions"]; !ok {

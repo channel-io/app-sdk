@@ -89,7 +89,9 @@ func TestRegisteredExtensionSchemasMatchCanonicalRegistry(t *testing.T) {
 		GetIssue(zero[issue.GetIssueRequest, issue.GetIssueResponse]()).
 		GetIssueTransitions(zero[issue.GetIssueTransitionsRequest, issue.GetIssueTransitionsResponse]()).
 		GetIssues(zero[issue.GetIssuesRequest, issue.GetIssuesResponse]()).
+		GetUpdateSchema(zero[issue.GetUpdateSchemaRequest, issue.GetUpdateSchemaResponse]()).
 		SearchIssues(zero[issue.SearchIssuesRequest, issue.SearchIssuesResponse]()).
+		UpdateIssue(zero[issue.UpdateIssueRequest, issue.UpdateIssueResponse]()).
 		StartSubscription(zero[issue.StartSubscriptionRequest, issue.StartSubscriptionResponse]()).
 		StopSubscription(zero[issue.StopSubscriptionRequest, issue.StopSubscriptionResponse]()))
 	use(t, app, mailrelay.Extension().
@@ -167,8 +169,8 @@ func TestRegisteredExtensionSchemasMatchCanonicalRegistry(t *testing.T) {
 	got := app.Schemas()
 	want := schemaregistry.Schemas()
 
-	if len(got) != 93 {
-		t.Fatalf("expected 93 registered extension function schemas, got %d", len(got))
+	if len(got) != 95 {
+		t.Fatalf("expected 95 registered extension function schemas, got %d", len(got))
 	}
 	if !reflect.DeepEqual(got, want) {
 		for i := range got {

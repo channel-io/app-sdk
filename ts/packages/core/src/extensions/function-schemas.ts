@@ -5,6 +5,10 @@ import {
   IssueGetCreateSchemaOutputSchema,
   IssueCreateIssueInputSchema,
   IssueCreateIssueOutputSchema,
+  IssueGetUpdateSchemaInputSchema,
+  IssueGetUpdateSchemaOutputSchema,
+  IssueUpdateIssueInputSchema,
+  IssueUpdateIssueOutputSchema,
   IssueSubscriptionStartInputSchema,
   IssueSubscriptionStartOutputSchema,
   IssueSubscriptionStopInputSchema,
@@ -514,9 +518,19 @@ export const extensionFunctionSchemaDefinitions: FunctionSchemaDefinition[] = [
     output: IssueGetIssuesOutputSchema,
   },
   {
+    name: "extension.issue.core.getUpdateSchema",
+    input: IssueGetUpdateSchemaInputSchema,
+    output: IssueGetUpdateSchemaOutputSchema,
+  },
+  {
     name: "extension.issue.core.searchIssues",
     input: IssueSearchIssuesInputSchema,
     output: IssueSearchIssuesOutputSchema,
+  },
+  {
+    name: "extension.issue.core.updateIssue",
+    input: IssueUpdateIssueInputSchema,
+    output: IssueUpdateIssueOutputSchema,
   },
   {
     name: "extension.issue.subscription.start",
@@ -808,6 +822,38 @@ export function getExtensionFunctionSchemas(): FunctionSchema[] {
         const properties = input["properties"] as Record<string, Record<string, unknown>>;
         const ids = properties["issueIds"];
         if (ids) ids["uniqueItems"] = true;
+      }
+      if (definition.name.endsWith(".searchIssues")) {
+        const properties = input["properties"] as Record<string, Record<string, unknown>>;
+        for (const key of ["assigneeIds", "states", "tagIds"]) {
+          const field = properties[key];
+          if (field) field["uniqueItems"] = true;
+        }
+      }
+      if (definition.name.endsWith(".updateIssue")) {
+        const properties = input["properties"] as Record<string, Record<string, unknown>>;
+        const fields = properties["fields"];
+        const items = fields?.["items"] as Record<string, unknown> | undefined;
+        if (items) {
+          items["oneOf"] = [
+            {
+              required: ["value"],
+              not: {
+                anyOf: [{ required: ["clear"] }, { required: ["add"] }, { required: ["remove"] }],
+              },
+            },
+            {
+              required: ["clear"],
+              not: {
+                anyOf: [{ required: ["value"] }, { required: ["add"] }, { required: ["remove"] }],
+              },
+            },
+            {
+              anyOf: [{ required: ["add"] }, { required: ["remove"] }],
+              not: { anyOf: [{ required: ["value"] }, { required: ["clear"] }] },
+            },
+          ];
+        }
       }
     }
     return schema;
