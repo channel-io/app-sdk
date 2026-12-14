@@ -12,18 +12,22 @@ functions. The input carries `items` (`productId` and `variantId` as returned by
 created `order` (`id`, plus optional `payment`, `bankAccount`, `depositorName`, `depositGuide`),
 the confirmation fields `requiresConfirmation`, `confirmationToken`, `confirmationExpiresAt`
 (RFC 3339), and `summaryText`, and `retryAfterSeconds` and `idempotencyKey`.
+`order.payment.methods` carries the standard values advertised in `createOrderOptions`, not the
+mall's own names that `getOrders` returns.
 
 `reasonCode` and `payment.method` are open strings rather than enums: an output that fails
 validation after the order was placed would look like a failure and invite a duplicate order, and a
-new payment method should only need a capability change. The shared reason codes and the standard
-method value are exported as `CommerceCreateOrderReasonCode` and `CommercePaymentMethod`. Callers
-decide on retry from `retryable` alone; `AMBIGUOUS` means the order may exist and is never
-retryable, and `requiresConfirmation: true` is a pending confirmation, not a failure.
-`retryable` and `duplicate` are optional in the schema, and the Go builder fills them with `false`
-when a handler leaves them unset. The Go builder also rejects structural input errors with
-`invalidParams` before the handler runs.
+new payment method should only need a capability change. The shared reason codes, what a caller does
+for each, and the idempotency and timeout rules are in the commerce extension guide; the codes and the
+standard method value are exported as `CommerceCreateOrderReasonCode` and
+`CommerceCreateOrderPaymentMethod`. Confirmation is decided per call: `requiresConfirmation: true` is a
+pending confirmation, not a failure, and `AMBIGUOUS` means the order may exist and is never
+retryable. `retryable` and `duplicate` are optional in the schema; the Go builder fills them with
+`false` when a handler leaves them unset and rejects structural input errors with `invalidParams`
+before the handler runs.
 
 `CommerceAppCapabilities` gains `createOrderOptions`: accepted payment methods are the enum
-`allowedValues` of `fieldConfigs["payment.method"]` (standard values in `value`, the builder's own
-name in `label`), an app that requires confirmation lists `confirmationToken` in `optional`, and a
-limit on products per order is described in `fieldConfigs["items"].description`.
+`allowedValues` of `fieldConfigs["payment.method"]` (standard values in `value`, the mall's own name
+in `label`), the conditions under which confirmation is required are described in
+`fieldConfigs["confirmationToken"].description`, and a limit on `items` entries is described in
+`fieldConfigs["items"].description`.

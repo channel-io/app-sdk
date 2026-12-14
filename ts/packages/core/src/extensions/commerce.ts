@@ -227,9 +227,11 @@ export const CommerceAppCapabilitiesSchema = z.object({
   // label 은 그 키를 사람이 고를 때 보이는 표시 이름이다. 필터 없이 불러도 첫 페이지를 돌려주므로
   // required 는 비운다.
   getProductsOptions: OperationOptionsSchema.optional(),
-  // 다른 *Options 와 같은 어휘다. 결제 수단은 fieldConfigs["payment.method"] 의 enum allowedValues 로 알린다 — value 는
-  // 표준 값(CommercePaymentMethod)만, 빌더 원문 이름은 label 에. 확인 2단계를 요구하면 optional 에
-  // confirmationToken 을 넣고, 상품 종 수 상한은 fieldConfigs["items"] 의 freeform description 으로 알린다.
+  // 다른 *Options 와 같은 어휘다(optional 의 confirmationToken 은 받는 칸이라는 뜻뿐이다). 결제 수단은
+  // fieldConfigs["payment.method"] 의 enum allowedValues 로 — value 는 표준 값(CommerceCreateOrderPaymentMethod)만,
+  // 몰 원문 이름은 label 에. 확인을 요구하는 조건은 fieldConfigs["confirmationToken"], items 원소(서로 다른
+  // 상품·옵션 줄) 수 상한은 fieldConfigs["items"] 의 freeform description 으로 알린다. 확인은 호출 단위라
+  // 호출자는 응답의 requiresConfirmation 으로 판단한다.
   createOrderOptions: OperationOptionsSchema.optional(),
 });
 export type CommerceAppCapabilities = ProtoBacked<
@@ -379,9 +381,9 @@ export type CommerceChangeShippingAddressInput = ProtoBacked<
   ProtoCommerceChangeShippingAddressInput
 >;
 
-// --- createOrder: 무통장 상담 주문 생성 ---
+// --- createOrder: 주문 생성 — 미결제 새 주문 ---
 
-export const CommercePaymentMethod = {
+export const CommerceCreateOrderPaymentMethod = {
   bankTransfer: "bankTransfer",
 } as const;
 
@@ -415,7 +417,7 @@ export const CommerceCreateOrderReasonCode = {
 
 export const CommerceCreateOrderItemSchema = z.object({
   // getProducts 의 products[].id·variants[].id 와 같은 값이다.
-  productId: z.string(),
+  productId: z.string().min(1),
   variantId: z.string().optional(),
   quantity: z.number().int().min(1),
 });
@@ -425,8 +427,8 @@ export type CommerceCreateOrderItem = ProtoBacked<
 >;
 
 export const CommerceCreateOrderOrdererSchema = z.object({
-  name: z.string(),
-  phone: z.string(),
+  name: z.string().min(1),
+  phone: z.string().min(1),
   email: z.string().optional(),
 });
 export type CommerceCreateOrderOrderer = ProtoBacked<
@@ -435,10 +437,10 @@ export type CommerceCreateOrderOrderer = ProtoBacked<
 >;
 
 export const CommerceCreateOrderReceiverSchema = z.object({
-  name: z.string(),
-  phone: z.string(),
-  zipcode: z.string(),
-  address1: z.string(),
+  name: z.string().min(1),
+  phone: z.string().min(1),
+  zipcode: z.string().min(1),
+  address1: z.string().min(1),
   address2: z.string().optional(),
 });
 export type CommerceCreateOrderReceiver = ProtoBacked<
@@ -448,7 +450,7 @@ export type CommerceCreateOrderReceiver = ProtoBacked<
 
 export const CommerceCreateOrderPaymentSchema = z.object({
   // createOrderOptions 가 알린 표준 값 중 하나. 결제 수단이 늘 때 SDK 릴리즈 없이 광고만 바꾸도록 enum 으로 막지 않는다.
-  method: z.string(),
+  method: z.string().min(1),
   // 비우면 주문자 이름으로 입금받는다.
   depositorName: z.string().optional(),
 });
@@ -464,6 +466,7 @@ export const CommerceCreateOrderInputSchema = z.object({
   receiver: CommerceCreateOrderReceiverSchema,
   shippingMessage: z.string().optional(),
   payment: CommerceCreateOrderPaymentSchema,
+  // 범위는 채널(앱 설치) 단위다. 키가 없어도 앱은 같은 내용 재호출에 일정 시간 새 주문을 만들지 않는다.
   idempotencyKey: z.string().max(128).optional(),
   // 확인 2단계의 제출 토큰. 앞선 응답의 confirmationToken 을 그대로 넘긴다.
   confirmationToken: z.string().max(128).optional(),
@@ -474,9 +477,12 @@ export type CommerceCreateOrderInput = ProtoBacked<
 >;
 
 export const CommerceCreatedOrderSchema = z.object({
+  // getOrders 의 orders[].id, 주문 변경 함수의 orderId 와 같은 값이다.
   id: z.string(),
-  // 금액을 읽지 못하면 통째로 뺀다 — state·currency·totalAmount 를 지어내지 않는다.
+  // 금액을 읽지 못하면 통째로 뺀다 — state·currency·totalAmount 를 지어내지 않는다. methods 는
+  // createOrderOptions 가 알린 표준 값(bankTransfer)이라 getOrders 의 몰 원문 이름과 다르다.
   payment: PaymentSchema.optional(),
+  // 한 칸이라도 읽지 못하면 통째로 뺀다.
   bankAccount: BankAccountSchema.optional(),
   depositorName: z.string().optional(),
   depositGuide: z.string().optional(),
@@ -491,16 +497,17 @@ export type CommerceCreatedOrder = ProtoBacked<
 export const CommerceCreateOrderOutputSchema = z.object({
   result: CommerceResultSchema.shape.result,
   reasonCode: z.string().optional(),
-  // 재시도 판단은 이 값만 본다. AMBIGUOUS 는 false 다.
+  // requiresConfirmation 을 먼저 보고, 키가 없으면 false 로 읽는다. AMBIGUOUS·CONFIRMATION_REQUIRED 는 false 다.
   retryable: z.boolean().optional(),
   duplicate: z.boolean().optional(),
   order: CommerceCreatedOrderSchema.optional(),
-  // true 면 확인 대기다 — result.success 가 false 여도 실패가 아니다.
+  // true 면 이 호출은 확인 대기다(확인은 호출마다 정해진다) — result.success 가 false 여도 실패가 아니다.
   requiresConfirmation: z.boolean().optional(),
   confirmationToken: z.string().optional(),
   // RFC 3339 시각.
   confirmationExpiresAt: z.string().optional(),
   summaryText: z.string().optional(),
+  // 정수 초.
   retryAfterSeconds: z.number().optional(),
   idempotencyKey: z.string().optional(),
 });

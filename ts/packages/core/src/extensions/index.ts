@@ -541,7 +541,7 @@ export {
   CommerceCreateOrderInputSchema,
   CommerceCreatedOrderSchema,
   CommerceCreateOrderOutputSchema,
-  CommercePaymentMethod,
+  CommerceCreateOrderPaymentMethod,
   CommerceCreateOrderReasonCode,
   CommerceProductVariantSchema,
   CommerceProductSchema,

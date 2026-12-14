@@ -39,33 +39,62 @@ Reuse the SDK-exported value types for addresses, payments, fulfillment, and cla
 `createOrder` creates a new unpaid order — today a bank-transfer guest order. Advertise it through
 `createOrderOptions`: input field names go in `required`/`optional`, and the payment methods you
 accept are the enum `allowedValues` of `fieldConfigs["payment.method"]`. Each `value` is a standard
-value (`bankTransfer`); the builder's own name for the method goes only in `label`. State a limit on
-products per order as the freeform `description` of `fieldConfigs["items"]`. An app that needs the
-customer's confirmation lists `confirmationToken` in `optional`: its first call does not order and
-returns `reasonCode` `CONFIRMATION_REQUIRED` with `requiresConfirmation: true`, `confirmationToken`
-(at most 128 characters), `confirmationExpiresAt` (RFC 3339), and `summaryText`. That is not a failure
-even though `result.success` is `false`; once the customer agrees, the caller sends the same input
-with the token.
+value (`bankTransfer`); the mall's own name for the method goes only in `label`. State a limit on the
+number of `items` entries — distinct product or variant lines — as the freeform `description` of
+`fieldConfigs["items"]`. Listing `confirmationToken` in `optional` only says the app accepts the
+field; describe when confirmation is required (for example, on calls made on a customer's behalf) in
+the freeform `description` of `fieldConfigs["confirmationToken"]`.
 
-The SDK rejects structural input errors — no items, a quantity below 1, a missing orderer, receiver,
-or payment method field, or a key or token over 128 characters — with `invalidParams` before your
-handler runs, and drops unknown fields without an error. Builder limits (product count, field length)
-and unsupported combinations are the app's: check them in the first step, before any token is issued,
-and reject the whole request with `success: false`, `INVALID_REQUEST`, and `retryable: false`. Never
-truncate a value or order only some of the items.
+Confirmation is decided per call, not per app. On a call that needs it, the first call does not order
+and returns `requiresConfirmation: true`, `reasonCode` `CONFIRMATION_REQUIRED`, `retryable: false`,
+`confirmationToken` (at most 128 characters), `confirmationExpiresAt` (RFC 3339), and `summaryText`.
+That is not a failure even though `result.success` is `false`. Callers read `requiresConfirmation`
+from the response rather than the capabilities, and before `retryable`; once the customer agrees, they
+send the same input with the token — that call is not a retry. Issue and pass tokens and keys as ASCII,
+because languages count the 128 characters differently.
 
-`reasonCode` is an open string from one shared list: `CALLER_NOT_ALLOWED`, `FEATURE_DISABLED`,
-`NOT_CONNECTED`, `NOT_CONFIGURED` (caller and setup), `INVALID_REQUEST` (input),
-`CONFIRMATION_REQUIRED`, `CONFIRMATION_INVALID`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_TOO_EARLY`,
-`CONFIRMATION_UNAVAILABLE` (confirmation), `RATE_LIMITED` (with `retryAfterSeconds`),
-`RATE_LIMIT_UNAVAILABLE`, `INVALID_PRODUCT`, `OPTION_REQUIRED`, `INVALID_VARIANT`,
-`OPTION_UNSUPPORTED`, `OUT_OF_STOCK`, `AMOUNT_MISMATCH` (product), `DUPLICATE_ORDER`, `IN_PROGRESS`,
-`IDEMPOTENCY_KEY_REUSED` (duplicate), `UNREACHABLE`, `UNEXPECTED_RESPONSE` (transient), and
-`AMBIGUOUS`. Put builder-specific detail in `result.errorMessage`. Callers decide whether to retry from
-`retryable` alone; the Go builder emits `retryable` and `duplicate` as `false` when the handler
-leaves them unset. `AMBIGUOUS` means the order may exist, so it is `retryable: false` and the caller
-checks the mall admin before trying again — return it whenever the order id cannot be read after
-submitting. When the amount cannot be read, omit `order.payment` rather than invent one.
+The Go builder rejects structural input errors — no items, an empty `items[].productId`, a quantity
+below 1, a missing orderer, receiver, or `payment.method` field, or a key or token over 128
+characters — with `invalidParams` before your handler runs; a TypeScript server rejects the same input
+as a schema validation error. Unknown fields are dropped without an error. Mall limits (number of
+`items` entries, field length) and unsupported combinations are the app's: check them in the first
+step, before any token is issued, and reject the whole request with `success: false`,
+`INVALID_REQUEST`, and `retryable: false`. Never truncate a value or order only some of the items.
+
+`order.id` is the same value as `orders[].id` from `getOrders` and the `orderId` of the order mutation
+functions. `order.payment.methods` holds the standard values advertised in `createOrderOptions`
+(`bankTransfer`), not the mall's own names that `getOrders` returns. When the amount cannot be read,
+omit `order.payment` rather than invent one; when any field of the bank account cannot be read, omit
+`order.bankAccount` entirely.
+
+The app owns idempotency. Even without `idempotencyKey`, calling again with the same content does not
+create a new order for a while. A key is scoped to one channel (app installation). A replay returns
+`success: true`, `duplicate: true`, and the original `order`; a request still in flight returns
+`IN_PROGRESS` with `retryable: true`; the same key with different content returns
+`IDEMPOTENCY_KEY_REUSED` with `retryable: false`; a duplicate whose original order cannot be returned is
+`DUPLICATE_ORDER` with `success: false`, `duplicate: true`, and `retryable: false`.
+
+Once the app has submitted the order to the mall it does not return an error: it returns `AMBIGUOUS`
+output with `retryable: false`, including when the order id cannot be read. Callers treat an error
+response or a timeout from `createOrder` like `AMBIGUOUS` and never retry it with a new key, and read a
+missing `retryable` as `false`. The Go builder emits `retryable` and `duplicate` as `false` when the
+handler leaves them unset, and forces `retryable: false` on `AMBIGUOUS`.
+
+`reasonCode` is an open string from one shared list; put mall-specific detail in
+`result.errorMessage`. What the caller does for each group:
+
+- Caller and setup (`CALLER_NOT_ALLOWED`, `FEATURE_DISABLED`, `NOT_CONNECTED`, `NOT_CONFIGURED`): hand
+  over to a person; calling again does not help.
+- Input (`INVALID_REQUEST`): fix the input and call again.
+- Confirmation (`CONFIRMATION_REQUIRED`, `CONFIRMATION_INVALID`, `CONFIRMATION_EXPIRED`,
+  `CONFIRMATION_TOO_EARLY`, `CONFIRMATION_UNAVAILABLE`): send the token after the customer agrees; when it
+  is invalid or expired, start over without one.
+- Rate limit (`RATE_LIMITED`, `RATE_LIMIT_UNAVAILABLE`): wait `retryAfterSeconds` (whole seconds).
+- Product (`INVALID_PRODUCT`, `OPTION_REQUIRED`, `INVALID_VARIANT`, `OPTION_UNSUPPORTED`,
+  `OUT_OF_STOCK`, `AMOUNT_MISMATCH`): choose the product or variant again.
+- Duplicate (`DUPLICATE_ORDER`, `IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`): as described above.
+- Transient (`UNREACHABLE`, `UNEXPECTED_RESPONSE`): call again only when `retryable` is `true`.
+- Unknown outcome (`AMBIGUOUS`): do not call again; check the mall admin first.
 
 `getOrders` may also return `products`, the catalog products that its orders' items refer to, in
 the same `CommerceProduct` shape as `getProducts`. Join `products[].id` to `orders[].items[].productId`
@@ -103,7 +132,7 @@ Use `@Extension({ name: "commerce", systemVersion: "v1" })` and the canonical sc
 `@channel.io/app-sdk-server`: `CommerceGetAppConfigsOutputSchema`,
 `CommerceGetOrdersInputSchema`/`CommerceGetOrdersOutputSchema`, the action input schemas,
 `CommerceResultSchema`, `CommerceCreateOrderInputSchema`/`CommerceCreateOrderOutputSchema` with the
-`CommercePaymentMethod` and `CommerceCreateOrderReasonCode` constants for order creation, and
+`CommerceCreateOrderPaymentMethod` and `CommerceCreateOrderReasonCode` constants for order creation, and
 `CommerceGetProductsInputSchema`/`CommerceGetProductsOutputSchema` for the product catalog. Use the exact relative names listed above and add the class to the NestJS
 providers.
 
@@ -133,7 +162,8 @@ provide a fallback after an app handler fails.
 - Bind the requested shop/order to trusted Function context before using an app/channel token.
 - Re-read provider order state before every mutation and return an explicit unsupported or failed
   `ActionResult` when the operation cannot be applied.
-- Use an idempotency key for cancel, return, exchange, acceptance, and address-change requests.
+- Use an idempotency key for cancel, return, exchange, acceptance, address-change, and order-creation
+  requests.
 - Test lookup pagination, partial orders, already-completed claims, duplicate mutation delivery,
   provider timeout, permission denial, and unsupported capabilities.
 

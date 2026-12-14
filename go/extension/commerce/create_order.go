@@ -18,11 +18,15 @@ func handleCreateOrder(handler appsdk.TypedHandlerFunc[CreateOrderInput, CreateO
 			return nil, appsdk.NewError(appsdk.CodeBadRequest, "invalidParams", reason)
 		}
 		output, err := handler(ctx, fnCtx, input)
-		if err != nil || output == nil {
-			return output, err
+		if err != nil {
+			return nil, err
 		}
-		// 재시도 판단 칸은 항상 내린다. 비워 두면 호출자가 재시도 여부를 알 수 없다.
-		if output.Retryable == nil {
+		// 빈 응답은 주문이 생겼는지 알 수 없어 성공처럼 내리지 않는다.
+		if output == nil {
+			return nil, appsdk.NewError(appsdk.CodeInternal, "invalidResult", "createOrder handler returned no output")
+		}
+		// 재시도 판단 칸은 항상 내린다. AMBIGUOUS 는 주문이 생겼을 수 있어 재시도를 막는다.
+		if output.Retryable == nil || output.GetReasonCode() == CreateOrderReasonCodeAmbiguous {
 			output.Retryable = new(bool)
 		}
 		if output.Duplicate == nil {

@@ -1760,10 +1760,11 @@ export interface CommerceAppCapabilities {
     | OrderOperationOptions
     | undefined;
   /**
-   * 다른 *_options 와 같은 어휘다: required / optional 에 createOrder 입력 필드명을 적는다. 받는 결제 수단은
-   * field_configs["payment.method"] 의 enum allowed_values 로 알린다 — value 는 표준 값(bankTransfer)만,
-   * 빌더 원문 이름은 label 에 둔다. 확인 2단계를 요구하면 optional 에 confirmationToken 을 넣는다.
-   * 한 번에 받는 상품 종 수 상한은 field_configs["items"] 의 freeform description 으로 알린다(설명 전용).
+   * 다른 *_options 와 같은 어휘다: required / optional 에 createOrder 입력 필드명을 적는다(confirmationToken 은
+   * 받는 칸이라는 뜻뿐이다). 결제 수단은 field_configs["payment.method"] 의 enum allowed_values 로 — value 는
+   * 표준 값(bankTransfer)만, 몰 원문 이름은 label 에. 확인을 요구하는 조건은 field_configs["confirmationToken"],
+   * 한 주문의 items 원소(서로 다른 상품·옵션 줄) 수 상한은 field_configs["items"] 의 freeform description 으로
+   * 알린다(설명 전용). 확인은 호출 단위라 호출자는 응답의 requires_confirmation 으로 판단한다.
    */
   createOrderOptions?: OrderOperationOptions | undefined;
 }
@@ -1940,7 +1941,10 @@ export interface CommerceCreateOrderInput {
   payment?:
     | CommerceCreateOrderPayment
     | undefined;
-  /** 재전송해도 주문이 한 번만 만들어지게 하는 키(128자 이하). */
+  /**
+   * 재전송해도 주문이 한 번만 만들어지게 하는 키(128자 이하). 범위는 채널(앱 설치) 단위다. 키가 없어도
+   * 앱은 같은 내용 재호출에 일정 시간 새 주문을 만들지 않는다.
+   */
   idempotencyKey?:
     | string
     | undefined;
@@ -1949,14 +1953,18 @@ export interface CommerceCreateOrderInput {
 }
 
 export interface CommerceCreatedOrder {
+  /** getOrders 의 orders[].id, 주문 변경 함수의 order_id 와 같은 값이다. */
   id?:
     | string
     | undefined;
-  /** 금액을 읽지 못하면 통째로 비운다 — state·currency·total_amount 를 지어내지 않는다. */
+  /**
+   * 금액을 읽지 못하면 통째로 비운다 — state·currency·total_amount 를 지어내지 않는다. methods 는
+   * create_order_options 가 알린 표준 값(bankTransfer)이라 getOrders 의 몰 원문 이름과 다르다.
+   */
   payment?:
     | OrderPayment
     | undefined;
-  /** 무통장 입금 계좌. */
+  /** 무통장 입금 계좌. 한 칸이라도 읽지 못하면 통째로 뺀다. */
   bankAccount?: OrderBankAccount | undefined;
   depositorName?:
     | string
@@ -1981,20 +1989,24 @@ export interface CommerceCreateOrderOutput {
     | string
     | undefined;
   /**
-   * 재시도 판단은 이 값만 본다. AMBIGUOUS(주문이 생겼을 수 있음)는 false 다. false 가 정상 값이라
-   * presence 를 준다.
+   * 같은 입력으로 다시 불러도 되는지. requires_confirmation 을 먼저 보고, 키가 없으면 false 로 읽는다.
+   * AMBIGUOUS(주문이 생겼을 수 있음)·CONFIRMATION_REQUIRED(토큰을 넣은 재호출은 재시도가 아니다)는 false 다.
+   * false 가 정상 값이라 presence 를 준다.
    */
   retryable?:
     | boolean
     | undefined;
-  /** 같은 키·같은 내용으로 이미 만든 주문을 돌려준 응답이면 true. */
+  /**
+   * 같은 키·같은 내용으로 이미 만든 주문이면 true 다. 원래 order 를 돌려주면 success 는 true,
+   * 돌려줄 수 없으면 DUPLICATE_ORDER 로 success 는 false 다.
+   */
   duplicate?: boolean | undefined;
   order?:
     | CommerceCreatedOrder
     | undefined;
   /**
-   * true 면 주문하지 않고 확인을 기다리는 중이다 — result.success 가 false 여도 실패가 아니다.
-   * 고객 동의를 받은 뒤 같은 입력에 confirmation_token 을 넣어 다시 부른다.
+   * true 면 이 호출은 주문하지 않고 확인을 기다린다 — 확인은 호출마다 정해지고 result.success 가 false 여도
+   * 실패가 아니다. 고객 동의를 받은 뒤 같은 입력에 confirmation_token 을 넣어 다시 부른다.
    */
   requiresConfirmation?:
     | boolean
@@ -2011,7 +2023,7 @@ export interface CommerceCreateOrderOutput {
   summaryText?:
     | string
     | undefined;
-  /** RATE_LIMITED 일 때 다시 부르기까지 기다릴 초. */
+  /** RATE_LIMITED 일 때 다시 부르기까지 기다릴 정수 초. */
   retryAfterSeconds?:
     | number
     | undefined;

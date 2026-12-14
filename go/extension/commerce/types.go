@@ -50,35 +50,35 @@ type CreateOrderReceiver = sdkv1.CommerceCreateOrderReceiver
 type CreateOrderPayment = sdkv1.CommerceCreateOrderPayment
 type CreatedOrder = sdkv1.CommerceCreatedOrder
 
-// createOrder 결제 수단 표준 값. 빌더 원문 이름은 allowedValues 의 label 에만 둔다.
-const PaymentMethodBankTransfer = "bankTransfer"
+// createOrder 결제 수단 표준 값. 몰 원문 이름은 allowedValues 의 label 에만 둔다.
+const CreateOrderPaymentMethodBankTransfer = "bankTransfer"
 
 // createOrder 사유 코드 공용 목록. 출력은 열린 문자열이라 SDK 가 검증하지 않는다 — 오타 방지용이다.
 const (
-	ReasonCodeCallerNotAllowed        = "CALLER_NOT_ALLOWED"
-	ReasonCodeFeatureDisabled         = "FEATURE_DISABLED"
-	ReasonCodeNotConnected            = "NOT_CONNECTED"
-	ReasonCodeNotConfigured           = "NOT_CONFIGURED"
-	ReasonCodeInvalidRequest          = "INVALID_REQUEST"
-	ReasonCodeConfirmationRequired    = "CONFIRMATION_REQUIRED"
-	ReasonCodeConfirmationInvalid     = "CONFIRMATION_INVALID"
-	ReasonCodeConfirmationExpired     = "CONFIRMATION_EXPIRED"
-	ReasonCodeConfirmationTooEarly    = "CONFIRMATION_TOO_EARLY"
-	ReasonCodeConfirmationUnavailable = "CONFIRMATION_UNAVAILABLE"
-	ReasonCodeRateLimited             = "RATE_LIMITED"
-	ReasonCodeRateLimitUnavailable    = "RATE_LIMIT_UNAVAILABLE"
-	ReasonCodeInvalidProduct          = "INVALID_PRODUCT"
-	ReasonCodeOptionRequired          = "OPTION_REQUIRED"
-	ReasonCodeInvalidVariant          = "INVALID_VARIANT"
-	ReasonCodeOptionUnsupported       = "OPTION_UNSUPPORTED"
-	ReasonCodeOutOfStock              = "OUT_OF_STOCK"
-	ReasonCodeAmountMismatch          = "AMOUNT_MISMATCH"
-	ReasonCodeDuplicateOrder          = "DUPLICATE_ORDER"
-	ReasonCodeInProgress              = "IN_PROGRESS"
-	ReasonCodeIdempotencyKeyReused    = "IDEMPOTENCY_KEY_REUSED"
-	ReasonCodeUnreachable             = "UNREACHABLE"
-	ReasonCodeUnexpectedResponse      = "UNEXPECTED_RESPONSE"
-	ReasonCodeAmbiguous               = "AMBIGUOUS"
+	CreateOrderReasonCodeCallerNotAllowed        = "CALLER_NOT_ALLOWED"
+	CreateOrderReasonCodeFeatureDisabled         = "FEATURE_DISABLED"
+	CreateOrderReasonCodeNotConnected            = "NOT_CONNECTED"
+	CreateOrderReasonCodeNotConfigured           = "NOT_CONFIGURED"
+	CreateOrderReasonCodeInvalidRequest          = "INVALID_REQUEST"
+	CreateOrderReasonCodeConfirmationRequired    = "CONFIRMATION_REQUIRED"
+	CreateOrderReasonCodeConfirmationInvalid     = "CONFIRMATION_INVALID"
+	CreateOrderReasonCodeConfirmationExpired     = "CONFIRMATION_EXPIRED"
+	CreateOrderReasonCodeConfirmationTooEarly    = "CONFIRMATION_TOO_EARLY"
+	CreateOrderReasonCodeConfirmationUnavailable = "CONFIRMATION_UNAVAILABLE"
+	CreateOrderReasonCodeRateLimited             = "RATE_LIMITED"
+	CreateOrderReasonCodeRateLimitUnavailable    = "RATE_LIMIT_UNAVAILABLE"
+	CreateOrderReasonCodeInvalidProduct          = "INVALID_PRODUCT"
+	CreateOrderReasonCodeOptionRequired          = "OPTION_REQUIRED"
+	CreateOrderReasonCodeInvalidVariant          = "INVALID_VARIANT"
+	CreateOrderReasonCodeOptionUnsupported       = "OPTION_UNSUPPORTED"
+	CreateOrderReasonCodeOutOfStock              = "OUT_OF_STOCK"
+	CreateOrderReasonCodeAmountMismatch          = "AMOUNT_MISMATCH"
+	CreateOrderReasonCodeDuplicateOrder          = "DUPLICATE_ORDER"
+	CreateOrderReasonCodeInProgress              = "IN_PROGRESS"
+	CreateOrderReasonCodeIdempotencyKeyReused    = "IDEMPOTENCY_KEY_REUSED"
+	CreateOrderReasonCodeUnreachable             = "UNREACHABLE"
+	CreateOrderReasonCodeUnexpectedResponse      = "UNEXPECTED_RESPONSE"
+	CreateOrderReasonCodeAmbiguous               = "AMBIGUOUS"
 )
 
 // Search types preserve Cafe24's size/amount/quantity contract.

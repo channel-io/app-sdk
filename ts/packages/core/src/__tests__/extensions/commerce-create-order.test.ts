@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   CommerceCreateOrderInputSchema,
   CommerceCreateOrderOutputSchema,
-  CommercePaymentMethod,
+  CommerceCreateOrderPaymentMethod,
 } from "../../extensions/commerce.js";
 
 const validInput = {
   items: [{ productId: "p1", quantity: 1 }],
   orderer: { name: "buyer", phone: "01000000000" },
   receiver: { name: "receiver", phone: "01000000000", zipcode: "06236", address1: "street" },
-  payment: { method: CommercePaymentMethod.bankTransfer },
+  payment: { method: CommerceCreateOrderPaymentMethod.bankTransfer },
 };
 
 describe("commerce createOrder schemas", () => {
@@ -23,6 +23,13 @@ describe("commerce createOrder schemas", () => {
       CommerceCreateOrderInputSchema.parse({
         ...validInput,
         items: [{ productId: "p1", quantity: 0 }],
+      })
+    ).toThrow();
+    expect(() =>
+      CommerceCreateOrderInputSchema.parse({
+        ...validInput,
+        orderer: { name: "", phone: "01000000000" },
+        receiver: { ...validInput.receiver, zipcode: "" },
       })
     ).toThrow();
   });

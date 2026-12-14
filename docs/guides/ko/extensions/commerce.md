@@ -38,29 +38,55 @@ err := app.Use(commerce.Extension().
 `createOrder`는 미결제 새 주문을 만듭니다 — 지금은 무통장 입금 비회원 주문입니다. `createOrderOptions`로
 광고합니다. `required`/`optional`에는 입력 필드명을 적고, 받는 결제 수단은
 `fieldConfigs["payment.method"]`의 enum `allowedValues`로 알립니다. `value`는 표준 값(`bankTransfer`)만
-쓰고 빌더 원문 이름은 `label`에만 둡니다. 한 주문에 담을 수 있는 상품 수 상한은
-`fieldConfigs["items"]`의 freeform `description`으로 알립니다. 고객 확인이 필요한 앱은 `optional`에
-`confirmationToken`을 넣습니다. 첫 호출은 주문하지 않고 `reasonCode` `CONFIRMATION_REQUIRED`와 함께
-`requiresConfirmation: true`·`confirmationToken`(128자 이하)·`confirmationExpiresAt`(RFC 3339)·
-`summaryText`를 돌려줍니다. `result.success`가 `false`여도 실패가 아니며, 고객이 동의하면 호출자는 같은
-입력에 토큰을 넣어 다시 부릅니다.
+쓰고 몰 원문 이름은 `label`에만 둡니다. `items` 원소(서로 다른 상품·옵션 줄) 수 상한은
+`fieldConfigs["items"]`의 freeform `description`으로 알립니다. `optional`의 `confirmationToken`은 그 칸을
+받는다는 뜻일 뿐이며, 확인을 요구하는 조건(예: 고객 대신 부르는 호출)은
+`fieldConfigs["confirmationToken"]`의 freeform `description`으로 알립니다.
 
-SDK는 구조 오류 — items 없음, 수량 1 미만, 주문자·수령인·결제 수단 필수 칸 누락, 128자를 넘는 키·토큰 —
-를 핸들러 전에 `invalidParams`로 거절하고, 모르는 칸은 오류 없이 버립니다. 빌더 상한(상품 수·칸 길이)과
+확인은 앱 단위가 아니라 호출 단위입니다. 확인이 필요한 호출에서만 첫 호출이 주문하지 않고
+`requiresConfirmation: true`·`reasonCode` `CONFIRMATION_REQUIRED`·`retryable: false`·
+`confirmationToken`(128자 이하)·`confirmationExpiresAt`(RFC 3339)·`summaryText`를 돌려줍니다.
+`result.success`가 `false`여도 실패가 아닙니다. 호출자는 능력이 아니라 응답의 `requiresConfirmation`으로
+판단하고 `retryable`보다 먼저 봅니다. 고객이 동의하면 같은 입력에 토큰을 넣어 다시 부르며, 이 호출은
+재시도가 아닙니다. 128자를 세는 단위가 언어마다 다르므로 토큰·키는 ASCII로 발급·전달합니다.
+
+Go 빌더는 구조 오류 — items 없음, 빈 `items[].productId`, 수량 1 미만, 주문자·수령인·`payment.method` 필수
+칸 누락, 128자를 넘는 키·토큰 — 를 핸들러 전에 `invalidParams`로 거절하고, TypeScript 서버는 같은 입력을
+스키마 검증 오류로 거절합니다. 모르는 칸은 오류 없이 버려집니다. 몰 상한(`items` 원소 수·칸 길이)과
 지원하지 않는 조합은 앱 몫입니다. 토큰을 발급하기 전 첫 단계에서 검사하고 `success: false`·
 `INVALID_REQUEST`·`retryable: false`로 요청 전체를 거절합니다. 값을 자르거나 일부 상품만 주문하지 않습니다.
 
-`reasonCode`는 공용 목록에서 고르는 열린 문자열입니다: `CALLER_NOT_ALLOWED`, `FEATURE_DISABLED`,
-`NOT_CONNECTED`, `NOT_CONFIGURED`(호출·설정), `INVALID_REQUEST`(입력), `CONFIRMATION_REQUIRED`,
-`CONFIRMATION_INVALID`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_TOO_EARLY`, `CONFIRMATION_UNAVAILABLE`(확인),
-`RATE_LIMITED`(`retryAfterSeconds`와 함께), `RATE_LIMIT_UNAVAILABLE`, `INVALID_PRODUCT`, `OPTION_REQUIRED`,
-`INVALID_VARIANT`, `OPTION_UNSUPPORTED`, `OUT_OF_STOCK`, `AMOUNT_MISMATCH`(상품), `DUPLICATE_ORDER`,
-`IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`(중복), `UNREACHABLE`, `UNEXPECTED_RESPONSE`(일시 오류),
-`AMBIGUOUS`. 빌더 고유 사정은 `result.errorMessage`에 씁니다. 호출자는 재시도 여부를 `retryable`만 보고
-정하며, Go 빌더는 핸들러가 비워 둔 `retryable`·`duplicate`를 `false`로 채웁니다. `AMBIGUOUS`는 주문이
-생겼을 수 있다는 뜻이라 `retryable: false`이고, 호출자는 몰 관리자 화면을 확인한 뒤 다시 시도합니다. 제출
-뒤 주문번호를 읽지 못하면 이 코드를 돌려줍니다. 금액을 읽지 못하면 값을 지어내지 말고 `order.payment`를
-뺍니다.
+`order.id`는 `getOrders`의 `orders[].id`, 주문 변경 함수의 `orderId`와 같은 값입니다.
+`order.payment.methods`에는 `createOrderOptions`가 알린 표준 값(`bankTransfer`)을 실으며, `getOrders`가
+돌려주는 몰 원문 이름과 다릅니다. 금액을 읽지 못하면 값을 지어내지 말고 `order.payment`를 빼고, 입금 계좌
+칸을 하나라도 읽지 못하면 `order.bankAccount`를 통째로 뺍니다.
+
+멱등은 앱이 책임집니다. `idempotencyKey`가 없어도 같은 내용으로 다시 부르면 일정 시간 새 주문을 만들지
+않습니다. 키 범위는 채널(앱 설치) 단위입니다. 재전송에는 `success: true`·`duplicate: true`와 원래 `order`를
+돌려주고, 처리 중이면 `IN_PROGRESS`·`retryable: true`, 같은 키에 다른 내용이면
+`IDEMPOTENCY_KEY_REUSED`·`retryable: false`를 돌려줍니다. 원래 주문을 돌려줄 수 없는 중복은
+`DUPLICATE_ORDER`·`success: false`·`duplicate: true`·`retryable: false`입니다.
+
+앱은 몰에 주문을 제출한 뒤에는 오류를 반환하지 않고 `AMBIGUOUS` 출력(`retryable: false`)으로 내립니다.
+주문번호를 읽지 못한 경우도 같습니다. 호출자는 `createOrder`의 오류 응답·타임아웃을 `AMBIGUOUS`처럼 다루고
+새 키로 재시도하지 않으며, `retryable` 키가 없으면 `false`로 읽습니다. Go 빌더는 핸들러가 비워 둔
+`retryable`·`duplicate`를 `false`로 채우고, `AMBIGUOUS`면 `retryable`을 `false`로 덮어씁니다.
+
+`reasonCode`는 공용 목록에서 고르는 열린 문자열이며, 몰 고유 사정은 `result.errorMessage`에 씁니다.
+묶음별로 호출자가 할 일은 다음과 같습니다.
+
+- 호출·설정(`CALLER_NOT_ALLOWED`, `FEATURE_DISABLED`, `NOT_CONNECTED`, `NOT_CONFIGURED`): 사람에게
+  넘깁니다. 다시 불러도 소용없습니다.
+- 입력(`INVALID_REQUEST`): 입력을 고쳐 다시 부릅니다.
+- 확인(`CONFIRMATION_REQUIRED`, `CONFIRMATION_INVALID`, `CONFIRMATION_EXPIRED`,
+  `CONFIRMATION_TOO_EARLY`, `CONFIRMATION_UNAVAILABLE`): 고객 동의 뒤 토큰을 넣어 부르고, 토큰이 틀렸거나
+  만료됐으면 토큰 없이 처음부터 다시 합니다.
+- 시도 상한(`RATE_LIMITED`, `RATE_LIMIT_UNAVAILABLE`): `retryAfterSeconds`(정수 초)만큼 기다립니다.
+- 상품(`INVALID_PRODUCT`, `OPTION_REQUIRED`, `INVALID_VARIANT`, `OPTION_UNSUPPORTED`, `OUT_OF_STOCK`,
+  `AMOUNT_MISMATCH`): 상품·옵션을 다시 고릅니다.
+- 중복(`DUPLICATE_ORDER`, `IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`): 위 멱등 규칙대로 합니다.
+- 일시 오류(`UNREACHABLE`, `UNEXPECTED_RESPONSE`): `retryable`이 `true`일 때만 다시 부릅니다.
+- 결과 미상(`AMBIGUOUS`): 다시 부르지 않고 몰 관리자 화면부터 확인합니다.
 
 `getOrders`는 주문 아이템이 가리키는 카탈로그 상품을 `products`로 함께 돌려줄 수 있습니다. 모양은
 `getProducts`와 같은 `CommerceProduct`입니다. `products[].id`와 `orders[].items[].productId`,
@@ -94,7 +120,7 @@ enum `allowedValues`로 광고하고, 그 밖의 키는 거부하며 `name`은 �
 `@channel.io/app-sdk-server`가 export하는 canonical schema를 사용합니다.
 `CommerceGetAppConfigsOutputSchema`, `CommerceGetOrdersInputSchema`/
 `CommerceGetOrdersOutputSchema`, action input schema, `CommerceResultSchema`, 주문 생성용
-`CommerceCreateOrderInputSchema`/`CommerceCreateOrderOutputSchema`와 `CommercePaymentMethod`·
+`CommerceCreateOrderInputSchema`/`CommerceCreateOrderOutputSchema`와 `CommerceCreateOrderPaymentMethod`·
 `CommerceCreateOrderReasonCode` 상수, 상품 카탈로그용
 `CommerceGetProductsInputSchema`/`CommerceGetProductsOutputSchema`를 사용하고 위 목록의 정확한
 relative name으로 Function을 등록합니다.
@@ -105,7 +131,7 @@ relative name으로 Function을 등록합니다.
 - App/channel token을 사용하기 전에 요청 shop/order를 신뢰할 수 있는 Function context에 연결합니다.
 - Mutation 전에 provider order 상태를 다시 조회하고 실행할 수 없으면 명시적인 unsupported 또는
   failed `ActionResult`를 반환합니다.
-- 취소·반품·교환·반품 승인·배송지 변경에 idempotency key를 사용합니다.
+- 취소·반품·교환·반품 승인·배송지 변경·주문 생성에 idempotency key를 사용합니다.
 - Pagination, partial order, 완료된 claim, duplicate mutation, provider timeout, permission denial,
   unsupported capability를 테스트합니다.
 

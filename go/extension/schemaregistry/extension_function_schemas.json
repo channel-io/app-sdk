@@ -1923,7 +1923,8 @@
             "type": "object",
             "properties": {
               "productId": {
-                "type": "string"
+                "type": "string",
+                "minLength": 1
               },
               "variantId": {
                 "type": "string"
@@ -1944,10 +1945,12 @@
           "type": "object",
           "properties": {
             "name": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             },
             "phone": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             },
             "email": {
               "type": "string"
@@ -1962,16 +1965,20 @@
           "type": "object",
           "properties": {
             "name": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             },
             "phone": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             },
             "zipcode": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             },
             "address1": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             },
             "address2": {
               "type": "string"
@@ -1991,7 +1998,8 @@
           "type": "object",
           "properties": {
             "method": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             },
             "depositorName": {
               "type": "string"

@@ -38,30 +38,57 @@ err := app.Use(commerce.Extension().
 `createOrder` は未決済の新しい注文を作成します。現在は銀行振込のゲスト注文です。`createOrderOptions`
 で告知します。`required`/`optional` には入力フィールド名を書き、受け付ける決済手段は
 `fieldConfigs["payment.method"]` の enum `allowedValues` で告知します。`value` は標準値（`bankTransfer`）
-のみとし、ビルダー固有の名前は `label` にだけ置きます。1 注文あたりの商品数の上限は
-`fieldConfigs["items"]` の freeform `description` で告知します。顧客の確認が必要な app は `optional` に
-`confirmationToken` を入れます。最初の呼び出しは注文せず、`reasonCode` `CONFIRMATION_REQUIRED` とともに
-`requiresConfirmation: true`・`confirmationToken`（128 文字以下）・`confirmationExpiresAt`（RFC 3339）・
-`summaryText` を返します。`result.success` が `false` でも失敗ではなく、顧客が同意したら呼び出し側は同じ
-入力にトークンを入れて再度呼び出します。
+のみとし、モール固有の名前は `label` にだけ置きます。`items` の要素（異なる商品・オプションの行）数の上限は
+`fieldConfigs["items"]` の freeform `description` で告知します。`optional` の `confirmationToken` はその欄を
+受け付けるという意味だけで、確認を求める条件（例: 顧客の代わりに呼ぶ呼び出し）は
+`fieldConfigs["confirmationToken"]` の freeform `description` で告知します。
 
-SDK は構造エラー（items なし、数量 1 未満、注文者・受取人・決済手段の必須欄の欠落、128 文字を超える
-キー・トークン）を handler の前に `invalidParams` で拒否し、未知の欄はエラーなしで捨てます。ビルダーの
-上限（商品数・欄の長さ）と未対応の組み合わせは app の責任です。トークンを発行する前の最初の段階で検査し、
-`success: false`・`INVALID_REQUEST`・`retryable: false` でリクエスト全体を拒否します。値を切り詰めたり
-一部の商品だけを注文したりしてはいけません。
+確認は app 単位ではなく呼び出し単位です。確認が必要な呼び出しでだけ、最初の呼び出しは注文せず
+`requiresConfirmation: true`・`reasonCode` `CONFIRMATION_REQUIRED`・`retryable: false`・
+`confirmationToken`（128 文字以下）・`confirmationExpiresAt`（RFC 3339）・`summaryText` を返します。
+`result.success` が `false` でも失敗ではありません。呼び出し側は capability ではなく応答の
+`requiresConfirmation` で判断し、`retryable` より先に見ます。顧客が同意したら同じ入力にトークンを入れて
+再度呼び出し、この呼び出しは再試行ではありません。128 文字の数え方は言語によって異なるため、トークン・
+キーは ASCII で発行・受け渡しします。
 
-`reasonCode` は共通リストから選ぶ開いた文字列です: `CALLER_NOT_ALLOWED`、`FEATURE_DISABLED`、
-`NOT_CONNECTED`、`NOT_CONFIGURED`（呼び出し・設定）、`INVALID_REQUEST`（入力）、`CONFIRMATION_REQUIRED`、
-`CONFIRMATION_INVALID`、`CONFIRMATION_EXPIRED`、`CONFIRMATION_TOO_EARLY`、`CONFIRMATION_UNAVAILABLE`（確認）、
-`RATE_LIMITED`（`retryAfterSeconds` とともに）、`RATE_LIMIT_UNAVAILABLE`、`INVALID_PRODUCT`、
-`OPTION_REQUIRED`、`INVALID_VARIANT`、`OPTION_UNSUPPORTED`、`OUT_OF_STOCK`、`AMOUNT_MISMATCH`（商品）、
-`DUPLICATE_ORDER`、`IN_PROGRESS`、`IDEMPOTENCY_KEY_REUSED`（重複）、`UNREACHABLE`、
-`UNEXPECTED_RESPONSE`（一時エラー）、`AMBIGUOUS`。ビルダー固有の事情は `result.errorMessage` に書きます。
-呼び出し側は再試行するかを `retryable` だけで判断し、Go ビルダーは handler が空にした `retryable`・
-`duplicate` を `false` で埋めます。`AMBIGUOUS` は注文が作成された可能性があるという意味なので
-`retryable: false` で、呼び出し側はモールの管理画面を確認してから再試行します。送信後に注文番号を読めなければ
-このコードを返します。金額を読めなければ値を作らずに `order.payment` を省きます。
+Go ビルダーは構造エラー（items なし、空の `items[].productId`、数量 1 未満、注文者・受取人・
+`payment.method` の必須欄の欠落、128 文字を超えるキー・トークン）を handler の前に `invalidParams` で拒否し、
+TypeScript サーバーは同じ入力をスキーマ検証エラーとして拒否します。未知の欄はエラーなしで捨てられます。
+モールの上限（`items` の要素数・欄の長さ）と未対応の組み合わせは app の責任です。トークンを発行する前の最初の
+段階で検査し、`success: false`・`INVALID_REQUEST`・`retryable: false` でリクエスト全体を拒否します。値を
+切り詰めたり一部の商品だけを注文したりしてはいけません。
+
+`order.id` は `getOrders` の `orders[].id`、注文変更 Function の `orderId` と同じ値です。
+`order.payment.methods` には `createOrderOptions` で告知した標準値（`bankTransfer`）を載せ、`getOrders` が
+返すモール固有の名前とは異なります。金額を読めなければ値を作らずに `order.payment` を省き、振込口座の欄を
+一つでも読めなければ `order.bankAccount` をまるごと省きます。
+
+冪等性は app が担います。`idempotencyKey` がなくても、同じ内容で再度呼び出すと一定時間は新しい注文を
+作りません。キーの範囲はチャネル（app のインストール）単位です。再送には `success: true`・
+`duplicate: true` と元の `order` を返し、処理中なら `IN_PROGRESS`・`retryable: true`、同じキーで内容が
+違えば `IDEMPOTENCY_KEY_REUSED`・`retryable: false` を返します。元の注文を返せない重複は
+`DUPLICATE_ORDER`・`success: false`・`duplicate: true`・`retryable: false` です。
+
+app はモールに注文を送信した後はエラーを返さず、`AMBIGUOUS` の出力（`retryable: false`）を返します。注文番号を
+読めなかった場合も同じです。呼び出し側は `createOrder` のエラー応答・タイムアウトを `AMBIGUOUS` と同様に扱い、
+新しいキーで再試行せず、`retryable` キーがなければ `false` と読みます。Go ビルダーは handler が空にした
+`retryable`・`duplicate` を `false` で埋め、`AMBIGUOUS` なら `retryable` を `false` で上書きします。
+
+`reasonCode` は共通リストから選ぶ開いた文字列で、モール固有の事情は `result.errorMessage` に書きます。
+グループごとに呼び出し側がすることは次のとおりです。
+
+- 呼び出し・設定（`CALLER_NOT_ALLOWED`、`FEATURE_DISABLED`、`NOT_CONNECTED`、`NOT_CONFIGURED`）: 人に
+  引き継ぎます。再度呼び出しても解決しません。
+- 入力（`INVALID_REQUEST`）: 入力を直して再度呼び出します。
+- 確認（`CONFIRMATION_REQUIRED`、`CONFIRMATION_INVALID`、`CONFIRMATION_EXPIRED`、
+  `CONFIRMATION_TOO_EARLY`、`CONFIRMATION_UNAVAILABLE`）: 顧客の同意後にトークンを入れて呼び出し、トークンが
+  無効・期限切れならトークンなしで最初からやり直します。
+- 試行上限（`RATE_LIMITED`、`RATE_LIMIT_UNAVAILABLE`）: `retryAfterSeconds`（整数秒）待ちます。
+- 商品（`INVALID_PRODUCT`、`OPTION_REQUIRED`、`INVALID_VARIANT`、`OPTION_UNSUPPORTED`、`OUT_OF_STOCK`、
+  `AMOUNT_MISMATCH`）: 商品・オプションを選び直します。
+- 重複（`DUPLICATE_ORDER`、`IN_PROGRESS`、`IDEMPOTENCY_KEY_REUSED`）: 上の冪等性のルールに従います。
+- 一時エラー（`UNREACHABLE`、`UNEXPECTED_RESPONSE`）: `retryable` が `true` のときだけ再度呼び出します。
+- 結果不明（`AMBIGUOUS`）: 再度呼び出さず、まずモールの管理画面を確認します。
 
 `getOrders` は注文アイテムが指すカタログ商品を `products` として一緒に返せます。形は `getProducts`
 と同じ `CommerceProduct` です。`products[].id` と `orders[].items[].productId`、
@@ -96,7 +123,7 @@ SDK は構造エラー（items なし、数量 1 未満、注文者・受取人�
 `@channel.io/app-sdk-server` が export する canonical schema を使います。
 `CommerceGetAppConfigsOutputSchema`、`CommerceGetOrdersInputSchema`/
 `CommerceGetOrdersOutputSchema`、action input schema、`CommerceResultSchema`、注文作成用の
-`CommerceCreateOrderInputSchema`/`CommerceCreateOrderOutputSchema` と `CommercePaymentMethod`・
+`CommerceCreateOrderInputSchema`/`CommerceCreateOrderOutputSchema` と `CommerceCreateOrderPaymentMethod`・
 `CommerceCreateOrderReasonCode` 定数、商品カタログ用の
 `CommerceGetProductsInputSchema`/`CommerceGetProductsOutputSchema` を使い、上の正確な
 relative name で Function を登録します。
@@ -107,7 +134,8 @@ relative name で Function を登録します。
 - App/channel token を使う前に、request の shop/order を信頼済み Function context に結びます。
 - Mutation 前に provider order state を再取得し、実行不能なら明確な unsupported/failed
   `ActionResult` を返します。
-- Cancel、return、exchange、return acceptance、shipping-address change に idempotency key を使います。
+- Cancel、return、exchange、return acceptance、shipping-address change、order creation に idempotency key を
+  使います。
 - Pagination、partial order、完了済み claim、duplicate mutation、provider timeout、permission denial、
   unsupported capability を test します。
 
