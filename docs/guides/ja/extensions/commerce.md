@@ -1,6 +1,6 @@
 # Commerce 拡張
 
-Commerce 拡張は、コマース注文の取得・クレームアクション・商品カタログの取得を helper で登録します。取得モデルは `id` ベースの `CommerceOrder`（`CommerceOrderItem` を含む）で、アクションは結果を `ActionResult` でラップします。
+Commerce 拡張は、コマース注文の取得・クレームアクション・注文作成・商品カタログの取得を helper で登録します。取得モデルは `id` ベースの `CommerceOrder`（`CommerceOrderItem` を含む）で、アクションは結果を `ActionResult` でラップします。
 
 ## Go
 
@@ -15,6 +15,7 @@ err := app.Use(commerce.Extension().
   RequestExchangeOrder(handler.RequestExchangeOrder).
   GetExchangeableItems(handler.GetExchangeableItems).
   ChangeShippingAddress(handler.ChangeShippingAddress).
+  CreateOrder(handler.CreateOrder).
   GetProducts(handler.GetProducts),
 )
 ```
@@ -29,9 +30,38 @@ err := app.Use(commerce.Extension().
 - `extension.commerce.order.requestExchangeOrder`
 - `extension.commerce.order.getExchangeableItems`
 - `extension.commerce.order.changeShippingAddress`
+- `extension.commerce.order.createOrder`
 - `extension.commerce.product.getProducts`
 
 住所・決済・履行・クレームには SDK が export する値型を再利用します。
+
+`createOrder` は未決済の新しい注文を作成します。現在は銀行振込のゲスト注文です。`createOrderOptions`
+で告知します。`required`/`optional` には入力フィールド名を書き、受け付ける決済手段は
+`fieldConfigs["payment.method"]` の enum `allowedValues` で告知します。`value` は標準値（`bankTransfer`）
+のみとし、ビルダー固有の名前は `label` にだけ置きます。1 注文あたりの商品数の上限は
+`fieldConfigs["items"]` の freeform `description` で告知します。顧客の確認が必要な app は `optional` に
+`confirmationToken` を入れます。最初の呼び出しは注文せず、`reasonCode` `CONFIRMATION_REQUIRED` とともに
+`requiresConfirmation: true`・`confirmationToken`（128 文字以下）・`confirmationExpiresAt`（RFC 3339）・
+`summaryText` を返します。`result.success` が `false` でも失敗ではなく、顧客が同意したら呼び出し側は同じ
+入力にトークンを入れて再度呼び出します。
+
+SDK は構造エラー（items なし、数量 1 未満、注文者・受取人・決済手段の必須欄の欠落、128 文字を超える
+キー・トークン）を handler の前に `invalidParams` で拒否し、未知の欄はエラーなしで捨てます。ビルダーの
+上限（商品数・欄の長さ）と未対応の組み合わせは app の責任です。トークンを発行する前の最初の段階で検査し、
+`success: false`・`INVALID_REQUEST`・`retryable: false` でリクエスト全体を拒否します。値を切り詰めたり
+一部の商品だけを注文したりしてはいけません。
+
+`reasonCode` は共通リストから選ぶ開いた文字列です: `CALLER_NOT_ALLOWED`、`FEATURE_DISABLED`、
+`NOT_CONNECTED`、`NOT_CONFIGURED`（呼び出し・設定）、`INVALID_REQUEST`（入力）、`CONFIRMATION_REQUIRED`、
+`CONFIRMATION_INVALID`、`CONFIRMATION_EXPIRED`、`CONFIRMATION_TOO_EARLY`、`CONFIRMATION_UNAVAILABLE`（確認）、
+`RATE_LIMITED`（`retryAfterSeconds` とともに）、`RATE_LIMIT_UNAVAILABLE`、`INVALID_PRODUCT`、
+`OPTION_REQUIRED`、`INVALID_VARIANT`、`OPTION_UNSUPPORTED`、`OUT_OF_STOCK`、`AMOUNT_MISMATCH`（商品）、
+`DUPLICATE_ORDER`、`IN_PROGRESS`、`IDEMPOTENCY_KEY_REUSED`（重複）、`UNREACHABLE`、
+`UNEXPECTED_RESPONSE`（一時エラー）、`AMBIGUOUS`。ビルダー固有の事情は `result.errorMessage` に書きます。
+呼び出し側は再試行するかを `retryable` だけで判断し、Go ビルダーは handler が空にした `retryable`・
+`duplicate` を `false` で埋めます。`AMBIGUOUS` は注文が作成された可能性があるという意味なので
+`retryable: false` で、呼び出し側はモールの管理画面を確認してから再試行します。送信後に注文番号を読めなければ
+このコードを返します。金額を読めなければ値を作らずに `order.payment` を省きます。
 
 `getOrders` は注文アイテムが指すカタログ商品を `products` として一緒に返せます。形は `getProducts`
 と同じ `CommerceProduct` です。`products[].id` と `orders[].items[].productId`、
@@ -65,7 +95,9 @@ err := app.Use(commerce.Extension().
 `@Extension({ name: "commerce", systemVersion: "v1" })` と
 `@channel.io/app-sdk-server` が export する canonical schema を使います。
 `CommerceGetAppConfigsOutputSchema`、`CommerceGetOrdersInputSchema`/
-`CommerceGetOrdersOutputSchema`、action input schema、`CommerceResultSchema`、商品カタログ用の
+`CommerceGetOrdersOutputSchema`、action input schema、`CommerceResultSchema`、注文作成用の
+`CommerceCreateOrderInputSchema`/`CommerceCreateOrderOutputSchema` と `CommercePaymentMethod`・
+`CommerceCreateOrderReasonCode` 定数、商品カタログ用の
 `CommerceGetProductsInputSchema`/`CommerceGetProductsOutputSchema` を使い、上の正確な
 relative name で Function を登録します。
 

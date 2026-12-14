@@ -1,6 +1,6 @@
 # Commerce 확장
 
-Commerce 확장은 커머스 주문 조회·클레임 액션·상품 카탈로그 조회를 helper로 등록합니다. 조회 모델은 `id` 기반 `CommerceOrder`(`CommerceOrderItem` 포함)이며, 액션은 결과를 `ActionResult`로 감쌉니다.
+Commerce 확장은 커머스 주문 조회·클레임 액션·주문 생성·상품 카탈로그 조회를 helper로 등록합니다. 조회 모델은 `id` 기반 `CommerceOrder`(`CommerceOrderItem` 포함)이며, 액션은 결과를 `ActionResult`로 감쌉니다.
 
 ## Go
 
@@ -15,6 +15,7 @@ err := app.Use(commerce.Extension().
   RequestExchangeOrder(handler.RequestExchangeOrder).
   GetExchangeableItems(handler.GetExchangeableItems).
   ChangeShippingAddress(handler.ChangeShippingAddress).
+  CreateOrder(handler.CreateOrder).
   GetProducts(handler.GetProducts),
 )
 ```
@@ -29,9 +30,37 @@ err := app.Use(commerce.Extension().
 - `extension.commerce.order.requestExchangeOrder`
 - `extension.commerce.order.getExchangeableItems`
 - `extension.commerce.order.changeShippingAddress`
+- `extension.commerce.order.createOrder`
 - `extension.commerce.product.getProducts`
 
 주소·결제·이행·클레임에는 SDK가 export하는 값 타입을 재사용합니다.
+
+`createOrder`는 미결제 새 주문을 만듭니다 — 지금은 무통장 입금 비회원 주문입니다. `createOrderOptions`로
+광고합니다. `required`/`optional`에는 입력 필드명을 적고, 받는 결제 수단은
+`fieldConfigs["payment.method"]`의 enum `allowedValues`로 알립니다. `value`는 표준 값(`bankTransfer`)만
+쓰고 빌더 원문 이름은 `label`에만 둡니다. 한 주문에 담을 수 있는 상품 수 상한은
+`fieldConfigs["items"]`의 freeform `description`으로 알립니다. 고객 확인이 필요한 앱은 `optional`에
+`confirmationToken`을 넣습니다. 첫 호출은 주문하지 않고 `reasonCode` `CONFIRMATION_REQUIRED`와 함께
+`requiresConfirmation: true`·`confirmationToken`(128자 이하)·`confirmationExpiresAt`(RFC 3339)·
+`summaryText`를 돌려줍니다. `result.success`가 `false`여도 실패가 아니며, 고객이 동의하면 호출자는 같은
+입력에 토큰을 넣어 다시 부릅니다.
+
+SDK는 구조 오류 — items 없음, 수량 1 미만, 주문자·수령인·결제 수단 필수 칸 누락, 128자를 넘는 키·토큰 —
+를 핸들러 전에 `invalidParams`로 거절하고, 모르는 칸은 오류 없이 버립니다. 빌더 상한(상품 수·칸 길이)과
+지원하지 않는 조합은 앱 몫입니다. 토큰을 발급하기 전 첫 단계에서 검사하고 `success: false`·
+`INVALID_REQUEST`·`retryable: false`로 요청 전체를 거절합니다. 값을 자르거나 일부 상품만 주문하지 않습니다.
+
+`reasonCode`는 공용 목록에서 고르는 열린 문자열입니다: `CALLER_NOT_ALLOWED`, `FEATURE_DISABLED`,
+`NOT_CONNECTED`, `NOT_CONFIGURED`(호출·설정), `INVALID_REQUEST`(입력), `CONFIRMATION_REQUIRED`,
+`CONFIRMATION_INVALID`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_TOO_EARLY`, `CONFIRMATION_UNAVAILABLE`(확인),
+`RATE_LIMITED`(`retryAfterSeconds`와 함께), `RATE_LIMIT_UNAVAILABLE`, `INVALID_PRODUCT`, `OPTION_REQUIRED`,
+`INVALID_VARIANT`, `OPTION_UNSUPPORTED`, `OUT_OF_STOCK`, `AMOUNT_MISMATCH`(상품), `DUPLICATE_ORDER`,
+`IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`(중복), `UNREACHABLE`, `UNEXPECTED_RESPONSE`(일시 오류),
+`AMBIGUOUS`. 빌더 고유 사정은 `result.errorMessage`에 씁니다. 호출자는 재시도 여부를 `retryable`만 보고
+정하며, Go 빌더는 핸들러가 비워 둔 `retryable`·`duplicate`를 `false`로 채웁니다. `AMBIGUOUS`는 주문이
+생겼을 수 있다는 뜻이라 `retryable: false`이고, 호출자는 몰 관리자 화면을 확인한 뒤 다시 시도합니다. 제출
+뒤 주문번호를 읽지 못하면 이 코드를 돌려줍니다. 금액을 읽지 못하면 값을 지어내지 말고 `order.payment`를
+뺍니다.
 
 `getOrders`는 주문 아이템이 가리키는 카탈로그 상품을 `products`로 함께 돌려줄 수 있습니다. 모양은
 `getProducts`와 같은 `CommerceProduct`입니다. `products[].id`와 `orders[].items[].productId`,
@@ -64,7 +93,9 @@ enum `allowedValues`로 광고하고, 그 밖의 키는 거부하며 `name`은 �
 `@Extension({ name: "commerce", systemVersion: "v1" })`과
 `@channel.io/app-sdk-server`가 export하는 canonical schema를 사용합니다.
 `CommerceGetAppConfigsOutputSchema`, `CommerceGetOrdersInputSchema`/
-`CommerceGetOrdersOutputSchema`, action input schema, `CommerceResultSchema`, 상품 카탈로그용
+`CommerceGetOrdersOutputSchema`, action input schema, `CommerceResultSchema`, 주문 생성용
+`CommerceCreateOrderInputSchema`/`CommerceCreateOrderOutputSchema`와 `CommercePaymentMethod`·
+`CommerceCreateOrderReasonCode` 상수, 상품 카탈로그용
 `CommerceGetProductsInputSchema`/`CommerceGetProductsOutputSchema`를 사용하고 위 목록의 정확한
 relative name으로 Function을 등록합니다.
 

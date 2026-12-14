@@ -1,6 +1,6 @@
 # Commerce Extension
 
-The Commerce extension registers commerce order lookups, claim actions, and product catalog reads through a helper. The read model is the `id`-based `CommerceOrder` (with `CommerceOrderItem`), and actions wrap their result in an `ActionResult`.
+The Commerce extension registers commerce order lookups, claim actions, order creation, and product catalog reads through a helper. The read model is the `id`-based `CommerceOrder` (with `CommerceOrderItem`), and actions wrap their result in an `ActionResult`.
 
 ## Go
 
@@ -15,6 +15,7 @@ err := app.Use(commerce.Extension().
   RequestExchangeOrder(handler.RequestExchangeOrder).
   GetExchangeableItems(handler.GetExchangeableItems).
   ChangeShippingAddress(handler.ChangeShippingAddress).
+  CreateOrder(handler.CreateOrder).
   GetProducts(handler.GetProducts),
 )
 ```
@@ -29,10 +30,42 @@ Supported methods:
 - `extension.commerce.order.requestExchangeOrder`
 - `extension.commerce.order.getExchangeableItems`
 - `extension.commerce.order.changeShippingAddress`
+- `extension.commerce.order.createOrder`
 - `extension.commerce.product.getProducts`
 - `extension.commerce.product.searchProduct`
 
 Reuse the SDK-exported value types for addresses, payments, fulfillment, and claims.
+
+`createOrder` creates a new unpaid order — today a bank-transfer guest order. Advertise it through
+`createOrderOptions`: input field names go in `required`/`optional`, and the payment methods you
+accept are the enum `allowedValues` of `fieldConfigs["payment.method"]`. Each `value` is a standard
+value (`bankTransfer`); the builder's own name for the method goes only in `label`. State a limit on
+products per order as the freeform `description` of `fieldConfigs["items"]`. An app that needs the
+customer's confirmation lists `confirmationToken` in `optional`: its first call does not order and
+returns `reasonCode` `CONFIRMATION_REQUIRED` with `requiresConfirmation: true`, `confirmationToken`
+(at most 128 characters), `confirmationExpiresAt` (RFC 3339), and `summaryText`. That is not a failure
+even though `result.success` is `false`; once the customer agrees, the caller sends the same input
+with the token.
+
+The SDK rejects structural input errors — no items, a quantity below 1, a missing orderer, receiver,
+or payment method field, or a key or token over 128 characters — with `invalidParams` before your
+handler runs, and drops unknown fields without an error. Builder limits (product count, field length)
+and unsupported combinations are the app's: check them in the first step, before any token is issued,
+and reject the whole request with `success: false`, `INVALID_REQUEST`, and `retryable: false`. Never
+truncate a value or order only some of the items.
+
+`reasonCode` is an open string from one shared list: `CALLER_NOT_ALLOWED`, `FEATURE_DISABLED`,
+`NOT_CONNECTED`, `NOT_CONFIGURED` (caller and setup), `INVALID_REQUEST` (input),
+`CONFIRMATION_REQUIRED`, `CONFIRMATION_INVALID`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_TOO_EARLY`,
+`CONFIRMATION_UNAVAILABLE` (confirmation), `RATE_LIMITED` (with `retryAfterSeconds`),
+`RATE_LIMIT_UNAVAILABLE`, `INVALID_PRODUCT`, `OPTION_REQUIRED`, `INVALID_VARIANT`,
+`OPTION_UNSUPPORTED`, `OUT_OF_STOCK`, `AMOUNT_MISMATCH` (product), `DUPLICATE_ORDER`, `IN_PROGRESS`,
+`IDEMPOTENCY_KEY_REUSED` (duplicate), `UNREACHABLE`, `UNEXPECTED_RESPONSE` (transient), and
+`AMBIGUOUS`. Put builder-specific detail in `result.errorMessage`. Callers decide whether to retry from
+`retryable` alone; the Go builder emits `retryable` and `duplicate` as `false` when the handler
+leaves them unset. `AMBIGUOUS` means the order may exist, so it is `retryable: false` and the caller
+checks the mall admin before trying again — return it whenever the order id cannot be read after
+submitting. When the amount cannot be read, omit `order.payment` rather than invent one.
 
 `getOrders` may also return `products`, the catalog products that its orders' items refer to, in
 the same `CommerceProduct` shape as `getProducts`. Join `products[].id` to `orders[].items[].productId`
@@ -69,8 +102,9 @@ emit it as is; where the mall keeps a separate seller-entered variant code next 
 Use `@Extension({ name: "commerce", systemVersion: "v1" })` and the canonical schemas exported by
 `@channel.io/app-sdk-server`: `CommerceGetAppConfigsOutputSchema`,
 `CommerceGetOrdersInputSchema`/`CommerceGetOrdersOutputSchema`, the action input schemas,
-`CommerceResultSchema`, and `CommerceGetProductsInputSchema`/`CommerceGetProductsOutputSchema` for
-the product catalog. Use the exact relative names listed above and add the class to the NestJS
+`CommerceResultSchema`, `CommerceCreateOrderInputSchema`/`CommerceCreateOrderOutputSchema` with the
+`CommercePaymentMethod` and `CommerceCreateOrderReasonCode` constants for order creation, and
+`CommerceGetProductsInputSchema`/`CommerceGetProductsOutputSchema` for the product catalog. Use the exact relative names listed above and add the class to the NestJS
 providers.
 
 ## Product search
