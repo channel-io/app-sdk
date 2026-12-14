@@ -67,38 +67,41 @@ functions. `order.payment.methods` holds the standard values advertised in `crea
 omit `order.payment` rather than invent one; when any field of the bank account cannot be read, omit
 `order.bankAccount` entirely.
 
-The app owns idempotency. A key is scoped to one channel (app installation) and holds for at least
-24 hours; even without a key, the same content — the input minus `idempotencyKey` and
-`confirmationToken` — does not create a new order for at least 10 minutes. In the confirmation step the
-token is the unit of idempotency, so the app may ignore the key there. It keeps the record of every
-token used to submit (in progress, unknown outcome, or final result) for at least 24 hours, and when
-that token comes back it returns the record's result — the replay, `IN_PROGRESS`, `AMBIGUOUS`, or the
-final failure — before checking whether the token has expired or is invalid. A replay — the same key,
-or the same content regardless of the key, for an order already created — returns `success: true`,
-`duplicate: true`, and the original `order`.
+The app owns idempotency, scoped to one channel (app installation). When it starts submitting to the
+mall — after the key and token checks pass — the app creates records under the key (the token in the
+confirmation step) and under the content regardless of the key, where content is the input minus
+`idempotencyKey` and `confirmationToken`. A record only answers with a state in which an order exists or
+may exist: in progress → `IN_PROGRESS`, unknown outcome → `AMBIGUOUS`, order created → a replay. The
+app looks records up before checking whether a token has expired or is invalid. If an attempt fails for
+certain before anything reaches the mall, the app deletes only the records that call created (or closes
+them as a non-blocking failure), so the next call is judged from scratch, token expiry included; no
+other failure overwrites an in-progress, unknown-outcome, or created record. Records last at least 24
+hours for a key, at least 24 hours and past the token's expiry for a token, and at least 10 minutes for
+content; in-progress and unknown-outcome records block for that whole time, however soon the
+in-progress lock expires.
 
-A request still in flight returns `IN_PROGRESS` with `retryable: false`: the caller does not retry
-automatically, and asking again later with the same key (the same token in the confirmation step) and
-content gets the original attempt's final response, a replay included, or `AMBIGUOUS` when its outcome
-is unknown. The same key with different content returns `IDEMPOTENCY_KEY_REUSED` with
-`retryable: false`, and a duplicate whose original order cannot be returned is `DUPLICATE_ORDER` with
-`success: false`, `duplicate: true`, and `retryable: false`. When an earlier attempt has an unknown
-outcome — its in-progress record outlived its deadline, it failed after submitting, or the app
-crashed — the app answers the next call with the same key (or token) and content with `AMBIGUOUS` for at
-least the key and content retention periods, however soon its in-progress lock expires. When an attempt
-fails for certain before anything reaches the mall, the app closes its record as a final failure so the
-next call can proceed.
+Only a call with the same key or the same token as a created order gets a replay: `success: true`,
+`duplicate: true`, and the original `order`. A call with another key or token whose content matches an
+existing order may get `DUPLICATE_ORDER` with `success: false`, `duplicate: true`, `retryable: false`,
+and no `order`, so that order's bank account and amount do not reach another conversation. So
+`duplicate: true` means a replay for the same key or token, or, for the same content regardless of the
+key, that the order already exists. The same key with different content returns `IDEMPOTENCY_KEY_REUSED`, and the same token
+with different content returns `CONFIRMATION_INVALID` from the record lookup; both are
+`retryable: false`. `IN_PROGRESS` is `retryable: false` too: the caller does not retry automatically.
 
 Once the app has submitted the order to the mall it does not return an error: it returns `AMBIGUOUS`
 output with `retryable: false`, including when the order id cannot be read. An input rejection before
 the handler (`invalidParams` from the Go builder, a schema validation error from a TypeScript server)
 means no order was attempted: fix the input and call again, as with `INVALID_REQUEST`. Callers treat any
 other error response or a timeout from `createOrder` like `AMBIGUOUS`, and read a missing `retryable`
-field as `false`. When asking again after `IN_PROGRESS` or a timeout returns `CONFIRMATION_EXPIRED` or
-`CONFIRMATION_INVALID`, treat it like `AMBIGUOUS` and do not start over. The Go builder emits
-`retryable` and `duplicate` as `false` when the handler leaves them unset (`duplicate: true` for
-`DUPLICATE_ORDER`) and forces `retryable: false` on `AMBIGUOUS` and `IN_PROGRESS`; a TypeScript app has
-none of these defaults, so its handler sets the fields itself.
+field as `false`. After `IN_PROGRESS` or a timeout, ask again later only with the same key or the same
+token; the answer is a replay, `IN_PROGRESS`, or `AMBIGUOUS` while the record lasts, and a fresh judgment
+if the first attempt failed before reaching the mall. Without a key or token, do not ask again: check
+the mall admin, as with `AMBIGUOUS`. A `CONFIRMATION_EXPIRED` or `CONFIRMATION_INVALID` answer to such a
+question is treated like `AMBIGUOUS`. The Go builder emits `retryable` and `duplicate` as `false` when
+the handler leaves them unset (`duplicate: true` for `DUPLICATE_ORDER`) and forces `retryable: false`
+on `AMBIGUOUS` and `IN_PROGRESS`; a TypeScript app has none of these defaults, so its handler sets the
+fields itself.
 
 `reasonCode` is an open string from one shared list; put mall-specific detail in
 `result.errorMessage`. What the caller does for each group:
@@ -107,14 +110,14 @@ none of these defaults, so its handler sets the fields itself.
   over to a person; calling again does not help.
 - Input (`INVALID_REQUEST`): fix the input and call again.
 - Confirmation: `CONFIRMATION_REQUIRED` — send the token after the customer agrees;
-  `CONFIRMATION_INVALID`, `CONFIRMATION_EXPIRED` — start over without a token, unless they came back
-  after `IN_PROGRESS` or a timeout (see above); `CONFIRMATION_TOO_EARLY` — the app sets
-  `retryable: true`; call again a little later with the same token.
-- Rate limit: `RATE_LIMITED` — the app sets `retryable: true`; wait `retryAfterSeconds` (whole seconds;
-  a TypeScript server turns a non-integer value into an internal error).
-- Confirmation or rate-limit store outage (`CONFIRMATION_UNAVAILABLE`, `RATE_LIMIT_UNAVAILABLE`): follow
-  `retryable`, waiting `retryAfterSeconds`, or a short while when it is absent or 0; hand over to a
-  person when the same code comes back after a few tries or `retryable` is `false`.
+  `CONFIRMATION_INVALID`, `CONFIRMATION_EXPIRED` — start over without a token, unless they answer a
+  question asked after `IN_PROGRESS` or a timeout (see above).
+- Wait and call again (`RATE_LIMITED`, `CONFIRMATION_TOO_EARLY`, `RATE_LIMIT_UNAVAILABLE`,
+  `CONFIRMATION_UNAVAILABLE`): the app sets `retryable: true` and `retryAfterSeconds`. Wait
+  `retryAfterSeconds` (a short while when it is absent or 0) and call again with the same input — the
+  same token in the confirmation step; hand over to a person when `retryable` is `false` or the same
+  code comes back after a few tries. A TypeScript server turns a `retryAfterSeconds` that is not an
+  integer from 0 to the int32 maximum into an internal error.
 - Product (`INVALID_PRODUCT`, `OPTION_REQUIRED`, `INVALID_VARIANT`, `OPTION_UNSUPPORTED`,
   `OUT_OF_STOCK`, `AMOUNT_MISMATCH`): choose the product or variant again.
 - Duplicate (`DUPLICATE_ORDER`, `IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`): as described above.

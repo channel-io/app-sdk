@@ -22,9 +22,12 @@ for each, and the idempotency and timeout rules are in the commerce extension gu
 the standard method value are exported as `CommerceCreateOrderReasonCode` and
 `CommerceCreateOrderPaymentMethod`. Confirmation is decided per call: `requiresConfirmation: true`
 is a pending confirmation, not a failure, and `AMBIGUOUS` means the order may exist and is never
-retryable. `IN_PROGRESS` is not retryable either: asking again later with the same key and content
-returns the original attempt's final response or `AMBIGUOUS`. Apps keep idempotency for at least 24
-hours per key and at least 10 minutes for the same content without a key.
+retryable. `IN_PROGRESS` is not retryable either: callers ask again later only with the same key (the
+same token in the confirmation step). Apps keep idempotency records for at least 24 hours per key, 24
+hours and past the token's expiry per confirmation token, and 10 minutes per content regardless of the
+key. `duplicate` is `true` both for a replay of the same key or token, which returns the original
+`order`, and when the same content already produced an order, which may be answered as
+`DUPLICATE_ORDER` without the original `order`.
 
 `retryable` and `duplicate` are optional in the schema. The Go builder fills them with `false` when
 a handler leaves them unset (`duplicate: true` for `DUPLICATE_ORDER`), forces `retryable: false` on
