@@ -71,20 +71,23 @@ The app owns idempotency, scoped to one channel (app installation). When it star
 mall — after the key and token checks pass — the app creates records under the key (the token in the
 confirmation step) and under the content regardless of the key, where content is the input minus
 `idempotencyKey` and `confirmationToken`. It creates each record atomically and only when none
-exists; when one exists, it answers from that record. A record only answers with a state in which an
-order exists or may exist: in progress → `IN_PROGRESS`, unknown outcome → `AMBIGUOUS`, order created
-→ a replay. An in-progress record whose lock has expired (the app crashed while submitting, for
-example) counts as an unknown outcome and answers `AMBIGUOUS`; the app sets that lock longer than
-its own timeout for the mall call. A call answered `IN_PROGRESS`, `AMBIGUOUS`, or `DUPLICATE_ORDER`
-because of a content record also leaves that answer under its own key (its token in the confirmation
-step), and the answer stays until that record ends whatever the original call's outcome, so the call
-may go to a person without an order. The app looks records up before checking whether a token has
-expired or is invalid. If an attempt fails for certain before anything reaches the mall, the app
-deletes only the records that call created, so the next call is judged from scratch, token expiry
-included; no other failure overwrites an in-progress, unknown-outcome, or created record. Records
-last at least 24 hours for a key, at least 24 hours and past the token's expiry for a token, and at
-least 10 minutes for content; in-progress and unknown-outcome records block for that whole time,
-however soon the in-progress lock expires.
+exists, the key record (the token record in the confirmation step) before the content record; when
+one exists, it answers from that record. A record only answers with a state in which an order exists
+or may exist: in progress → `IN_PROGRESS`, unknown outcome → `AMBIGUOUS`, order created → a replay,
+or `DUPLICATE_ORDER` for the same content under another key or token. An in-progress record whose
+lock has expired (the app crashed while submitting, for example) counts as an unknown outcome and
+answers `AMBIGUOUS`; the app sets that lock longer than its own timeout for the mall call. A call
+answered `IN_PROGRESS`, `AMBIGUOUS`, or `DUPLICATE_ORDER` because of a content record also leaves
+that answer under its own key (its token in the confirmation step), and the answer stays until its
+own key record (token record in the confirmation step) ends whatever the original call's outcome, so
+the call may go to a person without an order. The app looks records up before checking whether a
+token has expired or is invalid. If an attempt fails for certain before anything reaches the mall,
+the app deletes only the records that call created, so the next call is judged from scratch, token
+expiry included; an answer given because a record blocked the call (`IN_PROGRESS`, `AMBIGUOUS`,
+`DUPLICATE_ORDER`) is not such a failure. No other failure overwrites an in-progress,
+unknown-outcome, or created record. Records last at least 24 hours for a key, at least 24 hours and
+past the token's expiry for a token, and at least 10 minutes for content; in-progress and
+unknown-outcome records block for that whole time, however soon the in-progress lock expires.
 
 Only a call with the same key or the same token as a created order gets a replay: `success: true`,
 `duplicate: true`, and the original `order`. A call with another key or token whose content matches
