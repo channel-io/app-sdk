@@ -63,16 +63,24 @@ TypeScript サーバーは同じ入力をスキーマ検証エラーとして拒
 返すモール固有の名前とは異なります。金額を読めなければ値を作らずに `order.payment` を省き、振込口座の欄を
 一つでも読めなければ `order.bankAccount` をまるごと省きます。
 
-冪等性は app が担います。`idempotencyKey` がなくても、同じ内容で再度呼び出すと一定時間は新しい注文を
-作りません。キーの範囲はチャネル（app のインストール）単位です。再送には `success: true`・
-`duplicate: true` と元の `order` を返し、処理中なら `IN_PROGRESS`・`retryable: true`、同じキーで内容が
-違えば `IDEMPOTENCY_KEY_REUSED`・`retryable: false` を返します。元の注文を返せない重複は
-`DUPLICATE_ORDER`・`success: false`・`duplicate: true`・`retryable: false` です。
+冪等性は app が担います。キーの範囲はチャネル（app のインストール）単位で、最低 24 時間保持します。
+キーがなくても、同じ内容（入力から `idempotencyKey`・`confirmationToken` を除いた残り）なら最低 10 分間は
+新しい注文を作りません。確認の 2 段階の呼び出しではトークンが冪等の単位なので、app はキーを無視できます。
+キーの有無にかかわらず、再送には `success: true`・`duplicate: true` と元の `order` を返します。処理中なら
+`IN_PROGRESS`・`retryable: false` を返し、呼び出し側は自動で再試行せず、少し後に同じキー・同じ内容で再度
+問い合わせると再送の応答か `AMBIGUOUS` を受け取ります。同じキーで内容が違えば `IDEMPOTENCY_KEY_REUSED`・
+`retryable: false`、元の注文を返せない重複は `DUPLICATE_ORDER`・`success: false`・`duplicate: true`・
+`retryable: false` です。結果が不明な以前の試行（処理中の記録が期限を過ぎた・送信後に失敗した・クラッシュ
+した）があれば、app は同じキー・同じ内容の次の呼び出しを止めて `AMBIGUOUS` を返します。記録の期限切れで
+新しい送信が起きてはいけません。
 
 app はモールに注文を送信した後はエラーを返さず、`AMBIGUOUS` の出力（`retryable: false`）を返します。注文番号を
-読めなかった場合も同じです。呼び出し側は `createOrder` のエラー応答・タイムアウトを `AMBIGUOUS` と同様に扱い、
-新しいキーで再試行せず、`retryable` キーがなければ `false` と読みます。Go ビルダーは handler が空にした
-`retryable`・`duplicate` を `false` で埋め、`AMBIGUOUS` なら `retryable` を `false` で上書きします。
+読めなかった場合も同じです。handler の前に起きる入力の拒否（Go ビルダーの `invalidParams`、TypeScript
+サーバーのスキーマ検証エラー）は注文を試みていないので、`INVALID_REQUEST` と同じく入力を直して再度呼び出し
+ます。それ以外の `createOrder` のエラー応答・タイムアウトは `AMBIGUOUS` と同様に扱い、`retryable` 欄がなければ
+`false` と読みます。Go ビルダーは handler が空にした `retryable`・`duplicate` を `false` で埋め
+（`DUPLICATE_ORDER` なら `duplicate: true`）、`AMBIGUOUS`・`IN_PROGRESS` なら `retryable` を `false` で上書きします。
+TypeScript の app にはこの補正がないため、handler が自分で設定します。
 
 `reasonCode` は共通リストから選ぶ開いた文字列で、モール固有の事情は `result.errorMessage` に書きます。
 グループごとに呼び出し側がすることは次のとおりです。
@@ -80,15 +88,17 @@ app はモールに注文を送信した後はエラーを返さず、`AMBIGUOUS
 - 呼び出し・設定（`CALLER_NOT_ALLOWED`、`FEATURE_DISABLED`、`NOT_CONNECTED`、`NOT_CONFIGURED`）: 人に
   引き継ぎます。再度呼び出しても解決しません。
 - 入力（`INVALID_REQUEST`）: 入力を直して再度呼び出します。
-- 確認（`CONFIRMATION_REQUIRED`、`CONFIRMATION_INVALID`、`CONFIRMATION_EXPIRED`、
-  `CONFIRMATION_TOO_EARLY`、`CONFIRMATION_UNAVAILABLE`）: 顧客の同意後にトークンを入れて呼び出し、トークンが
-  無効・期限切れならトークンなしで最初からやり直します。
-- 試行上限（`RATE_LIMITED`、`RATE_LIMIT_UNAVAILABLE`）: `retryAfterSeconds`（整数秒）待ちます。
+- 確認: `CONFIRMATION_REQUIRED` — 顧客の同意後にトークンを入れて呼び出します。`CONFIRMATION_INVALID`、
+  `CONFIRMATION_EXPIRED` — トークンなしで最初からやり直します。`CONFIRMATION_TOO_EARLY` — 少し後に同じ
+  トークンで再度呼び出します。
+- 試行上限: `RATE_LIMITED` — `retryAfterSeconds`（整数秒）待ちます。
+- `CONFIRMATION_UNAVAILABLE`、`RATE_LIMIT_UNAVAILABLE`: `retryable` に従い、`retryAfterSeconds` だけ、その欄が
+  ないか 0 なら少し待ちます。
 - 商品（`INVALID_PRODUCT`、`OPTION_REQUIRED`、`INVALID_VARIANT`、`OPTION_UNSUPPORTED`、`OUT_OF_STOCK`、
   `AMOUNT_MISMATCH`）: 商品・オプションを選び直します。
 - 重複（`DUPLICATE_ORDER`、`IN_PROGRESS`、`IDEMPOTENCY_KEY_REUSED`）: 上の冪等性のルールに従います。
 - 一時エラー（`UNREACHABLE`、`UNEXPECTED_RESPONSE`）: `retryable` が `true` のときだけ再度呼び出します。
-- 結果不明（`AMBIGUOUS`）: 再度呼び出さず、まずモールの管理画面を確認します。
+- 結果不明（`AMBIGUOUS`）: 同じキーでも新しいキーでも再度呼び出さず、モールの管理画面で注文を確認します。
 
 `getOrders` は注文アイテムが指すカタログ商品を `products` として一緒に返せます。形は `getProducts`
 と同じ `CommerceProduct` です。`products[].id` と `orders[].items[].productId`、

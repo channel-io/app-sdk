@@ -14141,10 +14141,11 @@ type CommerceCreateOrderInput struct {
 	Receiver        *CommerceCreateOrderReceiver `protobuf:"bytes,4,opt,name=receiver,proto3" json:"receiver,omitempty"`
 	ShippingMessage string                       `protobuf:"bytes,5,opt,name=shipping_message,json=shippingMessage,proto3" json:"shipping_message,omitempty"`
 	Payment         *CommerceCreateOrderPayment  `protobuf:"bytes,6,opt,name=payment,proto3" json:"payment,omitempty"`
-	// 재전송해도 주문이 한 번만 만들어지게 하는 키(128자 이하). 범위는 채널(앱 설치) 단위다. 키가 없어도
-	// 앱은 같은 내용 재호출에 일정 시간 새 주문을 만들지 않는다.
+	// 재전송해도 주문이 한 번만 만들어지게 하는 키(ASCII 128자 이하). 범위는 채널(앱 설치) 단위, 기간은 최소
+	// 24시간이다. 키가 없어도 같은 내용(키·토큰을 뺀 입력)이면 최소 10분 새 주문을 만들지 않는다. 확인 2단계
+	// 호출은 토큰이 멱등 단위라 앱이 키를 무시할 수 있다.
 	IdempotencyKey string `protobuf:"bytes,7,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	// 확인 2단계의 제출 토큰. 앞선 응답의 confirmation_token 을 그대로 넘긴다(128자 이하).
+	// 확인 2단계의 제출 토큰. 앞선 응답의 confirmation_token 을 그대로 넘긴다(ASCII 128자 이하).
 	ConfirmationToken string `protobuf:"bytes,8,opt,name=confirmation_token,json=confirmationToken,proto3" json:"confirmation_token,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
@@ -14327,18 +14328,19 @@ type CommerceCreateOrderOutput struct {
 	// INVALID_VARIANT OPTION_UNSUPPORTED OUT_OF_STOCK AMOUNT_MISMATCH / DUPLICATE_ORDER IN_PROGRESS
 	// IDEMPOTENCY_KEY_REUSED / UNREACHABLE UNEXPECTED_RESPONSE / AMBIGUOUS. 열린 문자열이라 모르는 코드도 받는다.
 	ReasonCode string `protobuf:"bytes,2,opt,name=reason_code,json=reasonCode,proto3" json:"reason_code,omitempty"`
-	// 같은 입력으로 다시 불러도 되는지. requires_confirmation 을 먼저 보고, 키가 없으면 false 로 읽는다.
-	// AMBIGUOUS(주문이 생겼을 수 있음)·CONFIRMATION_REQUIRED(토큰을 넣은 재호출은 재시도가 아니다)는 false 다.
+	// 같은 입력으로 다시 불러도 되는지. requires_confirmation 을 먼저 보고, 이 칸이 없으면 false 로 읽는다.
+	// AMBIGUOUS(주문이 생겼을 수 있음)·CONFIRMATION_REQUIRED(토큰을 넣은 재호출은 재시도가 아니다)·
+	// IN_PROGRESS(잠시 뒤 같은 키로 물으면 재전송 응답이나 AMBIGUOUS 가 온다)는 false 다.
 	// false 가 정상 값이라 presence 를 준다.
 	Retryable *bool `protobuf:"varint,3,opt,name=retryable,proto3,oneof" json:"retryable,omitempty"`
-	// 같은 키·같은 내용으로 이미 만든 주문이면 true 다. 원래 order 를 돌려주면 success 는 true,
+	// 같은 키, 또는 키 없이 같은 내용으로 이미 만든 주문이면 true 다. 원래 order 를 돌려주면 success 는 true,
 	// 돌려줄 수 없으면 DUPLICATE_ORDER 로 success 는 false 다.
 	Duplicate *bool                 `protobuf:"varint,4,opt,name=duplicate,proto3,oneof" json:"duplicate,omitempty"`
 	Order     *CommerceCreatedOrder `protobuf:"bytes,5,opt,name=order,proto3" json:"order,omitempty"`
 	// true 면 이 호출은 주문하지 않고 확인을 기다린다 — 확인은 호출마다 정해지고 result.success 가 false 여도
 	// 실패가 아니다. 고객 동의를 받은 뒤 같은 입력에 confirmation_token 을 넣어 다시 부른다.
 	RequiresConfirmation *bool `protobuf:"varint,6,opt,name=requires_confirmation,json=requiresConfirmation,proto3,oneof" json:"requires_confirmation,omitempty"`
-	// 앱이 발급하는 토큰·키는 128자 이하다(입력 상한과 같다).
+	// 앱이 발급하는 토큰·키는 ASCII 128자 이하다(입력 상한과 같다).
 	ConfirmationToken string `protobuf:"bytes,7,opt,name=confirmation_token,json=confirmationToken,proto3" json:"confirmation_token,omitempty"`
 	// RFC 3339 시각.
 	ConfirmationExpiresAt string `protobuf:"bytes,8,opt,name=confirmation_expires_at,json=confirmationExpiresAt,proto3" json:"confirmation_expires_at,omitempty"`

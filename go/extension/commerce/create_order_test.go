@@ -35,19 +35,31 @@ func callCreateOrder(t *testing.T, params json.RawMessage, output *commerce.Crea
 	return app.HandleRequest(context.Background(), appsdk.FunctionRequest{Method: commerce.FunctionCreateOrder, Params: params}), called
 }
 
+// setCreateOrderField 는 그룹 안의 칸 하나만 바꾼다. items 는 첫 원소를 바꾼다.
+func setCreateOrderField(group, key string, value any) func(map[string]any) {
+	return func(p map[string]any) {
+		target, ok := p[group].(map[string]any)
+		if !ok {
+			target = p[group].([]any)[0].(map[string]any)
+		}
+		target[key] = value
+	}
+}
+
 func TestCreateOrderRejectsStructuralErrorsBeforeHandler(t *testing.T) {
 	cases := map[string]func(map[string]any){
-		"no items":        func(p map[string]any) { p["items"] = []any{} },
-		"zero quantity":   func(p map[string]any) { p["items"] = []any{map[string]any{"productId": "p1", "quantity": 0}} },
-		"empty productId": func(p map[string]any) { p["items"] = []any{map[string]any{"productId": "", "quantity": 1}} },
-		"no orderer":      func(p map[string]any) { delete(p, "orderer") },
-		"empty phone":     func(p map[string]any) { p["orderer"] = map[string]any{"name": "buyer", "phone": ""} },
-		"empty zipcode": func(p map[string]any) {
-			p["receiver"] = map[string]any{"name": "receiver", "phone": "01000000000", "zipcode": "", "address1": "street"}
-		},
-		"no method":  func(p map[string]any) { p["payment"] = map[string]any{"depositorName": "buyer"} },
-		"long token": func(p map[string]any) { p["confirmationToken"] = strings.Repeat("가", 129) },
-		"long key":   func(p map[string]any) { p["idempotencyKey"] = strings.Repeat("k", 129) },
+		"items[].productId": setCreateOrderField("items", "productId", ""),
+		"items[].quantity":  setCreateOrderField("items", "quantity", 0),
+		"orderer.name":      setCreateOrderField("orderer", "name", ""),
+		"orderer.phone":     setCreateOrderField("orderer", "phone", ""),
+		"receiver.name":     setCreateOrderField("receiver", "name", ""),
+		"receiver.phone":    setCreateOrderField("receiver", "phone", ""),
+		"receiver.zipcode":  setCreateOrderField("receiver", "zipcode", ""),
+		"receiver.address1": setCreateOrderField("receiver", "address1", ""),
+		"payment.method":    setCreateOrderField("payment", "method", ""),
+		"no items":          func(p map[string]any) { p["items"] = []any{} },
+		"long token":        func(p map[string]any) { p["confirmationToken"] = strings.Repeat("가", 129) },
+		"long key":          func(p map[string]any) { p["idempotencyKey"] = strings.Repeat("k", 129) },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -65,10 +77,13 @@ func TestCreateOrderNormalizesHandlerOutput(t *testing.T) {
 		output        *commerce.CreateOrderOutput
 		wantInternal  bool
 		wantRetryable bool
+		wantDuplicate bool
 	}{
-		"unset flags emitted as false": {output: &commerce.CreateOrderOutput{Result: &commerce.ResultBody{Success: &failed}, ReasonCode: commerce.CreateOrderReasonCodeOutOfStock}},
-		"ambiguous is never retryable": {output: &commerce.CreateOrderOutput{Result: &commerce.ResultBody{Success: &failed}, ReasonCode: commerce.CreateOrderReasonCodeAmbiguous, Retryable: &retryable}},
-		"nil output is an error":       {wantInternal: true},
+		"duplicate order defaults duplicate": {output: &commerce.CreateOrderOutput{Result: &commerce.ResultBody{Success: &failed}, ReasonCode: commerce.CreateOrderReasonCodeDuplicateOrder}, wantDuplicate: true},
+		"unset flags emitted as false":       {output: &commerce.CreateOrderOutput{Result: &commerce.ResultBody{Success: &failed}, ReasonCode: commerce.CreateOrderReasonCodeOutOfStock}},
+		"ambiguous is never retryable":       {output: &commerce.CreateOrderOutput{Result: &commerce.ResultBody{Success: &failed}, ReasonCode: commerce.CreateOrderReasonCodeAmbiguous, Retryable: &retryable}},
+		"in progress is never retryable":     {output: &commerce.CreateOrderOutput{Result: &commerce.ResultBody{Success: &failed}, ReasonCode: commerce.CreateOrderReasonCodeInProgress, Retryable: &retryable}},
+		"nil output is an error":             {wantInternal: true},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -90,8 +105,8 @@ func TestCreateOrderNormalizesHandlerOutput(t *testing.T) {
 				t.Fatal(err)
 			}
 			result, _ := out["result"].(map[string]any)
-			if out["retryable"] != tc.wantRetryable || out["duplicate"] != false || result["success"] != false {
-				t.Fatalf("expected retryable=%v, duplicate and result.success false, got %s", tc.wantRetryable, response.Result)
+			if out["retryable"] != tc.wantRetryable || out["duplicate"] != tc.wantDuplicate || result["success"] != false {
+				t.Fatalf("expected retryable=%v duplicate=%v result.success=false, got %s", tc.wantRetryable, tc.wantDuplicate, response.Result)
 			}
 			for _, key := range []string{"requiresConfirmation", "confirmationToken", "confirmationExpiresAt", "summaryText", "order"} {
 				if _, present := out[key]; present {

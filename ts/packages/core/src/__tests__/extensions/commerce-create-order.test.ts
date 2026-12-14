@@ -13,25 +13,26 @@ const validInput = {
 };
 
 describe("commerce createOrder schemas", () => {
-  it("accepts the required input and rejects missing required fields or zero quantity", () => {
+  it("accepts the required input", () => {
     expect(CommerceCreateOrderInputSchema.parse(validInput)).toMatchObject(validInput);
     expect(() => CommerceCreateOrderInputSchema.parse({ ...validInput, items: [] })).toThrow();
-    expect(() =>
-      CommerceCreateOrderInputSchema.parse({ ...validInput, payment: { depositorName: "buyer" } })
-    ).toThrow();
-    expect(() =>
-      CommerceCreateOrderInputSchema.parse({
-        ...validInput,
-        items: [{ productId: "p1", quantity: 0 }],
-      })
-    ).toThrow();
-    expect(() =>
-      CommerceCreateOrderInputSchema.parse({
-        ...validInput,
-        orderer: { name: "", phone: "01000000000" },
-        receiver: { ...validInput.receiver, zipcode: "" },
-      })
-    ).toThrow();
+  });
+
+  it.each([
+    ["items", "productId", ""],
+    ["items", "quantity", 0],
+    ["orderer", "name", ""],
+    ["orderer", "phone", ""],
+    ["receiver", "name", ""],
+    ["receiver", "phone", ""],
+    ["receiver", "zipcode", ""],
+    ["receiver", "address1", ""],
+    ["payment", "method", ""],
+  ] as const)("rejects an empty %s.%s", (group, key, value) => {
+    const input = structuredClone(validInput) as Record<string, unknown>;
+    const target = group === "items" ? (input.items as object[])[0] : input[group];
+    Object.assign(target as object, { [key]: value });
+    expect(() => CommerceCreateOrderInputSchema.parse(input)).toThrow();
   });
 
   it("keeps output with an unknown reasonCode or only a result envelope", () => {

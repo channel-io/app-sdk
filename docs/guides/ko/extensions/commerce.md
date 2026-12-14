@@ -61,16 +61,22 @@ Go 빌더는 구조 오류 — items 없음, 빈 `items[].productId`, 수량 1 �
 돌려주는 몰 원문 이름과 다릅니다. 금액을 읽지 못하면 값을 지어내지 말고 `order.payment`를 빼고, 입금 계좌
 칸을 하나라도 읽지 못하면 `order.bankAccount`를 통째로 뺍니다.
 
-멱등은 앱이 책임집니다. `idempotencyKey`가 없어도 같은 내용으로 다시 부르면 일정 시간 새 주문을 만들지
-않습니다. 키 범위는 채널(앱 설치) 단위입니다. 재전송에는 `success: true`·`duplicate: true`와 원래 `order`를
-돌려주고, 처리 중이면 `IN_PROGRESS`·`retryable: true`, 같은 키에 다른 내용이면
-`IDEMPOTENCY_KEY_REUSED`·`retryable: false`를 돌려줍니다. 원래 주문을 돌려줄 수 없는 중복은
-`DUPLICATE_ORDER`·`success: false`·`duplicate: true`·`retryable: false`입니다.
+멱등은 앱이 책임집니다. 키 범위는 채널(앱 설치) 단위이고 최소 24시간 유지합니다. 키가 없어도 같은
+내용 — 입력에서 `idempotencyKey`·`confirmationToken`을 뺀 나머지 — 이면 최소 10분 동안 새 주문을 만들지
+않습니다. 확인 2단계 호출은 토큰이 멱등 단위라 앱이 키를 무시할 수 있습니다. 키가 있든 없든 재전송에는
+`success: true`·`duplicate: true`와 원래 `order`를 돌려줍니다. 처리 중이면 `IN_PROGRESS`·`retryable: false`를
+돌려주며, 호출자는 자동 재시도하지 않고 잠시 뒤 같은 키·같은 내용으로 다시 물으면 재전송 응답이나
+`AMBIGUOUS`를 받습니다. 같은 키에 다른 내용이면 `IDEMPOTENCY_KEY_REUSED`·`retryable: false`, 원래 주문을
+돌려줄 수 없는 중복은 `DUPLICATE_ORDER`·`success: false`·`duplicate: true`·`retryable: false`입니다. 결과를
+모르는 이전 시도(처리 중 기록이 기한을 넘김·제출 뒤 실패·크래시)가 있으면 앱은 같은 키·같은 내용의 다음
+호출을 막고 `AMBIGUOUS`를 돌려줍니다. 기록이 만료됐다고 새 제출이 일어나면 안 됩니다.
 
 앱은 몰에 주문을 제출한 뒤에는 오류를 반환하지 않고 `AMBIGUOUS` 출력(`retryable: false`)으로 내립니다.
-주문번호를 읽지 못한 경우도 같습니다. 호출자는 `createOrder`의 오류 응답·타임아웃을 `AMBIGUOUS`처럼 다루고
-새 키로 재시도하지 않으며, `retryable` 키가 없으면 `false`로 읽습니다. Go 빌더는 핸들러가 비워 둔
-`retryable`·`duplicate`를 `false`로 채우고, `AMBIGUOUS`면 `retryable`을 `false`로 덮어씁니다.
+주문번호를 읽지 못한 경우도 같습니다. 핸들러 전에 나는 입력 거절(Go 빌더의 `invalidParams`, TypeScript
+서버의 스키마 검증 오류)은 주문을 시도하지 않은 것이라 `INVALID_REQUEST`처럼 입력을 고쳐 다시 부릅니다. 그
+밖의 `createOrder` 오류 응답·타임아웃은 `AMBIGUOUS`처럼 다루고, `retryable` 칸이 없으면 `false`로 읽습니다.
+Go 빌더는 핸들러가 비워 둔 `retryable`·`duplicate`를 `false`로 채우고(`DUPLICATE_ORDER`면 `duplicate: true`),
+`AMBIGUOUS`·`IN_PROGRESS`면 `retryable`을 `false`로 덮어씁니다. TypeScript 앱에는 이 보정이 없으므로 핸들러가 직접 둡니다.
 
 `reasonCode`는 공용 목록에서 고르는 열린 문자열이며, 몰 고유 사정은 `result.errorMessage`에 씁니다.
 묶음별로 호출자가 할 일은 다음과 같습니다.
@@ -78,15 +84,17 @@ Go 빌더는 구조 오류 — items 없음, 빈 `items[].productId`, 수량 1 �
 - 호출·설정(`CALLER_NOT_ALLOWED`, `FEATURE_DISABLED`, `NOT_CONNECTED`, `NOT_CONFIGURED`): 사람에게
   넘깁니다. 다시 불러도 소용없습니다.
 - 입력(`INVALID_REQUEST`): 입력을 고쳐 다시 부릅니다.
-- 확인(`CONFIRMATION_REQUIRED`, `CONFIRMATION_INVALID`, `CONFIRMATION_EXPIRED`,
-  `CONFIRMATION_TOO_EARLY`, `CONFIRMATION_UNAVAILABLE`): 고객 동의 뒤 토큰을 넣어 부르고, 토큰이 틀렸거나
-  만료됐으면 토큰 없이 처음부터 다시 합니다.
-- 시도 상한(`RATE_LIMITED`, `RATE_LIMIT_UNAVAILABLE`): `retryAfterSeconds`(정수 초)만큼 기다립니다.
+- 확인: `CONFIRMATION_REQUIRED` — 고객 동의 뒤 토큰을 넣어 부릅니다. `CONFIRMATION_INVALID`,
+  `CONFIRMATION_EXPIRED` — 토큰 없이 처음부터 다시 합니다. `CONFIRMATION_TOO_EARLY` — 잠시 뒤 같은 토큰으로
+  다시 부릅니다.
+- 시도 상한: `RATE_LIMITED` — `retryAfterSeconds`(정수 초)만큼 기다립니다.
+- `CONFIRMATION_UNAVAILABLE`, `RATE_LIMIT_UNAVAILABLE`: `retryable`을 따르고, `retryAfterSeconds`만큼 또는
+  그 칸이 없거나 0이면 잠시 기다립니다.
 - 상품(`INVALID_PRODUCT`, `OPTION_REQUIRED`, `INVALID_VARIANT`, `OPTION_UNSUPPORTED`, `OUT_OF_STOCK`,
   `AMOUNT_MISMATCH`): 상품·옵션을 다시 고릅니다.
 - 중복(`DUPLICATE_ORDER`, `IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`): 위 멱등 규칙대로 합니다.
 - 일시 오류(`UNREACHABLE`, `UNEXPECTED_RESPONSE`): `retryable`이 `true`일 때만 다시 부릅니다.
-- 결과 미상(`AMBIGUOUS`): 다시 부르지 않고 몰 관리자 화면부터 확인합니다.
+- 결과 미상(`AMBIGUOUS`): 같은 키든 새 키든 다시 부르지 않고 몰 관리자 화면에서 주문을 확인합니다.
 
 `getOrders`는 주문 아이템이 가리키는 카탈로그 상품을 `products`로 함께 돌려줄 수 있습니다. 모양은
 `getProducts`와 같은 `CommerceProduct`입니다. `products[].id`와 `orders[].items[].productId`,

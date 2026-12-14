@@ -22,7 +22,9 @@ for each, and the idempotency and timeout rules are in the commerce extension gu
 standard method value are exported as `CommerceCreateOrderReasonCode` and
 `CommerceCreateOrderPaymentMethod`. Confirmation is decided per call: `requiresConfirmation: true` is a
 pending confirmation, not a failure, and `AMBIGUOUS` means the order may exist and is never
-retryable. `retryable` and `duplicate` are optional in the schema; the Go builder fills them with
+retryable. `IN_PROGRESS` is not retryable either: asking again later with the same key and content
+returns the original order or `AMBIGUOUS`. Apps keep idempotency for at least 24 hours per key and at
+least 10 minutes for the same content without a key. `retryable` and `duplicate` are optional in the schema; the Go builder fills them with
 `false` when a handler leaves them unset and rejects structural input errors with `invalidParams`
 before the handler runs.
 

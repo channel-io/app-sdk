@@ -67,18 +67,27 @@ functions. `order.payment.methods` holds the standard values advertised in `crea
 omit `order.payment` rather than invent one; when any field of the bank account cannot be read, omit
 `order.bankAccount` entirely.
 
-The app owns idempotency. Even without `idempotencyKey`, calling again with the same content does not
-create a new order for a while. A key is scoped to one channel (app installation). A replay returns
-`success: true`, `duplicate: true`, and the original `order`; a request still in flight returns
-`IN_PROGRESS` with `retryable: true`; the same key with different content returns
-`IDEMPOTENCY_KEY_REUSED` with `retryable: false`; a duplicate whose original order cannot be returned is
-`DUPLICATE_ORDER` with `success: false`, `duplicate: true`, and `retryable: false`.
+The app owns idempotency. A key is scoped to one channel (app installation) and holds for at least
+24 hours; even without a key, the same content — the input minus `idempotencyKey` and
+`confirmationToken` — does not create a new order for at least 10 minutes. In the confirmation step the
+token is the unit of idempotency, so the app may ignore the key there. With or without a key, a replay
+returns `success: true`, `duplicate: true`, and the original `order`. A request still in flight returns
+`IN_PROGRESS` with `retryable: false`: the caller does not retry automatically, and asking again later
+with the same key and content gets the replay or `AMBIGUOUS`. The same key with different content
+returns `IDEMPOTENCY_KEY_REUSED` with `retryable: false`, and a duplicate whose original order cannot be
+returned is `DUPLICATE_ORDER` with `success: false`, `duplicate: true`, and `retryable: false`. When an
+earlier attempt has an unknown outcome — its in-progress record outlived its deadline, it failed after
+submitting, or the app crashed — the app blocks the next call with the same key and content and returns
+`AMBIGUOUS`; an expired record must never let a new submission through.
 
 Once the app has submitted the order to the mall it does not return an error: it returns `AMBIGUOUS`
-output with `retryable: false`, including when the order id cannot be read. Callers treat an error
-response or a timeout from `createOrder` like `AMBIGUOUS` and never retry it with a new key, and read a
-missing `retryable` as `false`. The Go builder emits `retryable` and `duplicate` as `false` when the
-handler leaves them unset, and forces `retryable: false` on `AMBIGUOUS`.
+output with `retryable: false`, including when the order id cannot be read. An input rejection before
+the handler (`invalidParams` from the Go builder, a schema validation error from a TypeScript server)
+means no order was attempted: fix the input and call again, as with `INVALID_REQUEST`. Callers treat any
+other error response or a timeout from `createOrder` like `AMBIGUOUS`, and read a missing `retryable`
+field as `false`. The Go builder emits `retryable` and `duplicate` as `false` when the handler leaves
+them unset (`duplicate: true` for `DUPLICATE_ORDER`) and forces `retryable: false` on `AMBIGUOUS` and `IN_PROGRESS`; a
+TypeScript app has none of these defaults, so its handler sets the fields itself.
 
 `reasonCode` is an open string from one shared list; put mall-specific detail in
 `result.errorMessage`. What the caller does for each group:
@@ -86,15 +95,18 @@ handler leaves them unset, and forces `retryable: false` on `AMBIGUOUS`.
 - Caller and setup (`CALLER_NOT_ALLOWED`, `FEATURE_DISABLED`, `NOT_CONNECTED`, `NOT_CONFIGURED`): hand
   over to a person; calling again does not help.
 - Input (`INVALID_REQUEST`): fix the input and call again.
-- Confirmation (`CONFIRMATION_REQUIRED`, `CONFIRMATION_INVALID`, `CONFIRMATION_EXPIRED`,
-  `CONFIRMATION_TOO_EARLY`, `CONFIRMATION_UNAVAILABLE`): send the token after the customer agrees; when it
-  is invalid or expired, start over without one.
-- Rate limit (`RATE_LIMITED`, `RATE_LIMIT_UNAVAILABLE`): wait `retryAfterSeconds` (whole seconds).
+- Confirmation: `CONFIRMATION_REQUIRED` — send the token after the customer agrees;
+  `CONFIRMATION_INVALID`, `CONFIRMATION_EXPIRED` — start over without a token;
+  `CONFIRMATION_TOO_EARLY` — call again a little later with the same token.
+- Rate limit: `RATE_LIMITED` — wait `retryAfterSeconds` (whole seconds).
+- `CONFIRMATION_UNAVAILABLE`, `RATE_LIMIT_UNAVAILABLE`: follow `retryable`; wait `retryAfterSeconds`, or a
+  short while when it is absent or 0.
 - Product (`INVALID_PRODUCT`, `OPTION_REQUIRED`, `INVALID_VARIANT`, `OPTION_UNSUPPORTED`,
   `OUT_OF_STOCK`, `AMOUNT_MISMATCH`): choose the product or variant again.
 - Duplicate (`DUPLICATE_ORDER`, `IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`): as described above.
 - Transient (`UNREACHABLE`, `UNEXPECTED_RESPONSE`): call again only when `retryable` is `true`.
-- Unknown outcome (`AMBIGUOUS`): do not call again; check the mall admin first.
+- Unknown outcome (`AMBIGUOUS`): do not call again, with the same key or a new one; check the order in
+  the mall admin.
 
 `getOrders` may also return `products`, the catalog products that its orders' items refer to, in
 the same `CommerceProduct` shape as `getProducts`. Join `products[].id` to `orders[].items[].productId`

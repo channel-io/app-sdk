@@ -25,12 +25,13 @@ func handleCreateOrder(handler appsdk.TypedHandlerFunc[CreateOrderInput, CreateO
 		if output == nil {
 			return nil, appsdk.NewError(appsdk.CodeInternal, "invalidResult", "createOrder handler returned no output")
 		}
-		// 재시도 판단 칸은 항상 내린다. AMBIGUOUS 는 주문이 생겼을 수 있어 재시도를 막는다.
-		if output.Retryable == nil || output.GetReasonCode() == CreateOrderReasonCodeAmbiguous {
+		// 재시도 판단 칸은 항상 내린다. AMBIGUOUS·IN_PROGRESS 는 주문이 생겼을 수 있어 재시도를 막는다.
+		if reason := output.GetReasonCode(); output.Retryable == nil || reason == CreateOrderReasonCodeAmbiguous || reason == CreateOrderReasonCodeInProgress {
 			output.Retryable = new(bool)
 		}
 		if output.Duplicate == nil {
-			output.Duplicate = new(bool)
+			duplicate := output.GetReasonCode() == CreateOrderReasonCodeDuplicateOrder
+			output.Duplicate = &duplicate
 		}
 		return output, nil
 	})
