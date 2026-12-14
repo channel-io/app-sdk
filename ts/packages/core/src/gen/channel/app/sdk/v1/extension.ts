@@ -1944,12 +1944,15 @@ export interface CommerceCreateOrderInput {
   /**
    * 재전송해도 주문이 한 번만 만들어지게 하는 키(ASCII 128자 이하). 범위는 채널(앱 설치) 단위, 기간은 최소
    * 24시간이다. 키가 없어도 같은 내용(키·토큰을 뺀 입력)이면 최소 10분 새 주문을 만들지 않는다. 확인 2단계
-   * 호출은 토큰이 멱등 단위라 앱이 키를 무시할 수 있다.
+   * 호출은 토큰이 멱등 단위라 앱이 키를 무시할 수 있다(confirmation_token 참고).
    */
   idempotencyKey?:
     | string
     | undefined;
-  /** 확인 2단계의 제출 토큰. 앞선 응답의 confirmation_token 을 그대로 넘긴다(ASCII 128자 이하). */
+  /**
+   * 확인 2단계의 제출 토큰. 앞선 응답의 confirmation_token 을 그대로 넘긴다(ASCII 128자 이하). 앱은 제출에
+   * 쓴 토큰의 기록을 최소 24시간 남기고, 같은 토큰이 다시 오면 만료·무효 검사보다 먼저 그 기록의 결과를 돌려준다.
+   */
   confirmationToken?: string | undefined;
 }
 
@@ -1992,14 +1995,14 @@ export interface CommerceCreateOrderOutput {
   /**
    * 같은 입력으로 다시 불러도 되는지. requires_confirmation 을 먼저 보고, 이 칸이 없으면 false 로 읽는다.
    * AMBIGUOUS(주문이 생겼을 수 있음)·CONFIRMATION_REQUIRED(토큰을 넣은 재호출은 재시도가 아니다)·
-   * IN_PROGRESS(잠시 뒤 같은 키로 물으면 재전송 응답이나 AMBIGUOUS 가 온다)는 false 다.
+   * IN_PROGRESS(잠시 뒤 같은 키로 물으면 원래 시도의 확정 응답이나 AMBIGUOUS 가 온다)는 false 다.
    * false 가 정상 값이라 presence 를 준다.
    */
   retryable?:
     | boolean
     | undefined;
   /**
-   * 같은 키, 또는 키 없이 같은 내용으로 이미 만든 주문이면 true 다. 원래 order 를 돌려주면 success 는 true,
+   * 같은 키, 또는 키와 상관없이 같은 내용으로 이미 만든 주문이면 true 다. 원래 order 를 돌려주면 success 는 true,
    * 돌려줄 수 없으면 DUPLICATE_ORDER 로 success 는 false 다.
    */
   duplicate?: boolean | undefined;
@@ -2025,7 +2028,7 @@ export interface CommerceCreateOrderOutput {
   summaryText?:
     | string
     | undefined;
-  /** RATE_LIMITED 일 때 다시 부르기까지 기다릴 정수 초. */
+  /** 다시 부르기까지 기다릴 정수 초. 주문이 없는 응답(시도 상한·확인 불가·너무 이른 확인)에만 싣는다. */
   retryAfterSeconds?:
     | number
     | undefined;

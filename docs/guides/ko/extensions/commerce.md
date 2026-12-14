@@ -63,20 +63,28 @@ Go 빌더는 구조 오류 — items 없음, 빈 `items[].productId`, 수량 1 �
 
 멱등은 앱이 책임집니다. 키 범위는 채널(앱 설치) 단위이고 최소 24시간 유지합니다. 키가 없어도 같은
 내용 — 입력에서 `idempotencyKey`·`confirmationToken`을 뺀 나머지 — 이면 최소 10분 동안 새 주문을 만들지
-않습니다. 확인 2단계 호출은 토큰이 멱등 단위라 앱이 키를 무시할 수 있습니다. 키가 있든 없든 재전송에는
-`success: true`·`duplicate: true`와 원래 `order`를 돌려줍니다. 처리 중이면 `IN_PROGRESS`·`retryable: false`를
-돌려주며, 호출자는 자동 재시도하지 않고 잠시 뒤 같은 키·같은 내용으로 다시 물으면 재전송 응답이나
+않습니다. 확인 2단계 호출은 토큰이 멱등 단위라 앱이 키를 무시할 수 있습니다. 앱은 제출에 쓴 확인 토큰의
+기록(처리 중·결과 미상·확정 결과)을 최소 24시간 남기고, 그 토큰으로 다시 오면 만료·무효 검사보다 먼저 그
+기록의 결과(재전송 응답·`IN_PROGRESS`·`AMBIGUOUS`·확정 실패)를 돌려줍니다. 같은 키, 또는 키와 상관없이
+같은 내용으로 이미 만든 주문이면 재전송으로 보고 `success: true`·`duplicate: true`와 원래 `order`를
+돌려줍니다.
+
+처리 중이면 `IN_PROGRESS`·`retryable: false`를 돌려줍니다. 호출자는 자동 재시도하지 않고, 잠시 뒤 같은
+키(확인 단계는 같은 토큰)·같은 내용으로 다시 물으면 원래 시도의 확정 응답(재전송 포함)을, 결과를 모르면
 `AMBIGUOUS`를 받습니다. 같은 키에 다른 내용이면 `IDEMPOTENCY_KEY_REUSED`·`retryable: false`, 원래 주문을
 돌려줄 수 없는 중복은 `DUPLICATE_ORDER`·`success: false`·`duplicate: true`·`retryable: false`입니다. 결과를
-모르는 이전 시도(처리 중 기록이 기한을 넘김·제출 뒤 실패·크래시)가 있으면 앱은 같은 키·같은 내용의 다음
-호출을 막고 `AMBIGUOUS`를 돌려줍니다. 기록이 만료됐다고 새 제출이 일어나면 안 됩니다.
+모르는 이전 시도(처리 중 기록이 기한을 넘김·제출 뒤 실패·크래시)가 있으면 앱은 같은 키(확인 단계는 같은
+토큰)·같은 내용의 다음 호출을, 처리 중 잠금 만료와 상관없이 최소 키·내용 보관 기간 동안 `AMBIGUOUS`로
+막습니다. 몰에 보내기 전에 확실히 실패하면 기록을 확정 실패로 닫아 다음 호출이 진행되게 합니다.
 
 앱은 몰에 주문을 제출한 뒤에는 오류를 반환하지 않고 `AMBIGUOUS` 출력(`retryable: false`)으로 내립니다.
 주문번호를 읽지 못한 경우도 같습니다. 핸들러 전에 나는 입력 거절(Go 빌더의 `invalidParams`, TypeScript
 서버의 스키마 검증 오류)은 주문을 시도하지 않은 것이라 `INVALID_REQUEST`처럼 입력을 고쳐 다시 부릅니다. 그
 밖의 `createOrder` 오류 응답·타임아웃은 `AMBIGUOUS`처럼 다루고, `retryable` 칸이 없으면 `false`로 읽습니다.
-Go 빌더는 핸들러가 비워 둔 `retryable`·`duplicate`를 `false`로 채우고(`DUPLICATE_ORDER`면 `duplicate: true`),
-`AMBIGUOUS`·`IN_PROGRESS`면 `retryable`을 `false`로 덮어씁니다. TypeScript 앱에는 이 보정이 없으므로 핸들러가 직접 둡니다.
+`IN_PROGRESS`나 타임아웃 뒤 다시 물었는데 `CONFIRMATION_EXPIRED`·`CONFIRMATION_INVALID`가 오면
+`AMBIGUOUS`처럼 다루고 처음부터 다시 하지 않습니다. Go 빌더는 핸들러가 비워 둔 `retryable`·`duplicate`를
+`false`로 채우고(`DUPLICATE_ORDER`면 `duplicate: true`), `AMBIGUOUS`·`IN_PROGRESS`면 `retryable`을
+`false`로 덮어씁니다. TypeScript 앱에는 이 보정이 없으므로 핸들러가 직접 둡니다.
 
 `reasonCode`는 공용 목록에서 고르는 열린 문자열이며, 몰 고유 사정은 `result.errorMessage`에 씁니다.
 묶음별로 호출자가 할 일은 다음과 같습니다.
@@ -85,11 +93,13 @@ Go 빌더는 핸들러가 비워 둔 `retryable`·`duplicate`를 `false`로 채�
   넘깁니다. 다시 불러도 소용없습니다.
 - 입력(`INVALID_REQUEST`): 입력을 고쳐 다시 부릅니다.
 - 확인: `CONFIRMATION_REQUIRED` — 고객 동의 뒤 토큰을 넣어 부릅니다. `CONFIRMATION_INVALID`,
-  `CONFIRMATION_EXPIRED` — 토큰 없이 처음부터 다시 합니다. `CONFIRMATION_TOO_EARLY` — 잠시 뒤 같은 토큰으로
-  다시 부릅니다.
-- 시도 상한: `RATE_LIMITED` — `retryAfterSeconds`(정수 초)만큼 기다립니다.
-- `CONFIRMATION_UNAVAILABLE`, `RATE_LIMIT_UNAVAILABLE`: `retryable`을 따르고, `retryAfterSeconds`만큼 또는
-  그 칸이 없거나 0이면 잠시 기다립니다.
+  `CONFIRMATION_EXPIRED` — 토큰 없이 처음부터 다시 합니다(`IN_PROGRESS`·타임아웃 뒤라면 위 규칙대로).
+  `CONFIRMATION_TOO_EARLY` — 앱이 `retryable: true`를 둡니다. 잠시 뒤 같은 토큰으로 다시 부릅니다.
+- 시도 상한: `RATE_LIMITED` — 앱이 `retryable: true`를 둡니다. `retryAfterSeconds`(정수 초)만큼
+  기다립니다. 정수가 아니면 TypeScript 서버가 내부 오류로 내립니다.
+- 확인·시도 상한 저장소 장애(`CONFIRMATION_UNAVAILABLE`, `RATE_LIMIT_UNAVAILABLE`): `retryable`을 따르고,
+  `retryAfterSeconds`만큼 또는 그 칸이 없거나 0이면 잠시 기다립니다. 몇 번 뒤에도 같거나
+  `retryable: false`면 사람에게 넘깁니다.
 - 상품(`INVALID_PRODUCT`, `OPTION_REQUIRED`, `INVALID_VARIANT`, `OPTION_UNSUPPORTED`, `OUT_OF_STOCK`,
   `AMOUNT_MISMATCH`): 상품·옵션을 다시 고릅니다.
 - 중복(`DUPLICATE_ORDER`, `IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`): 위 멱등 규칙대로 합니다.

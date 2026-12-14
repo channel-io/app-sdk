@@ -14143,9 +14143,10 @@ type CommerceCreateOrderInput struct {
 	Payment         *CommerceCreateOrderPayment  `protobuf:"bytes,6,opt,name=payment,proto3" json:"payment,omitempty"`
 	// 재전송해도 주문이 한 번만 만들어지게 하는 키(ASCII 128자 이하). 범위는 채널(앱 설치) 단위, 기간은 최소
 	// 24시간이다. 키가 없어도 같은 내용(키·토큰을 뺀 입력)이면 최소 10분 새 주문을 만들지 않는다. 확인 2단계
-	// 호출은 토큰이 멱등 단위라 앱이 키를 무시할 수 있다.
+	// 호출은 토큰이 멱등 단위라 앱이 키를 무시할 수 있다(confirmation_token 참고).
 	IdempotencyKey string `protobuf:"bytes,7,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	// 확인 2단계의 제출 토큰. 앞선 응답의 confirmation_token 을 그대로 넘긴다(ASCII 128자 이하).
+	// 확인 2단계의 제출 토큰. 앞선 응답의 confirmation_token 을 그대로 넘긴다(ASCII 128자 이하). 앱은 제출에
+	// 쓴 토큰의 기록을 최소 24시간 남기고, 같은 토큰이 다시 오면 만료·무효 검사보다 먼저 그 기록의 결과를 돌려준다.
 	ConfirmationToken string `protobuf:"bytes,8,opt,name=confirmation_token,json=confirmationToken,proto3" json:"confirmation_token,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
@@ -14330,10 +14331,10 @@ type CommerceCreateOrderOutput struct {
 	ReasonCode string `protobuf:"bytes,2,opt,name=reason_code,json=reasonCode,proto3" json:"reason_code,omitempty"`
 	// 같은 입력으로 다시 불러도 되는지. requires_confirmation 을 먼저 보고, 이 칸이 없으면 false 로 읽는다.
 	// AMBIGUOUS(주문이 생겼을 수 있음)·CONFIRMATION_REQUIRED(토큰을 넣은 재호출은 재시도가 아니다)·
-	// IN_PROGRESS(잠시 뒤 같은 키로 물으면 재전송 응답이나 AMBIGUOUS 가 온다)는 false 다.
+	// IN_PROGRESS(잠시 뒤 같은 키로 물으면 원래 시도의 확정 응답이나 AMBIGUOUS 가 온다)는 false 다.
 	// false 가 정상 값이라 presence 를 준다.
 	Retryable *bool `protobuf:"varint,3,opt,name=retryable,proto3,oneof" json:"retryable,omitempty"`
-	// 같은 키, 또는 키 없이 같은 내용으로 이미 만든 주문이면 true 다. 원래 order 를 돌려주면 success 는 true,
+	// 같은 키, 또는 키와 상관없이 같은 내용으로 이미 만든 주문이면 true 다. 원래 order 를 돌려주면 success 는 true,
 	// 돌려줄 수 없으면 DUPLICATE_ORDER 로 success 는 false 다.
 	Duplicate *bool                 `protobuf:"varint,4,opt,name=duplicate,proto3,oneof" json:"duplicate,omitempty"`
 	Order     *CommerceCreatedOrder `protobuf:"bytes,5,opt,name=order,proto3" json:"order,omitempty"`
@@ -14346,7 +14347,7 @@ type CommerceCreateOrderOutput struct {
 	ConfirmationExpiresAt string `protobuf:"bytes,8,opt,name=confirmation_expires_at,json=confirmationExpiresAt,proto3" json:"confirmation_expires_at,omitempty"`
 	// 고객에게 보여 줄 주문 요약.
 	SummaryText string `protobuf:"bytes,9,opt,name=summary_text,json=summaryText,proto3" json:"summary_text,omitempty"`
-	// RATE_LIMITED 일 때 다시 부르기까지 기다릴 정수 초.
+	// 다시 부르기까지 기다릴 정수 초. 주문이 없는 응답(시도 상한·확인 불가·너무 이른 확인)에만 싣는다.
 	RetryAfterSeconds int32 `protobuf:"varint,10,opt,name=retry_after_seconds,json=retryAfterSeconds,proto3" json:"retry_after_seconds,omitempty"`
 	// 입력에 넣은 idempotency_key 를 되돌린다.
 	IdempotencyKey string `protobuf:"bytes,11,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`

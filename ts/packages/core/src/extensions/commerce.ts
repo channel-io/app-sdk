@@ -469,7 +469,8 @@ export const CommerceCreateOrderInputSchema = z.object({
   // 범위는 채널(앱 설치) 단위, 기간은 최소 24시간. 키가 없어도 같은 내용(키·토큰을 뺀 입력)이면 최소 10분 새 주문을
   // 만들지 않는다. ASCII 로 발급·전달한다.
   idempotencyKey: z.string().max(128).optional(),
-  // 확인 2단계의 제출 토큰. 앞선 응답의 confirmationToken 을 그대로 넘긴다.
+  // 확인 2단계의 제출 토큰. 앞선 응답의 confirmationToken 을 그대로 넘긴다. 앱은 제출에 쓴 토큰의 기록을 최소 24시간
+  // 남기고, 같은 토큰이 다시 오면 만료·무효 검사보다 먼저 그 기록의 결과를 돌려준다.
   confirmationToken: z.string().max(128).optional(),
 });
 export type CommerceCreateOrderInput = ProtoBacked<
@@ -494,14 +495,15 @@ export type CommerceCreatedOrder = ProtoBacked<
 >;
 
 // 출력에는 enum·길이 제약을 걸지 않는다. 주문을 만든 뒤 응답 검증이 떨어지면 호출자가 실패로 보고
-// 다시 불러 중복 주문이 된다. retryAfterSeconds 만 예외다 — RATE_LIMITED 응답이라 주문이 없다.
+// 다시 불러 중복 주문이 된다. retryAfterSeconds 만 예외다 — 주문이 없는 응답(시도 상한·확인 불가·너무 이른 확인)에만
+// 싣는다.
 export const CommerceCreateOrderOutputSchema = z.object({
   result: CommerceResultSchema.shape.result,
   reasonCode: z.string().optional(),
   // requiresConfirmation 을 먼저 보고, 이 칸이 없으면 false 로 읽는다. AMBIGUOUS·CONFIRMATION_REQUIRED·
   // IN_PROGRESS 는 false 다.
   retryable: z.boolean().optional(),
-  // 같은 키, 또는 키 없이 같은 내용으로 이미 만든 주문이면 true.
+  // 같은 키, 또는 키와 상관없이 같은 내용으로 이미 만든 주문이면 true.
   duplicate: z.boolean().optional(),
   order: CommerceCreatedOrderSchema.optional(),
   // true 면 이 호출은 확인 대기다(확인은 호출마다 정해진다) — result.success 가 false 여도 실패가 아니다.
@@ -510,8 +512,8 @@ export const CommerceCreateOrderOutputSchema = z.object({
   // RFC 3339 시각.
   confirmationExpiresAt: z.string().optional(),
   summaryText: z.string().optional(),
-  // 정수 초.
-  retryAfterSeconds: z.number().int().nonnegative().optional(),
+  // int32 정수 초.
+  retryAfterSeconds: z.number().int().nonnegative().max(2147483647).optional(),
   idempotencyKey: z.string().optional(),
 });
 export type CommerceCreateOrderOutput = ProtoBacked<

@@ -18,15 +18,19 @@ mall's own names that `getOrders` returns.
 `reasonCode` and `payment.method` are open strings rather than enums: an output that fails
 validation after the order was placed would look like a failure and invite a duplicate order, and a
 new payment method should only need a capability change. The shared reason codes, what a caller does
-for each, and the idempotency and timeout rules are in the commerce extension guide; the codes and the
-standard method value are exported as `CommerceCreateOrderReasonCode` and
-`CommerceCreateOrderPaymentMethod`. Confirmation is decided per call: `requiresConfirmation: true` is a
-pending confirmation, not a failure, and `AMBIGUOUS` means the order may exist and is never
+for each, and the idempotency and timeout rules are in the commerce extension guide; the codes and
+the standard method value are exported as `CommerceCreateOrderReasonCode` and
+`CommerceCreateOrderPaymentMethod`. Confirmation is decided per call: `requiresConfirmation: true`
+is a pending confirmation, not a failure, and `AMBIGUOUS` means the order may exist and is never
 retryable. `IN_PROGRESS` is not retryable either: asking again later with the same key and content
-returns the original order or `AMBIGUOUS`. Apps keep idempotency for at least 24 hours per key and at
-least 10 minutes for the same content without a key. `retryable` and `duplicate` are optional in the schema; the Go builder fills them with
-`false` when a handler leaves them unset and rejects structural input errors with `invalidParams`
-before the handler runs.
+returns the original attempt's final response or `AMBIGUOUS`. Apps keep idempotency for at least 24
+hours per key and at least 10 minutes for the same content without a key.
+
+`retryable` and `duplicate` are optional in the schema. The Go builder fills them with `false` when
+a handler leaves them unset (`duplicate: true` for `DUPLICATE_ORDER`), forces `retryable: false` on
+`AMBIGUOUS` and `IN_PROGRESS`, and rejects structural input errors with `invalidParams` before the
+handler runs. A TypeScript app has none of these defaults, so its handler sets `retryable` and
+`duplicate` itself.
 
 `CommerceAppCapabilities` gains `createOrderOptions`: accepted payment methods are the enum
 `allowedValues` of `fieldConfigs["payment.method"]` (standard values in `value`, the mall's own name

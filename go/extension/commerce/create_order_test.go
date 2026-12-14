@@ -58,6 +58,7 @@ func TestCreateOrderRejectsStructuralErrorsBeforeHandler(t *testing.T) {
 		"receiver.address1": setCreateOrderField("receiver", "address1", ""),
 		"payment.method":    setCreateOrderField("payment", "method", ""),
 		"no items":          func(p map[string]any) { p["items"] = []any{} },
+		"no orderer":        func(p map[string]any) { delete(p, "orderer") },
 		"long token":        func(p map[string]any) { p["confirmationToken"] = strings.Repeat("가", 129) },
 		"long key":          func(p map[string]any) { p["idempotencyKey"] = strings.Repeat("k", 129) },
 	}
