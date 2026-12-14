@@ -63,35 +63,31 @@ TypeScript サーバーは同じ入力をスキーマ検証エラーとして拒
 返すモール固有の名前とは異なります。金額を読めなければ値を作らずに `order.payment` を省き、振込口座の欄を
 一つでも読めなければ `order.bankAccount` をまるごと省きます。
 
-冪等性は app が担い、範囲はチャネル（app のインストール）単位です。app はキー・トークンの検査を通過した後、
-モールへの送信を始めるときに記録を作ります。記録の単位は同じキー（確認段階では同じトークン）と、キーに関係
-ない同じ内容で、同じ内容とは入力から `idempotencyKey`・`confirmationToken` を除いた残りです。記録が次の
-呼び出しに返すのは、注文ができた、またはできた可能性がある状態だけです: 処理中 → `IN_PROGRESS`、結果不明 →
-`AMBIGUOUS`、注文作成 → 再送の応答。この照会はトークンの期限切れ・無効の検査より先に行います。モールに送る前に
-確実に失敗したら、その呼び出しが作った記録だけを消すか止めない失敗として閉じ、次の呼び出しをトークンの期限
-検査も含めて最初から判定し直します。処理中・結果不明・作成済みの記録は他の失敗で上書きしません。保持期間の
-下限はキーの記録が 24 時間、トークンの記録が 24 時間かつトークンの期限後まで、同じ内容が 10 分です。処理中・
-結果不明の記録は、処理中ロックの期限とは関係なくこの期間のあいだ止めます。
+冪等性は app が担い、範囲はチャネル（app のインストール）単位です。app はキー・トークンの検査を通過した後、モールへの送信を始めるときに記録を作ります。記録の単位は同じキー（確認段階では同
+じトークン）と、キーに関係ない同じ内容で、同じ内容とは入力から `idempotencyKey`・`confirmationToken` を除いた残りです。記録はないときだけアトミックに作り、すでにあ
+ればその記録どおりに答えます。記録が次の呼び出しに返すのは、注文ができた、またはできた可能性がある状態だけです: 処理中 → `IN_PROGRESS`、結果不明 → `AMBIGUOUS`、注文作成
+→ 再送の応答。処理中ロックが切れた処理中の記録（送信中に app が落ちた場合など）は結果不明とみなし `AMBIGUOUS` で答えます。同じ内容の記録のために
+`IN_PROGRESS`・`AMBIGUOUS` を返した呼び出しも、自分のキー（確認段階ではトークン）で同じ状態を残します。この照会はトークンの期限切れ・無効の検査より先に行います。モールに送る前
+に確実に失敗したら、その呼び出しが作った記録だけを消すか止めない失敗として閉じ、次の呼び出しをトークンの期限検査も含めて最初から判定し直します。処理中・結果不明・作成済みの記録は他の失敗で上書きしませ
+ん。保持期間の下限はキーの記録が 24 時間、トークンの記録が 24 時間かつトークンの期限後まで、同じ内容が 10 分です。処理中・結果不明の記録は、処理中ロックの期限とは関係なくこの期間のあいだ止
+めます。
 
-注文を作ったキー・トークンと同じキー・同じトークンで来た呼び出しにだけ、再送の応答（`success: true`・
-`duplicate: true`・元の `order`）を返します。キー・トークンが違う呼び出しが同じ内容で一致したら、元の注文の
-口座・金額を別の会話に出さないよう `DUPLICATE_ORDER`（`success: false`・`duplicate: true`・
-`retryable: false`、`order` なし）で答えられます。つまり `duplicate: true` は、同じキー・トークンなら元の
-注文の再送、キーに関係なく同じ内容ならすでに作った注文があるという意味です。同じキーで内容が違えば `IDEMPOTENCY_KEY_REUSED`、同じ
-トークンで内容が違えば記録の照会段階で `CONFIRMATION_INVALID` で、どちらも `retryable: false` です。
-`IN_PROGRESS` も `retryable: false` なので、呼び出し側は自動で再試行しません。
+注文を作ったキー・トークンと同じキー・同じトークンで来た呼び出しにだけ、再送の応答（`success: true`・`duplicate: true`・元の `order`）を返します。キー・トークン
+が違う呼び出しが同じ内容で一致したら、元の注文の口座・金額を別の会話に出さないよう、元の `order` を載せずに
+`DUPLICATE_ORDER`（`success: false`・`duplicate: true`・`retryable: false`）で答えます。つまり `duplicate: true`
+は、同じキー・トークンなら元の注文の再送、キーに関係なく同じ内容ならすでに作った注文があるという意味です。同じキーで内容が違えば `IDEMPOTENCY_KEY_REUSED`、同じトークンで内容が
+違えば記録の照会段階で `CONFIRMATION_INVALID` で、どちらも `retryable: false` です。`IN_PROGRESS` も `retryable: false` な
+ので、呼び出し側は自動で再試行しません。
 
-app はモールに注文を送信した後はエラーを返さず、`AMBIGUOUS` の出力（`retryable: false`）を返します。注文番号を
-読めなかった場合も同じです。handler の前に起きる入力の拒否（Go ビルダーの `invalidParams`、TypeScript
-サーバーのスキーマ検証エラー）は注文を試みていないので、`INVALID_REQUEST` と同じく入力を直して再度呼び出し
-ます。それ以外の `createOrder` のエラー応答・タイムアウトは `AMBIGUOUS` と同様に扱い、`retryable` 欄がなければ
-`false` と読みます。`IN_PROGRESS` やタイムアウトの後は、同じキーか同じトークンがあるときだけ少し後に再度
-問い合わせます。記録が残っているあいだは再送の応答・`IN_PROGRESS`・`AMBIGUOUS` が返り、最初の試行がモールに
-届く前に失敗していれば最初から判定し直されます。キーもトークンもなければ再度問い合わせず、`AMBIGUOUS` と同じく
-モールの管理画面で確認します。そうして問い合わせて `CONFIRMATION_EXPIRED`・`CONFIRMATION_INVALID` が返ったら
-`AMBIGUOUS` と同様に扱います。Go ビルダーは handler が空にした `retryable`・`duplicate` を `false` で埋め
-（`DUPLICATE_ORDER` なら `duplicate: true`）、`AMBIGUOUS`・`IN_PROGRESS` なら `retryable` を `false` で
-上書きします。TypeScript の app にはこの補正がないため、handler が自分で設定します。
+app はモールに注文を送信した後はエラーを返さず、`AMBIGUOUS` の出力（`retryable: false`）を返します。注文番号を読めなかった場合も同じです。handler の前に起きる
+入力の拒否（Go ビルダーの `invalidParams`、TypeScript サーバーのスキーマ検証エラー）は注文を試みていないので、`INVALID_REQUEST` と同じく入力を直して再度
+呼び出します。それ以外の `createOrder` のエラー応答・タイムアウトは `AMBIGUOUS` と同様に扱い、`retryable` 欄がなければ `false` と読みま
+す。`IN_PROGRESS` やタイムアウトの後は、同じキー（確認段階では同じトークン）があるときだけ少し後に再度問い合わせます。記録が残っているあいだは再送の応
+答・`IN_PROGRESS`・`AMBIGUOUS` が返り、最初の試行がモールに届く前に失敗していれば最初から判定し直されます。キーもトークンもなければ再度問い合わせず、`AMBIGUOUS` と
+同じくモールの管理画面で確認します。そうして問い合わせて `CONFIRMATION_EXPIRED`・`CONFIRMATION_INVALID` が返るか、何度か問い合わせても
+`IN_PROGRESS` のままなら `AMBIGUOUS` と同様に扱います。Go ビルダーは handler が空にした `retryable`・`duplicate` を `false` で埋
+め（`DUPLICATE_ORDER` なら `duplicate: true`）、`AMBIGUOUS`・`IN_PROGRESS` なら `retryable` を `false` で上書きしま
+す。TypeScript の app にはこの補正がないため、handler が自分で設定します。
 
 `reasonCode` は共通リストから選ぶ開いた文字列で、モール固有の事情は `result.errorMessage` に書きます。
 グループごとに呼び出し側がすることは次のとおりです。
@@ -109,7 +105,8 @@ app はモールに注文を送信した後はエラーを返さず、`AMBIGUOUS
   整数でなければ TypeScript サーバーが内部エラーとして返します。
 - 商品（`INVALID_PRODUCT`、`OPTION_REQUIRED`、`INVALID_VARIANT`、`OPTION_UNSUPPORTED`、`OUT_OF_STOCK`、
   `AMOUNT_MISMATCH`）: 商品・オプションを選び直します。
-- 重複（`DUPLICATE_ORDER`、`IN_PROGRESS`、`IDEMPOTENCY_KEY_REUSED`）: 上の冪等性のルールに従います。
+- 重複: `DUPLICATE_ORDER` — 再度呼び出さず、人に引き継ぐかモールの管理画面で確認します。
+  `IN_PROGRESS`、`IDEMPOTENCY_KEY_REUSED` — 上の冪等性のルールに従います。
 - 一時エラー（`UNREACHABLE`、`UNEXPECTED_RESPONSE`）: `retryable` が `true` のときだけ再度呼び出します。
 - 結果不明（`AMBIGUOUS`）: 同じキーでも新しいキーでも再度呼び出さず、モールの管理画面で注文を確認します。
 

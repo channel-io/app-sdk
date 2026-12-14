@@ -1943,8 +1943,9 @@ export interface CommerceCreateOrderInput {
     | undefined;
   /**
    * 재전송해도 주문이 한 번만 만들어지게 하는 키(ASCII 128자 이하, 채널 단위). 앱은 몰에 제출을 시작할 때 이 키
-   * (확인 단계는 토큰)와, 키와 상관없는 같은 내용(키·토큰을 뺀 입력)으로 기록을 남긴다. 보관 하한은 키 24시간,
-   * 같은 내용 10분이다. 같은 키·다른 내용은 IDEMPOTENCY_KEY_REUSED 다.
+   * (확인 단계는 토큰)와, 키와 상관없는 같은 내용(키·토큰을 뺀 입력)으로 기록을 없을 때만 원자적으로 만들고, 있으면
+   * 그 기록대로 답한다. 잠금이 끝난 처리 중 기록은 AMBIGUOUS 로 답한다. 보관 하한은 키 24시간, 같은 내용 10분이다.
+   * 같은 키·다른 내용은 IDEMPOTENCY_KEY_REUSED 다.
    */
   idempotencyKey?:
     | string
@@ -1996,7 +1997,8 @@ export interface CommerceCreateOrderOutput {
   /**
    * 같은 입력으로 다시 불러도 되는지. requires_confirmation 을 먼저 보고, 이 칸이 없으면 false 로 읽는다.
    * AMBIGUOUS(주문이 생겼을 수 있음)·CONFIRMATION_REQUIRED(토큰을 넣은 재호출은 재시도가 아니다)·
-   * IN_PROGRESS(같은 키(확인 단계는 같은 토큰)가 있을 때만 잠시 뒤 다시 묻는다)는 false 다.
+   * IN_PROGRESS(같은 키(확인 단계는 같은 토큰)가 있을 때만 잠시 뒤 다시 묻고, 몇 번 물어도 같으면 AMBIGUOUS 처럼
+   * 다룬다)는 false 다.
    * false 가 정상 값이라 presence 를 준다.
    */
   retryable?:
@@ -2004,7 +2006,8 @@ export interface CommerceCreateOrderOutput {
     | undefined;
   /**
    * 같은 키·토큰이면 원래 주문을 재전송하며 true 다(success true·원래 order). 키와 상관없이 같은 내용이면 이미
-   * 만든 주문이 있다는 뜻으로 true 다 — 원래 order 를 숨기고 DUPLICATE_ORDER(success false)로 답할 수 있다.
+   * 만든 주문이 있다는 뜻으로 true 다 — 원래 order 를 싣지 않고 DUPLICATE_ORDER(success false·retryable false)로
+   * 답한다.
    */
   duplicate?: boolean | undefined;
   order?:
