@@ -25,12 +25,14 @@ is a pending confirmation, not a failure, and `AMBIGUOUS` means the order may ex
 retryable. `IN_PROGRESS` is not retryable either: callers ask again later only with the same key
 (the same token in the confirmation step) and treat an `IN_PROGRESS` that keeps coming back like
 `AMBIGUOUS`. Apps create each record atomically and only when none exists, and answer an in-progress
-record whose lock has expired with `AMBIGUOUS`. Apps keep idempotency records for at least 24 hours
-per key, 24 hours and past the token's expiry per confirmation token, and 10 minutes per content
-regardless of the key. `duplicate` is `true` both for a replay of the same key or token, which
-returns the original `order`, and when the same content already produced an order, which is answered
-as `DUPLICATE_ORDER` (`success: false`, `retryable: false`) without the original `order`; callers do
-not call again after it.
+record whose lock has expired with `AMBIGUOUS`. A call blocked by a content record leaves the same
+`IN_PROGRESS`, `AMBIGUOUS`, or `DUPLICATE_ORDER` answer under its own key (its token in the
+confirmation step). Apps keep idempotency records for at least 24 hours per key, 24 hours and past
+the token's expiry per confirmation token, and 10 minutes per content regardless of the key.
+`duplicate` is `true` both for a replay of the same key or token, which returns the original
+`order`, and when the same content already produced an order, which is answered as `DUPLICATE_ORDER`
+(`success: false`, `retryable: false`) without the original `order`; callers do not call again after
+it.
 
 `retryable` and `duplicate` are optional in the schema. The Go builder fills them with `false` when
 a handler leaves them unset (`duplicate: true` for `DUPLICATE_ORDER`), forces `retryable: false` on

@@ -74,15 +74,17 @@ confirmation step) and under the content regardless of the key, where content is
 exists; when one exists, it answers from that record. A record only answers with a state in which an
 order exists or may exist: in progress → `IN_PROGRESS`, unknown outcome → `AMBIGUOUS`, order created
 → a replay. An in-progress record whose lock has expired (the app crashed while submitting, for
-example) counts as an unknown outcome and answers `AMBIGUOUS`. A call answered `IN_PROGRESS` or
-`AMBIGUOUS` because of a content record also leaves that state under its own key (its token in the
-confirmation step). The app looks records up before checking whether a token has expired or is
-invalid. If an attempt fails for certain before anything reaches the mall, the app deletes only the
-records that call created (or closes them as a non-blocking failure), so the next call is judged
-from scratch, token expiry included; no other failure overwrites an in-progress, unknown-outcome, or
-created record. Records last at least 24 hours for a key, at least 24 hours and past the token's
-expiry for a token, and at least 10 minutes for content; in-progress and unknown-outcome records
-block for that whole time, however soon the in-progress lock expires.
+example) counts as an unknown outcome and answers `AMBIGUOUS`; the app sets that lock longer than
+its own timeout for the mall call. A call answered `IN_PROGRESS`, `AMBIGUOUS`, or `DUPLICATE_ORDER`
+because of a content record also leaves that answer under its own key (its token in the confirmation
+step), and the answer stays until that record ends whatever the original call's outcome, so the call
+may go to a person without an order. The app looks records up before checking whether a token has
+expired or is invalid. If an attempt fails for certain before anything reaches the mall, the app
+deletes only the records that call created, so the next call is judged from scratch, token expiry
+included; no other failure overwrites an in-progress, unknown-outcome, or created record. Records
+last at least 24 hours for a key, at least 24 hours and past the token's expiry for a token, and at
+least 10 minutes for content; in-progress and unknown-outcome records block for that whole time,
+however soon the in-progress lock expires.
 
 Only a call with the same key or the same token as a created order gets a replay: `success: true`,
 `duplicate: true`, and the original `order`. A call with another key or token whose content matches
@@ -100,14 +102,14 @@ before the handler (`invalidParams` from the Go builder, a schema validation err
 server) means no order was attempted: fix the input and call again, as with `INVALID_REQUEST`.
 Callers treat any other error response or a timeout from `createOrder` like `AMBIGUOUS`, and read a
 missing `retryable` field as `false`. After `IN_PROGRESS` or a timeout, ask again later only with
-the same key (the same token in the confirmation step); the answer is a replay, `IN_PROGRESS`, or
-`AMBIGUOUS` while the record lasts, and a fresh judgment if the first attempt failed before reaching
-the mall. Without a key or token, do not ask again: check the mall admin, as with `AMBIGUOUS`. A
-`CONFIRMATION_EXPIRED` or `CONFIRMATION_INVALID` answer to such a question, or an `IN_PROGRESS` that
-keeps coming back after a few tries, is treated like `AMBIGUOUS`. The Go builder emits `retryable`
-and `duplicate` as `false` when the handler leaves them unset (`duplicate: true` for
-`DUPLICATE_ORDER`) and forces `retryable: false` on `AMBIGUOUS` and `IN_PROGRESS`; a TypeScript app
-has none of these defaults, so its handler sets the fields itself.
+the same key (the same token in the confirmation step); the answer is a replay, `IN_PROGRESS`,
+`AMBIGUOUS`, or `DUPLICATE_ORDER` while the record lasts, and a fresh judgment if the first attempt
+failed before reaching the mall. Without a key or token, do not ask again: check the mall admin, as
+with `AMBIGUOUS`. A `CONFIRMATION_EXPIRED` or `CONFIRMATION_INVALID` answer to such a question, or
+an `IN_PROGRESS` that keeps coming back after a few tries, is treated like `AMBIGUOUS`. The Go
+builder emits `retryable` and `duplicate` as `false` when the handler leaves them unset
+(`duplicate: true` for `DUPLICATE_ORDER`) and forces `retryable: false` on `AMBIGUOUS` and
+`IN_PROGRESS`; a TypeScript app has none of these defaults, so its handler sets the fields itself.
 
 `reasonCode` is an open string from one shared list; put mall-specific detail in
 `result.errorMessage`. What the caller does for each group:
