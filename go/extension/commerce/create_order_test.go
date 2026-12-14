@@ -84,6 +84,7 @@ func TestCreateOrderNormalizesHandlerOutput(t *testing.T) {
 		"unset flags emitted as false":       {output: &commerce.CreateOrderOutput{Result: &commerce.ResultBody{Success: &failed}, ReasonCode: commerce.CreateOrderReasonCodeOutOfStock}},
 		"ambiguous is never retryable":       {output: &commerce.CreateOrderOutput{Result: &commerce.ResultBody{Success: &failed}, ReasonCode: commerce.CreateOrderReasonCodeAmbiguous, Retryable: &retryable}},
 		"in progress is never retryable":     {output: &commerce.CreateOrderOutput{Result: &commerce.ResultBody{Success: &failed}, ReasonCode: commerce.CreateOrderReasonCodeInProgress, Retryable: &retryable}},
+		"rate limited keeps retryable":       {output: &commerce.CreateOrderOutput{Result: &commerce.ResultBody{Success: &failed}, ReasonCode: commerce.CreateOrderReasonCodeRateLimited, Retryable: &retryable}, wantRetryable: true},
 		"nil output is an error":             {wantInternal: true},
 	}
 	for name, tc := range cases {

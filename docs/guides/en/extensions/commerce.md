@@ -99,7 +99,8 @@ returns `IDEMPOTENCY_KEY_REUSED`, and the same token with different content retu
 `CONFIRMATION_INVALID` from the record lookup; both are `retryable: false`. `IN_PROGRESS` is
 `retryable: false` too: the caller does not retry automatically.
 
-Once the app has submitted the order to the mall it does not return an error: it returns `AMBIGUOUS`
+When the mall creates the order, the app returns `success: true` and the `order`. Once the app has
+submitted the order, a failure or timeout is not returned as an error: the app returns `AMBIGUOUS`
 output with `retryable: false`, including when the order id cannot be read. An input rejection
 before the handler (`invalidParams` from the Go builder, a schema validation error from a TypeScript
 server) means no order was attempted: fix the input and call again, as with `INVALID_REQUEST`.

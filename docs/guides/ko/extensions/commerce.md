@@ -89,8 +89,9 @@ Go 빌더는 구조 오류 — items 없음, 빈 `items[].productId`, 수량 1 �
 기록 조회 단계에서 `CONFIRMATION_INVALID`이며 둘 다 `retryable: false`입니다. `IN_PROGRESS`도
 `retryable: false`라 호출자는 자동 재시도하지 않습니다.
 
-앱은 몰에 주문을 제출한 뒤에는 오류를 반환하지 않고 `AMBIGUOUS` 출력(`retryable: false`)으로
-내립니다. 주문번호를 읽지 못한 경우도 같습니다. 핸들러 전에 나는 입력 거절(Go 빌더의
+몰이 주문을 만들면 앱은 `success: true`와 `order`를 돌려줍니다. 몰에 제출한 뒤의 실패·타임아웃은
+오류로 반환하지 않고 `AMBIGUOUS` 출력(`retryable: false`)으로 내립니다. 주문번호를 읽지 못한
+경우도 같습니다. 핸들러 전에 나는 입력 거절(Go 빌더의
 `invalidParams`, TypeScript 서버의 스키마 검증 오류)은 주문을 시도하지 않은 것이라
 `INVALID_REQUEST`처럼 입력을 고쳐 다시 부릅니다. 그 밖의 `createOrder` 오류 응답·타임아웃은
 `AMBIGUOUS`처럼 다루고, `retryable` 칸이 없으면 `false`로 읽습니다. `IN_PROGRESS`나 타임아웃 뒤에는

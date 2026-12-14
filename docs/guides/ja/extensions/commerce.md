@@ -98,7 +98,8 @@ app の責任です。トークンを発行する前の最初の段階で検査�
 どちらも `retryable: false` です。`IN_PROGRESS` も `retryable: false` なので、
 呼び出し側は自動で再試行しません。
 
-app はモールに注文を送信した後はエラーを返さず、`AMBIGUOUS` の出力（`retryable: false`）を返します。
+モールが注文を作成したら、app は `success: true` と `order` を返します。モールに送信した後の
+失敗・タイムアウトはエラーを返さず、`AMBIGUOUS` の出力（`retryable: false`）を返します。
 注文番号を読めなかった場合も同じです。handler の前に起きる入力の拒否（Go ビルダーの
 `invalidParams`、TypeScript サーバーのスキーマ検証エラー）は注文を試みていないので、
 `INVALID_REQUEST` と同じく入力を直して再度呼び出します。それ以外の `createOrder`
