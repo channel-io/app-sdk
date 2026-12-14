@@ -56,6 +56,7 @@ func TestRegisteredExtensionSchemasMatchCanonicalRegistry(t *testing.T) {
 		GetAppConfigs(zero[commerce.GetAppConfigsInput, commerce.GetAppConfigsOutput]()).
 		AcceptReturnOrder(zero[commerce.AcceptReturnOrderInput, commerce.ActionResult]()).
 		ChangeShippingAddress(zero[commerce.ChangeShippingAddressInput, commerce.ActionResult]()).
+		CreateOrder(zero[commerce.CreateOrderInput, commerce.CreateOrderOutput]()).
 		GetExchangeableItems(zero[commerce.GetExchangeableItemsInput, commerce.GetExchangeableItemsOutput]()).
 		GetOrders(zero[commerce.GetOrdersInput, commerce.GetOrdersOutput]()).
 		RequestCancelOrder(zero[commerce.CancelOrderInput, commerce.ActionResult]()).
@@ -167,8 +168,8 @@ func TestRegisteredExtensionSchemasMatchCanonicalRegistry(t *testing.T) {
 	got := app.Schemas()
 	want := schemaregistry.Schemas()
 
-	if len(got) != 93 {
-		t.Fatalf("expected 93 registered extension function schemas, got %d", len(got))
+	if len(got) != 94 {
+		t.Fatalf("expected 94 registered extension function schemas, got %d", len(got))
 	}
 	if !reflect.DeepEqual(got, want) {
 		for i := range got {

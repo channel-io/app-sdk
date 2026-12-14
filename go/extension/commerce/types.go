@@ -14,6 +14,7 @@ const (
 	FunctionRequestExchangeOrder  = "extension.commerce.order.requestExchangeOrder"
 	FunctionGetExchangeableItems  = "extension.commerce.order.getExchangeableItems"
 	FunctionChangeShippingAddress = "extension.commerce.order.changeShippingAddress"
+	FunctionCreateOrder           = "extension.commerce.order.createOrder"
 	FunctionGetProducts           = "extension.commerce.product.getProducts"
 	FunctionSearchProduct         = "extension.commerce.product.searchProduct"
 )
@@ -38,6 +39,47 @@ type GetExchangeableItemsOutput = sdkv1.CommerceGetExchangeableItemsOutput
 type ChangeShippingAddressInput = sdkv1.CommerceChangeShippingAddressInput
 type GetProductsInput = sdkv1.CommerceGetProductsInput
 type GetProductsOutput = sdkv1.CommerceGetProductsOutput
+type ResultBody = sdkv1.CommerceResultBody
+
+// 주문 생성. 주문자·수령인은 필수 칸을 못 박으려고 Buyer·Address 와 따로 둔다.
+type CreateOrderInput = sdkv1.CommerceCreateOrderInput
+type CreateOrderOutput = sdkv1.CommerceCreateOrderOutput
+type CreateOrderItem = sdkv1.CommerceCreateOrderItem
+type CreateOrderOrderer = sdkv1.CommerceCreateOrderOrderer
+type CreateOrderReceiver = sdkv1.CommerceCreateOrderReceiver
+type CreateOrderPayment = sdkv1.CommerceCreateOrderPayment
+type CreatedOrder = sdkv1.CommerceCreatedOrder
+
+// createOrder 결제 수단 표준 값. 빌더 원문 이름은 allowedValues 의 label 에만 둔다.
+const PaymentMethodBankTransfer = "bankTransfer"
+
+// createOrder 사유 코드 공용 목록. 출력은 열린 문자열이라 SDK 가 검증하지 않는다 — 오타 방지용이다.
+const (
+	ReasonCodeCallerNotAllowed        = "CALLER_NOT_ALLOWED"
+	ReasonCodeFeatureDisabled         = "FEATURE_DISABLED"
+	ReasonCodeNotConnected            = "NOT_CONNECTED"
+	ReasonCodeNotConfigured           = "NOT_CONFIGURED"
+	ReasonCodeInvalidRequest          = "INVALID_REQUEST"
+	ReasonCodeConfirmationRequired    = "CONFIRMATION_REQUIRED"
+	ReasonCodeConfirmationInvalid     = "CONFIRMATION_INVALID"
+	ReasonCodeConfirmationExpired     = "CONFIRMATION_EXPIRED"
+	ReasonCodeConfirmationTooEarly    = "CONFIRMATION_TOO_EARLY"
+	ReasonCodeConfirmationUnavailable = "CONFIRMATION_UNAVAILABLE"
+	ReasonCodeRateLimited             = "RATE_LIMITED"
+	ReasonCodeRateLimitUnavailable    = "RATE_LIMIT_UNAVAILABLE"
+	ReasonCodeInvalidProduct          = "INVALID_PRODUCT"
+	ReasonCodeOptionRequired          = "OPTION_REQUIRED"
+	ReasonCodeInvalidVariant          = "INVALID_VARIANT"
+	ReasonCodeOptionUnsupported       = "OPTION_UNSUPPORTED"
+	ReasonCodeOutOfStock              = "OUT_OF_STOCK"
+	ReasonCodeAmountMismatch          = "AMOUNT_MISMATCH"
+	ReasonCodeDuplicateOrder          = "DUPLICATE_ORDER"
+	ReasonCodeInProgress              = "IN_PROGRESS"
+	ReasonCodeIdempotencyKeyReused    = "IDEMPOTENCY_KEY_REUSED"
+	ReasonCodeUnreachable             = "UNREACHABLE"
+	ReasonCodeUnexpectedResponse      = "UNEXPECTED_RESPONSE"
+	ReasonCodeAmbiguous               = "AMBIGUOUS"
+)
 
 // Search types preserve Cafe24's size/amount/quantity contract.
 type SearchProductInput = sdkv1.CommerceSearchProductInput

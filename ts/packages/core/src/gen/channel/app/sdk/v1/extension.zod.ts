@@ -1496,6 +1496,7 @@ export const CommerceAppCapabilitiesProtoSchema = z.object({
   requestExchangeOrderOptions: z.lazy(() => OrderOperationOptionsProtoSchema).optional(),
   changeShippingAddressOptions: z.lazy(() => OrderOperationOptionsProtoSchema).optional(),
   getProductsOptions: z.lazy(() => OrderOperationOptionsProtoSchema).optional(),
+  createOrderOptions: z.lazy(() => OrderOperationOptionsProtoSchema).optional(),
 }) satisfies z.ZodType<pb.CommerceAppCapabilities>;
 export type CommerceAppCapabilitiesProto = z.infer<typeof CommerceAppCapabilitiesProtoSchema>;
 
@@ -1607,6 +1608,71 @@ export const CommerceChangeShippingAddressInputProtoSchema = z.object({
   newAddress: z.lazy(() => OrderAddressProtoSchema).optional(),
 }) satisfies z.ZodType<pb.CommerceChangeShippingAddressInput>;
 export type CommerceChangeShippingAddressInputProto = z.infer<typeof CommerceChangeShippingAddressInputProtoSchema>;
+
+export const CommerceCreateOrderItemProtoSchema = z.object({
+  productId: z.string().optional(),
+  variantId: z.string().optional(),
+  quantity: z.number().int().optional(),
+}) satisfies z.ZodType<pb.CommerceCreateOrderItem>;
+export type CommerceCreateOrderItemProto = z.infer<typeof CommerceCreateOrderItemProtoSchema>;
+
+export const CommerceCreateOrderOrdererProtoSchema = z.object({
+  name: z.string().optional(),
+  phone: z.string().optional(),
+  email: z.string().optional(),
+}) satisfies z.ZodType<pb.CommerceCreateOrderOrderer>;
+export type CommerceCreateOrderOrdererProto = z.infer<typeof CommerceCreateOrderOrdererProtoSchema>;
+
+export const CommerceCreateOrderReceiverProtoSchema = z.object({
+  name: z.string().optional(),
+  phone: z.string().optional(),
+  zipcode: z.string().optional(),
+  address1: z.string().optional(),
+  address2: z.string().optional(),
+}) satisfies z.ZodType<pb.CommerceCreateOrderReceiver>;
+export type CommerceCreateOrderReceiverProto = z.infer<typeof CommerceCreateOrderReceiverProtoSchema>;
+
+export const CommerceCreateOrderPaymentProtoSchema = z.object({
+  method: z.string().optional(),
+  depositorName: z.string().optional(),
+}) satisfies z.ZodType<pb.CommerceCreateOrderPayment>;
+export type CommerceCreateOrderPaymentProto = z.infer<typeof CommerceCreateOrderPaymentProtoSchema>;
+
+export const CommerceCreateOrderInputProtoSchema = z.object({
+  identifier: z.lazy(() => CommerceIdentifierProtoSchema).optional(),
+  items: z.array(z.lazy(() => CommerceCreateOrderItemProtoSchema)).optional(),
+  orderer: z.lazy(() => CommerceCreateOrderOrdererProtoSchema).optional(),
+  receiver: z.lazy(() => CommerceCreateOrderReceiverProtoSchema).optional(),
+  shippingMessage: z.string().optional(),
+  payment: z.lazy(() => CommerceCreateOrderPaymentProtoSchema).optional(),
+  idempotencyKey: z.string().optional(),
+  confirmationToken: z.string().optional(),
+}) satisfies z.ZodType<pb.CommerceCreateOrderInput>;
+export type CommerceCreateOrderInputProto = z.infer<typeof CommerceCreateOrderInputProtoSchema>;
+
+export const CommerceCreatedOrderProtoSchema = z.object({
+  id: z.string().optional(),
+  payment: z.lazy(() => OrderPaymentProtoSchema).optional(),
+  bankAccount: z.lazy(() => OrderBankAccountProtoSchema).optional(),
+  depositorName: z.string().optional(),
+  depositGuide: z.string().optional(),
+}) satisfies z.ZodType<pb.CommerceCreatedOrder>;
+export type CommerceCreatedOrderProto = z.infer<typeof CommerceCreatedOrderProtoSchema>;
+
+export const CommerceCreateOrderOutputProtoSchema = z.object({
+  result: z.lazy(() => CommerceResultBodyProtoSchema).optional(),
+  reasonCode: z.string().optional(),
+  retryable: z.boolean().optional(),
+  duplicate: z.boolean().optional(),
+  order: z.lazy(() => CommerceCreatedOrderProtoSchema).optional(),
+  requiresConfirmation: z.boolean().optional(),
+  confirmationToken: z.string().optional(),
+  confirmationExpiresAt: z.string().optional(),
+  summaryText: z.string().optional(),
+  retryAfterSeconds: z.number().int().optional(),
+  idempotencyKey: z.string().optional(),
+}) satisfies z.ZodType<pb.CommerceCreateOrderOutput>;
+export type CommerceCreateOrderOutputProto = z.infer<typeof CommerceCreateOrderOutputProtoSchema>;
 
 export const CommerceSearchProductInputProtoSchema = z.object({
   query: z.string().optional(),

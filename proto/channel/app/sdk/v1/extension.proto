@@ -1453,6 +1453,11 @@ message CommerceAppCapabilities {
   // searchFilter 는 자유 형식이라 호출자가 지원 키를 기계적으로 알 길은 이것뿐이다. 필터 없이
   // 불러도 첫 페이지를 돌려주므로 required 는 비운다.
   OrderOperationOptions get_products_options = 7;
+  // 다른 *_options 와 같은 어휘다: required / optional 에 createOrder 입력 필드명을 적는다. 받는 결제 수단은
+  // field_configs["payment.method"] 의 enum allowed_values 로 알린다 — value 는 표준 값(bankTransfer)만,
+  // 빌더 원문 이름은 label 에 둔다. 확인 2단계를 요구하면 optional 에 confirmationToken 을 넣는다.
+  // 한 번에 받는 상품 종 수 상한은 field_configs["items"] 의 freeform description 으로 알린다(설명 전용).
+  OrderOperationOptions create_order_options = 8;
 }
 
 message CommerceGetAppConfigsInput {}
@@ -1564,6 +1569,89 @@ message CommerceChangeShippingAddressInput {
   CommerceIdentifier identifier = 1;
   string order_id = 2;
   OrderAddress new_address = 3;
+}
+
+message CommerceCreateOrderItem {
+  // getProducts 의 products[].id·variants[].id 와 같은 값이다.
+  string product_id = 1;
+  string variant_id = 2;
+  int32 quantity = 3;
+}
+
+message CommerceCreateOrderOrderer {
+  string name = 1;
+  string phone = 2;
+  string email = 3;
+}
+
+message CommerceCreateOrderReceiver {
+  string name = 1;
+  string phone = 2;
+  string zipcode = 3;
+  string address1 = 4;
+  string address2 = 5;
+}
+
+message CommerceCreateOrderPayment {
+  // create_order_options.field_configs["payment.method"] 가 알린 표준 값 중 하나(지금은 bankTransfer).
+  string method = 1;
+  // 비우면 주문자 이름으로 입금받는다.
+  string depositor_name = 2;
+}
+
+message CommerceCreateOrderInput {
+  // 다른 주문 함수와 같은 1번 필드. 비회원 주문은 비워도 된다.
+  CommerceIdentifier identifier = 1;
+  repeated CommerceCreateOrderItem items = 2;
+  CommerceCreateOrderOrderer orderer = 3;
+  CommerceCreateOrderReceiver receiver = 4;
+  string shipping_message = 5;
+  CommerceCreateOrderPayment payment = 6;
+  // 재전송해도 주문이 한 번만 만들어지게 하는 키(128자 이하).
+  string idempotency_key = 7;
+  // 확인 2단계의 제출 토큰. 앞선 응답의 confirmation_token 을 그대로 넘긴다(128자 이하).
+  string confirmation_token = 8;
+}
+
+message CommerceCreatedOrder {
+  string id = 1;
+  // 금액을 읽지 못하면 통째로 비운다 — state·currency·total_amount 를 지어내지 않는다.
+  OrderPayment payment = 2;
+  // 무통장 입금 계좌.
+  OrderBankAccount bank_account = 3;
+  string depositor_name = 4;
+  // 고객에게 그대로 보여 줄 입금 안내 문구.
+  string deposit_guide = 5;
+}
+
+message CommerceCreateOrderOutput {
+  // 다른 주문 함수와 같은 결과 봉투.
+  CommerceResultBody result = 1;
+  // 공용 목록(묶음은 / 로 나눈다): CALLER_NOT_ALLOWED FEATURE_DISABLED NOT_CONNECTED NOT_CONFIGURED /
+  // INVALID_REQUEST / CONFIRMATION_REQUIRED CONFIRMATION_INVALID CONFIRMATION_EXPIRED CONFIRMATION_TOO_EARLY
+  // CONFIRMATION_UNAVAILABLE / RATE_LIMITED RATE_LIMIT_UNAVAILABLE / INVALID_PRODUCT OPTION_REQUIRED
+  // INVALID_VARIANT OPTION_UNSUPPORTED OUT_OF_STOCK AMOUNT_MISMATCH / DUPLICATE_ORDER IN_PROGRESS
+  // IDEMPOTENCY_KEY_REUSED / UNREACHABLE UNEXPECTED_RESPONSE / AMBIGUOUS. 열린 문자열이라 모르는 코드도 받는다.
+  string reason_code = 2;
+  // 재시도 판단은 이 값만 본다. AMBIGUOUS(주문이 생겼을 수 있음)는 false 다. false 가 정상 값이라
+  // presence 를 준다.
+  optional bool retryable = 3;
+  // 같은 키·같은 내용으로 이미 만든 주문을 돌려준 응답이면 true.
+  optional bool duplicate = 4;
+  CommerceCreatedOrder order = 5;
+  // true 면 주문하지 않고 확인을 기다리는 중이다 — result.success 가 false 여도 실패가 아니다.
+  // 고객 동의를 받은 뒤 같은 입력에 confirmation_token 을 넣어 다시 부른다.
+  optional bool requires_confirmation = 6;
+  // 앱이 발급하는 토큰·키는 128자 이하다(입력 상한과 같다).
+  string confirmation_token = 7;
+  // RFC 3339 시각.
+  string confirmation_expires_at = 8;
+  // 고객에게 보여 줄 주문 요약.
+  string summary_text = 9;
+  // RATE_LIMITED 일 때 다시 부르기까지 기다릴 초.
+  int32 retry_after_seconds = 10;
+  // 입력에 넣은 idempotency_key 를 되돌린다.
+  string idempotency_key = 11;
 }
 
 // --- product group: 카탈로그 열람·ID 조회. 이름 검색은 받지 않는다 ---

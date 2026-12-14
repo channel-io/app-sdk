@@ -94,6 +94,8 @@ import {
 import {
   CommerceCancelOrderInputSchema,
   CommerceChangeShippingAddressInputSchema,
+  CommerceCreateOrderInputSchema,
+  CommerceCreateOrderOutputSchema,
   CommerceExchangeOrderInputSchema,
   CommerceGetAppConfigsOutputSchema,
   CommerceGetExchangeableItemsInputSchema,
@@ -397,6 +399,11 @@ export const extensionFunctionSchemaDefinitions: FunctionSchemaDefinition[] = [
     name: "extension.commerce.order.changeShippingAddress",
     input: CommerceChangeShippingAddressInputSchema,
     output: CommerceResultSchema,
+  },
+  {
+    name: "extension.commerce.order.createOrder",
+    input: CommerceCreateOrderInputSchema,
+    output: CommerceCreateOrderOutputSchema,
   },
   {
     name: "extension.commerce.order.getExchangeableItems",
