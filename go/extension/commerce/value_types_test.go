@@ -29,6 +29,7 @@ func TestCommerceValueTypesAreAliased(t *testing.T) {
 		"CommerceOrder":               commerce.Order{},
 		"CommerceOrderItem":           commerce.OrderItem{},
 		"CommerceOrderBundleItem":     commerce.OrderBundleItem{},
+		"CommerceOrderClaimability":   commerce.OrderClaimability{},
 		"Buyer":                       commerce.Buyer{},
 		"OrderAddress":                commerce.Address{},
 		"OrderPayment":                commerce.Payment{},

@@ -38,6 +38,16 @@ err := app.Use(commerce.Extension().
 `products[].variants[].id`와 `items[].variantId`를 맞춰 조인합니다. 같은 상품은 한 번만 싣습니다. 선택
 필드이므로 주문과 함께 상품을 읽지 못하는 앱은 생략합니다.
 
+주문 전체에 걸리는 제약은 주문의 `claimability`로 싣습니다. 주문 전체로만 취소할 수 있는
+주문(예: 모든 품목을 요청해야 취소되는 입금 전 주문)이면 `claimability.partialCancelable`을 `false`로
+두고, 매니저에게 보일 사유를 `nonPartialCancelableReason`에 넣습니다. 앱이 판정하지 않으면
+`partialCancelable`을 비워 둡니다. 비어 있는 것과 `false`는 뜻이 다릅니다. 품목 단위 제약은 계속
+`items[].claimability`에 싣습니다.
+
+액션 `fieldConfigs`의 `allowedValues` 항목에는 `descriptionRequired: true`를 둘 수 있습니다. 그 값을
+고르면 짝이 되는 상세 입력이 필수라는 뜻입니다. `reason.type`이면 `reason.description`입니다. 상세
+입력이 선택인 값에서는 생략합니다.
+
 `getProducts`는 검색이 아니라 카탈로그 조회입니다. `searchFilter`는 `productId`(단건·복수 id)·
 `state`·`createdAt`을 받습니다. 받는 키는 `getProductsOptions.fieldConfigs["searchFilter.key"]`의
 enum `allowedValues`로 광고하고, 그 밖의 키는 거부하며 `name`은 받지 않습니다. `since`에는 이전

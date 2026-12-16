@@ -263,7 +263,12 @@ export type Order = ProtoBacked<z.infer<typeof OrderSchema>, ProtoOrder>;
 // getAppConfigs Types
 // =====================================================
 
-const AllowedValueSchema = z.object({ value: z.string(), label: z.string() });
+const AllowedValueSchema = z.object({
+  value: z.string(),
+  label: z.string(),
+  // 이 값을 고르면 짝이 되는 상세 입력이 필수다(reason.type 이면 reason.description).
+  descriptionRequired: z.boolean().optional(),
+});
 
 export const FieldConfigSchema = z.discriminatedUnion("type", [
   z.object({
