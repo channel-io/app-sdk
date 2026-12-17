@@ -107,6 +107,7 @@ var extensionSmokeSpecs = []extensionSmokeSpec{
 			commerce.FunctionRequestExchangeOrder,
 			commerce.FunctionGetExchangeableItems,
 			commerce.FunctionChangeShippingAddress,
+			commerce.FunctionCreateOrder,
 			commerce.FunctionGetProducts,
 			commerce.FunctionSearchProduct,
 		},
@@ -120,6 +121,7 @@ var extensionSmokeSpecs = []extensionSmokeSpec{
 				RequestExchangeOrder(smokeZero[commerce.ExchangeOrderInput, commerce.ActionResult]()).
 				GetExchangeableItems(smokeZero[commerce.GetExchangeableItemsInput, commerce.GetExchangeableItemsOutput]()).
 				ChangeShippingAddress(smokeZero[commerce.ChangeShippingAddressInput, commerce.ActionResult]()).
+				CreateOrder(smokeZero[commerce.CreateOrderInput, commerce.CreateOrderOutput]()).
 				GetProducts(smokeZero[commerce.GetProductsInput, commerce.GetProductsOutput]()).
 				SearchProduct(smokeZero[commerce.SearchProductInput, commerce.SearchProductOutput]())
 		},

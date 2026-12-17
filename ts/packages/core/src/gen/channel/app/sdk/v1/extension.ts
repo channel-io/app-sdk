@@ -1758,7 +1758,17 @@ export interface CommerceAppCapabilities {
    * searchFilter 는 자유 형식이라 호출자가 지원 키를 기계적으로 알 길은 이것뿐이다. 필터 없이
    * 불러도 첫 페이지를 돌려주므로 required 는 비운다.
    */
-  getProductsOptions?: OrderOperationOptions | undefined;
+  getProductsOptions?:
+    | OrderOperationOptions
+    | undefined;
+  /**
+   * 다른 *_options 와 같은 어휘다: required / optional 에 createOrder 입력 필드명을 적는다(confirmationToken 은
+   * 받는 칸이라는 뜻뿐이다). 결제 수단은 field_configs["payment.method"] 의 enum allowed_values 로 — value 는
+   * 표준 값(bankTransfer)만, 몰 원문 이름은 label 에. 확인을 요구하는 조건은 field_configs["confirmationToken"],
+   * 한 주문의 items 원소(서로 다른 상품·옵션 줄) 수 상한은 field_configs["items"] 의 freeform description 으로
+   * 알린다(설명 전용). 확인은 호출 단위라 호출자는 응답의 requires_confirmation 으로 판단한다.
+   */
+  createOrderOptions?: OrderOperationOptions | undefined;
 }
 
 export interface CommerceGetAppConfigsInput {
@@ -1891,6 +1901,149 @@ export interface CommerceChangeShippingAddressInput {
   identifier?: CommerceIdentifier | undefined;
   orderId?: string | undefined;
   newAddress?: OrderAddress | undefined;
+}
+
+export interface CommerceCreateOrderItem {
+  /** getProducts 의 products[].id·variants[].id 와 같은 값이다. */
+  productId?: string | undefined;
+  variantId?: string | undefined;
+  quantity?: number | undefined;
+}
+
+export interface CommerceCreateOrderOrderer {
+  name?: string | undefined;
+  phone?: string | undefined;
+  email?: string | undefined;
+}
+
+export interface CommerceCreateOrderReceiver {
+  name?: string | undefined;
+  phone?: string | undefined;
+  zipcode?: string | undefined;
+  address1?: string | undefined;
+  address2?: string | undefined;
+}
+
+export interface CommerceCreateOrderPayment {
+  /** create_order_options.field_configs["payment.method"] 가 알린 표준 값 중 하나(지금은 bankTransfer). */
+  method?:
+    | string
+    | undefined;
+  /** 비우면 주문자 이름으로 입금받는다. */
+  depositorName?: string | undefined;
+}
+
+export interface CommerceCreateOrderInput {
+  /** 다른 주문 함수와 같은 1번 필드. 비회원 주문은 비워도 된다. */
+  identifier?: CommerceIdentifier | undefined;
+  items?: CommerceCreateOrderItem[] | undefined;
+  orderer?: CommerceCreateOrderOrderer | undefined;
+  receiver?: CommerceCreateOrderReceiver | undefined;
+  shippingMessage?: string | undefined;
+  payment?:
+    | CommerceCreateOrderPayment
+    | undefined;
+  /**
+   * 재전송해도 주문이 한 번만 만들어지게 하는 키(ASCII 128자 이하, 채널 단위). 앱은 몰에 제출을 시작할 때 이 키
+   * (확인 단계는 토큰)와, 키와 상관없는 같은 내용(키·토큰을 뺀 입력)으로 기록을 없을 때만 원자적으로 만들고, 있으면
+   * 그 기록대로 답한다. 같은 내용 기록에 막혀 IN_PROGRESS·AMBIGUOUS·DUPLICATE_ORDER 로 답한 호출도 자기 키
+   * (확인 단계는 토큰)에 같은 답을 남긴다. 잠금이 끝난 처리 중 기록은 AMBIGUOUS 다. 보관 하한은 키 24시간, 같은
+   * 내용 10분이다. 같은 키·다른 내용은 IDEMPOTENCY_KEY_REUSED 다.
+   */
+  idempotencyKey?:
+    | string
+    | undefined;
+  /**
+   * 확인 2단계의 제출 토큰. 앞선 응답의 confirmation_token 을 그대로 넘긴다(ASCII 128자 이하). 확인 단계는 이
+   * 토큰이 멱등 단위다 — 기록은 24시간이면서 토큰 만료 이후까지 남기고, 만료·무효 검사보다 먼저 조회한다. 같은
+   * 토큰·다른 내용은 CONFIRMATION_INVALID 다.
+   */
+  confirmationToken?: string | undefined;
+}
+
+export interface CommerceCreatedOrder {
+  /** getOrders 의 orders[].id, 주문 변경 함수의 order_id 와 같은 값이다. */
+  id?:
+    | string
+    | undefined;
+  /**
+   * 금액을 읽지 못하면 통째로 비운다 — state·currency·total_amount 를 지어내지 않는다. methods 는
+   * create_order_options 가 알린 표준 값(bankTransfer)이라 getOrders 의 몰 원문 이름과 다르다.
+   */
+  payment?:
+    | OrderPayment
+    | undefined;
+  /** 무통장 입금 계좌. 한 칸이라도 읽지 못하면 통째로 뺀다. */
+  bankAccount?: OrderBankAccount | undefined;
+  depositorName?:
+    | string
+    | undefined;
+  /** 고객에게 그대로 보여 줄 입금 안내 문구. */
+  depositGuide?: string | undefined;
+}
+
+export interface CommerceCreateOrderOutput {
+  /** 다른 주문 함수와 같은 결과 봉투. */
+  result?:
+    | CommerceResultBody
+    | undefined;
+  /**
+   * 공용 목록(묶음은 / 로 나눈다): CALLER_NOT_ALLOWED FEATURE_DISABLED NOT_CONNECTED NOT_CONFIGURED /
+   * INVALID_REQUEST / CONFIRMATION_REQUIRED CONFIRMATION_INVALID CONFIRMATION_EXPIRED CONFIRMATION_TOO_EARLY
+   * CONFIRMATION_UNAVAILABLE / RATE_LIMITED RATE_LIMIT_UNAVAILABLE / INVALID_PRODUCT OPTION_REQUIRED
+   * INVALID_VARIANT OPTION_UNSUPPORTED OUT_OF_STOCK AMOUNT_MISMATCH / DUPLICATE_ORDER IN_PROGRESS
+   * IDEMPOTENCY_KEY_REUSED / UNREACHABLE UNEXPECTED_RESPONSE / AMBIGUOUS. 열린 문자열이라 모르는 코드도 받는다.
+   */
+  reasonCode?:
+    | string
+    | undefined;
+  /**
+   * 같은 입력으로 다시 불러도 되는지. requires_confirmation 을 먼저 보고, 이 칸이 없으면 false 로 읽는다.
+   * AMBIGUOUS(주문이 생겼을 수 있음)·CONFIRMATION_REQUIRED(토큰을 넣은 재호출은 재시도가 아니다)·
+   * IN_PROGRESS(같은 키(확인 단계는 같은 토큰)가 있을 때만 잠시 뒤 다시 묻고, 몇 번 물어도 같으면 AMBIGUOUS 처럼
+   * 다룬다)는 false 다.
+   * false 가 정상 값이라 presence 를 준다.
+   */
+  retryable?:
+    | boolean
+    | undefined;
+  /**
+   * 같은 키·토큰이면 원래 주문을 재전송하며 true 다(success true·원래 order). 키와 상관없이 같은 내용이면 이미
+   * 만든 주문이 있다는 뜻으로 true 다 — 원래 order 를 싣지 않고 DUPLICATE_ORDER(success false·retryable false)로
+   * 답한다.
+   */
+  duplicate?: boolean | undefined;
+  order?:
+    | CommerceCreatedOrder
+    | undefined;
+  /**
+   * true 면 이 호출은 주문하지 않고 확인을 기다린다 — 확인은 호출마다 정해지고 result.success 가 false 여도
+   * 실패가 아니다. 고객 동의를 받은 뒤 같은 입력에 confirmation_token 을 넣어 다시 부른다.
+   */
+  requiresConfirmation?:
+    | boolean
+    | undefined;
+  /** 앱이 발급하는 토큰·키는 ASCII 128자 이하다(입력 상한과 같다). */
+  confirmationToken?:
+    | string
+    | undefined;
+  /** RFC 3339 시각. */
+  confirmationExpiresAt?:
+    | string
+    | undefined;
+  /** 고객에게 보여 줄 주문 요약. */
+  summaryText?:
+    | string
+    | undefined;
+  /**
+   * 다시 부르기까지 기다릴 정수 초. RATE_LIMITED·CONFIRMATION_TOO_EARLY·RATE_LIMIT_UNAVAILABLE·
+   * CONFIRMATION_UNAVAILABLE 응답에 싣는다(모두 주문이 없는 응답이다).
+   */
+  retryAfterSeconds?:
+    | number
+    | undefined;
+  /** 입력에 넣은 idempotency_key 를 되돌린다. */
+  idempotencyKey?: string | undefined;
 }
 
 /**
