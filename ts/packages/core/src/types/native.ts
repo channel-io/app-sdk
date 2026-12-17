@@ -69,10 +69,20 @@ export type NativeUserChatState =
   | "USER_CHAT_STATE_MISSED"
   | "USER_CHAT_STATE_QUEUED";
 
+/** @deprecated Use {@link NativeUserChatReplyMode}. */
 export type NativeUserChatDesiredAlfTurnMode =
   | "USER_CHAT_DESIRED_ALF_TURN_MODE_UNSPECIFIED"
   | "USER_CHAT_DESIRED_ALF_TURN_MODE_SINGLE"
   | "USER_CHAT_DESIRED_ALF_TURN_MODE_MULTIPLE";
+
+/**
+ * How many replies Channel can send in a user chat: once (`SINGLE`, board-style) or many
+ * times (`MULTIPLE`, chat-style).
+ */
+export type NativeUserChatReplyMode =
+  | "USER_CHAT_REPLY_MODE_UNSPECIFIED"
+  | "USER_CHAT_REPLY_MODE_SINGLE"
+  | "USER_CHAT_REPLY_MODE_MULTIPLE";
 
 export type NativeOperatorType =
   | "OPERATOR_TYPE_UNSPECIFIED"
@@ -341,7 +351,14 @@ export interface FindOrCreateUserChatByMediumParams {
   mediumProfile?: NativeJsonObject;
   /** Deprecated by core API, retained for wire compatibility. */
   contactKey?: string;
+  /**
+   * @deprecated Use `replyMode`. Still accepted for wire compatibility. Set only one of
+   * `replyMode` and `desiredAlfTurnMode`.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- The deprecated field keeps its own value type for wire compatibility.
   desiredAlfTurnMode?: NativeUserChatDesiredAlfTurnMode;
+  /** Reply mode of the user chat. Set only one of `replyMode` and `desiredAlfTurnMode`. */
+  replyMode?: NativeUserChatReplyMode;
 }
 
 export interface FindOrCreateUserChatByMediumResult {
