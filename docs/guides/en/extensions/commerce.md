@@ -39,6 +39,16 @@ the same `CommerceProduct` shape as `getProducts`. Join `products[].id` to `orde
 and `products[].variants[].id` to `items[].variantId`. Include each product once. The field is
 optional: omit it when the app cannot read products together with orders.
 
+Each order item may carry `discountAmount`, the line's total discount: the amount taken off
+`amount` × `quantity` for that line, not a per-unit value (`amount` is the pre-discount unit price).
+Count only discounts that belong to the item, such as product discounts and item coupons. Leave out
+order-level discounts such as membership grade, points, and store credit. The items' sum is usually at
+most `payment.discountAmount`, but it can exceed it after a cancellation or return: the refund lowers the
+order's discount while the item keeps its original value. Do not rely on it as an invariant. The item
+value is already part of `payment.discountAmount`, so do not add the two. An app that can only send the
+discounted unit price as `amount` omits `discountAmount`, so the discount is not taken off twice. Send `0`
+when the item has no discount, and omit the field when the app cannot tell the item's discount.
+
 `getProducts` is a catalog read, not a search. Its `searchFilter` accepts `productId` (one id or
 several), `state`, and `createdAt`; advertise the keys you accept as the enum `allowedValues` of
 `getProductsOptions.fieldConfigs["searchFilter.key"]`, reject any other key, and do not accept

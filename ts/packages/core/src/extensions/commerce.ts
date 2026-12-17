@@ -79,6 +79,7 @@ export const CommerceOrderItemSchema = z.object({
   id: z.string(),
   name: z.string(),
   imageUrl: z.string().optional(),
+  // 할인 전 단가. 할인 적용 단가만 낼 수 있는 앱은 그 값을 넣되 discountAmount 는 생략한다.
   amount: z.number(),
   quantity: z.number(),
   option: z.string().optional(),
@@ -134,6 +135,10 @@ export const CommerceOrderItemSchema = z.object({
   // 매긴 상품 단위 자체 코드는 이 자리에도 sku 에도 넣지 않는다 — 상품 단위 자리는 CommerceProduct.sellerProductCode
   // 이고, 주문 항목 쪽 자리는 지금 계약에 없다.
   productCode: z.string().optional(),
+  // 이 줄의 할인 총액(amount × quantity 에서 빠진 금액)이며 단가가 아니다. 품목에 귀속되는 할인만 담고,
+  // payment.discountAmount 에 이미 포함된 값이라 둘을 더하지 않는다. 0(할인 없음 확정)과 생략(앱이 알 수 없음)은
+  // 다른 뜻이다.
+  discountAmount: z.number().optional(),
 });
 export type CommerceOrderItem = ProtoBacked<
   z.infer<typeof CommerceOrderItemSchema>,
