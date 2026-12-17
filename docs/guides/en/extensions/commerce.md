@@ -42,8 +42,7 @@ optional: omit it when the app cannot read products together with orders.
 Each order item may carry `discountAmount`, the line's total discount: the amount taken off
 `amount` × `quantity` for that line, not a per-unit value (`amount` is the pre-discount unit price).
 Count only discounts that belong to the item, such as product discounts and item coupons. Leave out
-order-level discounts such as membership grade, points, and store credit, so the items' sum never
-exceeds `payment.discountAmount`. Send `0` when the item has no discount, and omit the field when the
+order-level discounts such as membership grade, points, and store credit. Send `0` when the item has no discount, and omit the field when the
 app cannot tell the item's discount.
 
 `getProducts` is a catalog read, not a search. Its `searchFilter` accepts `productId` (one id or
