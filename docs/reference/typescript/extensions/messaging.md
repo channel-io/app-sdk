@@ -45,8 +45,9 @@ Functions and `autoRegister` performs normal Extension registration.
 ## Function groups
 
 Inbox Functions cover incoming/outgoing medium messages, chat closure, available writing types,
-custom-editor WAMs, medium-topic selection, and provider error descriptions. Prebuilt Functions
-cover writing types, entity validation, custom editors, topic building, and default options.
+custom-editor WAMs, medium-topic selection, provider error descriptions, and the app's reply
+mode. Prebuilt Functions cover writing types, entity validation, custom editors, topic building,
+and default options.
 
 Implement only the optional Functions your enabled product flow requires. The inbox
 `onMediumMessageCreated` handler is the core delivery Function and is required by
@@ -64,6 +65,58 @@ Keep the callback focused on the delivery result. To store an `errorCode` on a f
 use `patchMessage` with the final failure state and code, including both fields in `updateMask`.
 Returning `sendResult.errorCode` alone does not store it on the message. The stored code can be
 used by `getMediumMessageErrorReason` to return a safe user-facing `errorMessage`.
+
+## Contract details
+
+### Reply mode
+
+`inbox.getReplyMode` tells Channel how many replies Channel can send in a chat that the app
+creates. Return `{ replyMode: "single" }` when the medium accepts only one reply per chat
+(board-style, such as a review or inquiry board). Return `{ replyMode: "multiple" }` for a
+chat-style medium. Channel treats apps that do not implement the Function as `"multiple"`.
+
+The question is about the app, not about one chat or channel. Channel calls it without a
+channel, so `ctx.channel` is absent. Answer from the app's own configuration, quickly and
+without side effects. Channel may cache the answer for a short time. Once the Function is
+registered, a failed or invalid answer is reported as an error; Channel does not fall back to
+`"multiple"`. Return the lowercase values only.
+
+```ts
+@Messaging.inbox.getReplyMode()
+async getReplyMode(): Promise<InboxGetReplyModeOutput> {
+  return { replyMode: "single" };
+}
+```
+
+### Writing types input
+
+Besides `userChat`, the `inbox.getWritingTypes` input can carry two optional keys:
+
+- `user`: the chat's user. For a shared chat, Channel resolves the user in the origin channel.
+- `contacts`: the user's contacts on this app's medium in that channel. They are ordered by
+  `lastSeenAt` descending, and contacts without `lastSeenAt` come last.
+
+An absent key means Channel did not provide the value, so look it up yourself as before. An
+empty `contacts` array means the user has no contact on the app's medium. One app can have
+several integrations, and the list can contain contacts from all of them. Filter by the
+integration the chat belongs to before choosing a contact; `contacts[0]` is not guaranteed to
+belong to it.
+
+### Message error codes
+
+`message.errorCode` is a signed 32-bit JSON number. Every message input carries it, and the value
+is `0` when the message has no error. `getMediumMessageErrorReason` receives the stored code.
+
+### Prebuilt topic keys and entity snapshots
+
+`mediumTopicBuildKey` is always set for `workflow` entities. For `campaign` and `oneTimeMsg`
+entities it can be absent or `null`, and the SDK turns both into `undefined`. This applies to
+`prebuilt.validateEntity` and `prebuilt.getCustomEditorWam`.
+
+`prebuilt.validateEntity` also receives the entity as it will be published, with the draft
+already applied. A one-time message comes as `oneTimeMsg`. A campaign comes as `campaign`, and
+each call carries one `campaignMsg`. Snapshots leave out draft and statistics fields. A key is
+absent when Channel does not provide that snapshot, so skip the related checks in that case.
 
 ## Registration and permissions
 

@@ -33,6 +33,21 @@ err := app.Use(messaging.Extension().
 選択した flow に必要な builder method だけを追加します。
 [Go Extension reference](../../../reference/go/EXTENSIONS.md#builder-packages) も確認してください。
 
+## Contract notes
+
+- `inbox.getReplyMode` は、app が作る chat で Channel が返信を一度だけ送れるか（`"single"`、
+  掲示板型）、何度でも送れるか（`"multiple"`）を伝えます。Channel はこの Function を channel なしで
+  呼び出します。実装していない app は `"multiple"` として扱われます。
+- `inbox.getWritingTypes` の input には `user` と `contacts` が含まれることがあります。key がない場合は
+  提供されていないので、自分で取得します。空の `contacts` 配列は user に contact がないことを意味します。
+  一つの app の複数の連携の contact が混ざることがあるため、選ぶ前に chat の連携で絞り込みます。
+- `message.errorCode` は数値で、error のない message では `0` です。
+- `campaign` と `oneTimeMsg` では `mediumTopicBuildKey` がない、または `null` の場合があります。
+  `prebuilt.validateEntity` は `oneTimeMsg`、`campaign`、`campaignMsg` の snapshot も受け取ります。
+
+詳しくは [contract details](../../../reference/typescript/extensions/messaging.md#contract-details) を
+確認してください。
+
 ## Registration と security
 
 SDK auto-registration は `messaging:v1` Extension と Function schema を公開します。追加の

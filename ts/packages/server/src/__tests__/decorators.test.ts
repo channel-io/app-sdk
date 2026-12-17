@@ -386,6 +386,20 @@ describe("Decorators", () => {
         { index: 1, type: FunctionParamType.INPUT },
       ]);
     });
+
+    it("binds getReplyMode to its relative Function name and schemas", () => {
+      class ReplyModeExtension {
+        @Messaging.inbox.getReplyMode()
+        handle() {}
+      }
+
+      expect(Reflect.getMetadata(FUNCTION_METADATA, ReplyModeExtension, "handle")).toMatchObject({
+        name: "inbox.getReplyMode",
+      });
+      const output = Reflect.getMetadata(OUTPUT_SCHEMA_METADATA, ReplyModeExtension, "handle");
+      expect(output.parse({ replyMode: "single" })).toEqual({ replyMode: "single" });
+      expect(() => output.parse({ replyMode: "board" })).toThrow();
+    });
   });
 });
 

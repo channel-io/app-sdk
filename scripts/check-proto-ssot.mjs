@@ -25,6 +25,7 @@ const allowedTsEnumTypes = new Set([
   "DataSourceTableType",
   "HookType",
   "MessagingPrebuiltEntityType",
+  "MessagingReplyMode",
   "MessagingWritingTypeAvailabilityState",
   "OAuthAuthScope",
   "OAuthStepIcon",

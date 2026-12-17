@@ -199,6 +199,21 @@ For rollout or app-specific gaps, the messaging builder still supports
 `Function(...)` and `ExtensionFunction(...)` so SDK-based and existing handlers
 can be mixed in one app.
 
+The messaging payload rules are described in the
+[TypeScript contract details](../typescript/extensions/messaging.md#contract-details).
+A few of them read differently in Go:
+
+- `InboxGetReplyMode` returns `messaging.ReplyModeSingle` or
+  `messaging.ReplyModeMultiple`. Channel calls it without a channel, so
+  `fnCtx.Channel.ID` is empty.
+- In the `InboxGetWritingTypes` input, `GetUser()` is nil when the user is not
+  provided. `GetContacts()` cannot tell an absent list from an empty one. When it
+  is empty, look the contacts up yourself.
+- `GetMediumTopicBuildKey()` is empty for `campaign` and `oneTimeMsg` entities
+  that have no topic key. In `PrebuiltValidateEntity`, `GetOneTimeMsg()`,
+  `GetCampaign()`, and `GetCampaignMsg()` return the snapshots as
+  `*structpb.Struct`, or nil when Channel does not provide them.
+
 ## Commerce Extension
 
 Use `extension/commerce` for new commerce order-management apps:

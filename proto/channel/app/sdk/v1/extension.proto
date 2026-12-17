@@ -2057,6 +2057,15 @@ message MessagingInboxOnMediumUserChatClosedOutput {}
 
 message MessagingInboxGetWritingTypesInput {
   ChannelUserChat user_chat = 1;
+  // Optional. The user of the chat, resolved in the chat's channel (the origin
+  // channel for a shared chat). When absent, look the user up yourself.
+  ChannelUser user = 2;
+  // Optional. The user's contacts on this app's medium (mediumType "app",
+  // mediumId = app ID) in the user's channel, ordered by last_seen_at
+  // descending; contacts without last_seen_at come last. The list can hold
+  // contacts from several integrations of the app. In JSON an absent key means
+  // the list was not provided, and an empty array means the user has none.
+  repeated ChannelContact contacts = 3;
 }
 
 message MessagingInboxGetWritingTypesOutput {
@@ -2085,6 +2094,15 @@ message MessagingInboxGetMediumMessageErrorReasonOutput {
   string error_message = 1;
 }
 
+// App-level query without a channel; the input is always empty.
+message MessagingInboxGetReplyModeInput {}
+
+message MessagingInboxGetReplyModeOutput {
+  // "single": Channel can send one reply per chat the app creates (board-style).
+  // "multiple": Channel can reply any number of times (chat-style).
+  string reply_mode = 1;
+}
+
 message MessagingPrebuiltGetWritingTypesInput {}
 
 message MessagingPrebuiltGetWritingTypesOutput {
@@ -2095,8 +2113,17 @@ message MessagingPrebuiltValidateEntityInput {
   PrebuiltMessage message = 1;
   string entity_type = 2;
   string entity_id = 3;
+  // Always set for workflow. Campaign and oneTimeMsg can omit it or send null.
   string medium_topic_build_key = 4;
   repeated string medium_topic_build_labels = 5;
+  // Entity snapshots as they will be published (draft already merged); draft
+  // and statistics fields are left out. Each is omitted when not provided.
+  // Set when entity_type is oneTimeMsg.
+  google.protobuf.Struct one_time_msg = 6;
+  // Set when entity_type is campaign.
+  google.protobuf.Struct campaign = 7;
+  // Set when entity_type is campaign; one campaign message per call.
+  google.protobuf.Struct campaign_msg = 8;
 }
 
 message MessagingPrebuiltValidateEntityOutput {
@@ -2108,6 +2135,7 @@ message MessagingPrebuiltValidateEntityOutput {
 message MessagingPrebuiltGetCustomEditorWamInput {
   string entity_type = 1;
   string entity_id = 2;
+  // Always set for workflow. Campaign and oneTimeMsg can omit it or send null.
   string medium_topic_build_key = 3;
   repeated string medium_topic_build_labels = 4;
   PrebuiltMessage message = 5;

@@ -6,6 +6,7 @@
 
 /* eslint-disable */
 import type {
+  ChannelContact,
   ChannelMessage,
   ChannelUser,
   ChannelUserChat,
@@ -2489,7 +2490,24 @@ export interface MessagingInboxOnMediumUserChatClosedOutput {
 }
 
 export interface MessagingInboxGetWritingTypesInput {
-  userChat?: ChannelUserChat | undefined;
+  userChat?:
+    | ChannelUserChat
+    | undefined;
+  /**
+   * Optional. The user of the chat, resolved in the chat's channel (the origin
+   * channel for a shared chat). When absent, look the user up yourself.
+   */
+  user?:
+    | ChannelUser
+    | undefined;
+  /**
+   * Optional. The user's contacts on this app's medium (mediumType "app",
+   * mediumId = app ID) in the user's channel, ordered by last_seen_at
+   * descending; contacts without last_seen_at come last. The list can hold
+   * contacts from several integrations of the app. In JSON an absent key means
+   * the list was not provided, and an empty array means the user has none.
+   */
+  contacts?: ChannelContact[] | undefined;
 }
 
 export interface MessagingInboxGetWritingTypesOutput {
@@ -2518,6 +2536,18 @@ export interface MessagingInboxGetMediumMessageErrorReasonOutput {
   errorMessage?: string | undefined;
 }
 
+/** App-level query without a channel; the input is always empty. */
+export interface MessagingInboxGetReplyModeInput {
+}
+
+export interface MessagingInboxGetReplyModeOutput {
+  /**
+   * "single": Channel can send one reply per chat the app creates (board-style).
+   * "multiple": Channel can reply any number of times (chat-style).
+   */
+  replyMode?: string | undefined;
+}
+
 export interface MessagingPrebuiltGetWritingTypesInput {
 }
 
@@ -2528,9 +2558,28 @@ export interface MessagingPrebuiltGetWritingTypesOutput {
 export interface MessagingPrebuiltValidateEntityInput {
   message?: PrebuiltMessage | undefined;
   entityType?: string | undefined;
-  entityId?: string | undefined;
+  entityId?:
+    | string
+    | undefined;
+  /** Always set for workflow. Campaign and oneTimeMsg can omit it or send null. */
   mediumTopicBuildKey?: string | undefined;
-  mediumTopicBuildLabels?: string[] | undefined;
+  mediumTopicBuildLabels?:
+    | string[]
+    | undefined;
+  /**
+   * Entity snapshots as they will be published (draft already merged); draft
+   * and statistics fields are left out. Each is omitted when not provided.
+   * Set when entity_type is oneTimeMsg.
+   */
+  oneTimeMsg?:
+    | { [key: string]: any }
+    | undefined;
+  /** Set when entity_type is campaign. */
+  campaign?:
+    | { [key: string]: any }
+    | undefined;
+  /** Set when entity_type is campaign; one campaign message per call. */
+  campaignMsg?: { [key: string]: any } | undefined;
 }
 
 export interface MessagingPrebuiltValidateEntityOutput {
@@ -2541,7 +2590,10 @@ export interface MessagingPrebuiltValidateEntityOutput {
 
 export interface MessagingPrebuiltGetCustomEditorWamInput {
   entityType?: string | undefined;
-  entityId?: string | undefined;
+  entityId?:
+    | string
+    | undefined;
+  /** Always set for workflow. Campaign and oneTimeMsg can omit it or send null. */
   mediumTopicBuildKey?: string | undefined;
   mediumTopicBuildLabels?: string[] | undefined;
   message?: PrebuiltMessage | undefined;
