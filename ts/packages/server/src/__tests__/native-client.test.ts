@@ -582,6 +582,35 @@ describe("NativeFunctionClient", () => {
       expect(result).toEqual(expected);
     });
 
+    it("should send replyMode when finding or creating a user chat by medium", async () => {
+      const expected = { userChat: { id: "user-chat-1" } };
+      mockFetch.mockResolvedValueOnce(mockFetchResponse({ result: expected }));
+
+      const result = await client.callNativeFunctionWithToken(
+        "findOrCreateUserChatByMedium",
+        {
+          channelId: "ch-1",
+          userId: "user-1",
+          mediumType: "app",
+          mediumId: "app-1",
+          replyMode: "USER_CHAT_REPLY_MODE_SINGLE",
+        },
+        "test-token"
+      );
+
+      expectTypeOf(result.userChat.id).toEqualTypeOf<string>();
+      const body = parseFetchBody(mockFetch);
+      expect(body.method).toBe("findOrCreateUserChatByMedium");
+      expect(body.params).toEqual({
+        channelId: "ch-1",
+        userId: "user-1",
+        mediumType: "app",
+        mediumId: "app-1",
+        replyMode: "USER_CHAT_REPLY_MODE_SINGLE",
+      });
+      expect(result).toEqual(expected);
+    });
+
     it("should type and call writeUserChatMessage with message options", async () => {
       const expected = { message: { id: "message-1" } };
       mockFetch.mockResolvedValueOnce(mockFetchResponse({ result: expected }));
