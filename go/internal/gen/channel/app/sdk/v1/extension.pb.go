@@ -10069,7 +10069,7 @@ type OrderPayment struct {
 	RequireRefundBankAccount *bool   `protobuf:"varint,8,opt,name=require_refund_bank_account,json=requireRefundBankAccount,proto3,oneof" json:"require_refund_bank_account,omitempty"`
 	TaxAmount                float64 `protobuf:"fixed64,9,opt,name=tax_amount,json=taxAmount,proto3" json:"tax_amount,omitempty"`
 	// discount_amount 는 주문에 적용된 전체 할인 합계다. 아래 세 값은 그중 무엇으로 깎였는지 안내하는
-	// 일부 내역이라, 상품별 할인·회원등급 할인처럼 내역 필드가 없는 할인이 있으면 세 값의 합이
+	// 일부 내역이라, OrderPayment 안에 내역 필드가 없는 할인(상품별 할인·회원등급 할인 등)이 있으면 세 값의 합이
 	// discount_amount 보다 작다.
 	// 금액 필드라 0 이 정상 값이고, 따라서 presence 가 필요하다.
 	PointAmount          *float64 `protobuf:"fixed64,10,opt,name=point_amount,json=pointAmount,proto3,oneof" json:"point_amount,omitempty"`
@@ -11934,7 +11934,8 @@ type CommerceOrderItem struct {
 	Id       string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name     string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	ImageUrl string                 `protobuf:"bytes,3,opt,name=image_url,json=imageUrl,proto3" json:"image_url,omitempty"`
-	// 0 원 상품(사은품)이 정상이라 presence 가 필요하다.
+	// 할인 전 단가. 할인 적용 단가만 낼 수 있는 앱은 그 값을 여기 넣되 discount_amount 는 생략한다
+	// (할인을 두 번 빼지 않도록). 0 원 상품(사은품)이 정상이라 presence 가 필요하다.
 	Amount            *float64           `protobuf:"fixed64,4,opt,name=amount,proto3,oneof" json:"amount,omitempty"`
 	Quantity          float64            `protobuf:"fixed64,5,opt,name=quantity,proto3" json:"quantity,omitempty"`
 	Option            string             `protobuf:"bytes,6,opt,name=option,proto3" json:"option,omitempty"`
@@ -11995,7 +11996,8 @@ type CommerceOrderItem struct {
 	// 이 상품 줄의 할인 총액. amount(할인 전 단가) × quantity 에서 빠진 금액이며 단가가 아니라 줄 합계다.
 	// 상품에 귀속되는 할인(상품 할인·상품 쿠폰 등)만 담고 주문 단위 할인(회원 등급·적립금·예치금)은 뺀다.
 	// 아이템 합계는 보통 payment.discount_amount 이하지만 취소·반품 뒤에는 넘을 수 있다(환불로 주문 할인은
-	// 줄어도 품목 값은 원래대로 남는다). 불변식으로 기대하지 않는다.
+	// 줄어도 품목 값은 원래대로 남는다). 불변식으로 기대하지 않는다. payment.discount_amount 에 이미 포함된 값이라
+	// 둘을 더하지 않는다.
 	// 0(할인 없음 확정)과 생략(몰이 알 수 없음)은 다른 뜻이다.
 	DiscountAmount *float64 `protobuf:"fixed64,39,opt,name=discount_amount,json=discountAmount,proto3,oneof" json:"discount_amount,omitempty"`
 	unknownFields  protoimpl.UnknownFields
