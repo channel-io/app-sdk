@@ -10,6 +10,7 @@ import {
   PrebuiltGetCustomEditorWamInputSchema,
   PrebuiltValidateEntityInputSchema,
 } from "../../extensions/index.js";
+import type { MessagingAppContext } from "../../extensions/index.js";
 import type { Context } from "../../types/context.js";
 
 // Payloads below follow the protobuf JSON that Channel sends: default scalar
@@ -169,7 +170,7 @@ describe("messaging wire contract", () => {
   });
 
   it("registers getReplyMode and calls it without a channel", async () => {
-    const seen: Context[] = [];
+    const seen: MessagingAppContext[] = [];
     const extension = createMessagingExtension({
       inbox: {
         onMediumMessageCreated: () => ({ sendResult: { sendState: "succeeded" } }),
@@ -183,10 +184,15 @@ describe("messaging wire contract", () => {
     expect(MessagingFunctionNames.inbox.getReplyMode).toBe("inbox.getReplyMode");
     expect(Object.keys(extension.groups.inbox)).toEqual(["onMediumMessageCreated", "getReplyMode"]);
 
+    // The generic Function context type requires a channel; this call has none.
     const appScoped = { caller: { type: "system" } } as unknown as Context;
     const result = await extension.groups.inbox.getReplyMode.handler(appScoped, {});
+    const withChannel = { caller: { type: "system" }, channel: { id: "channel-1" } } as Context;
+    await extension.groups.inbox.getReplyMode.handler(withChannel, {});
 
     expect(result).toEqual({ replyMode: "single" });
-    expect(seen[0]?.channel).toBeUndefined();
+    expect(seen).toHaveLength(2);
+    expect(seen.every((ctx) => !("channel" in ctx))).toBe(true);
+    expect(seen[1]?.caller.type).toBe("system");
   });
 });

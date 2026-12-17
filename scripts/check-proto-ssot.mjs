@@ -42,6 +42,7 @@ const allowedTsHelperTypes = new Set([
   "DataSourceIngestionEventRow",
   "DataSourceMetadataProvider",
   "DataSourceQueryAuthorizer",
+  "MessagingAppContext",
   "MessagingExtensionProvider",
   "MessagingHandler",
   "MessagingInboxProvider",

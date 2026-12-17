@@ -887,10 +887,18 @@ export type PrebuiltGetDefaultOptionsOutput = ProtoBacked<
   ProtoPrebuiltGetDefaultOptionsOutput
 >;
 
-export type MessagingHandler<TInput, TOutput> = (
-  ctx: Context,
+export type MessagingHandler<TInput, TOutput, TContext = Context> = (
+  ctx: TContext,
   input: TInput
 ) => TOutput | Promise<TOutput>;
+
+/**
+ * Context of app-level messaging Functions such as `inbox.getReplyMode`.
+ * Channel calls them without a channel, so `ctx.channel` is always undefined.
+ */
+export type MessagingAppContext = {
+  [K in keyof Context as K extends "channel" ? never : K]: Context[K];
+} & { channel?: undefined };
 
 export interface MessagingInboxProvider {
   onMediumMessageCreated: MessagingHandler<
@@ -914,7 +922,11 @@ export interface MessagingInboxProvider {
     InboxGetMediumMessageErrorReasonInput,
     InboxGetMediumMessageErrorReasonOutput
   >;
-  getReplyMode?: MessagingHandler<InboxGetReplyModeInput, InboxGetReplyModeOutput>;
+  getReplyMode?: MessagingHandler<
+    InboxGetReplyModeInput,
+    InboxGetReplyModeOutput,
+    MessagingAppContext
+  >;
 }
 
 export interface MessagingPrebuiltProvider {
@@ -1017,7 +1029,7 @@ export function createMessagingExtension(
                 : {}),
               ...(inbox.getReplyMode
                 ? {
-                    getReplyMode: messagingFunction(
+                    getReplyMode: messagingAppFunction(
                       InboxGetReplyModeInputSchema,
                       InboxGetReplyModeOutputSchema,
                       inbox.getReplyMode
@@ -1100,5 +1112,21 @@ function messagingFunction<TInput, TOutput>(
     input,
     output,
     handler: async (ctx, value) => output.parse(await handler(ctx, input.parse(value))),
+  };
+}
+
+function messagingAppFunction<TInput, TOutput>(
+  input: z.ZodType<TInput>,
+  output: z.ZodType<TOutput>,
+  handler: MessagingHandler<TInput, TOutput, MessagingAppContext>
+): FunctionDefinition<z.ZodType<TInput>, z.ZodType<TOutput>> {
+  return {
+    input,
+    output,
+    handler: async (ctx, value) => {
+      // The call carries no channel; drop the key so the handler sees what its type says.
+      const { channel: _channel, ...appContext } = ctx;
+      return output.parse(await handler(appContext, input.parse(value)));
+    },
   };
 }

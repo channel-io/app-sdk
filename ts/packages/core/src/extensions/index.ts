@@ -700,6 +700,7 @@ export {
   type PrebuiltGetDefaultOptionsInput,
   type PrebuiltGetDefaultOptionsOutput,
   type MessagingHandler,
+  type MessagingAppContext,
   type MessagingInboxProvider,
   type MessagingPrebuiltProvider,
   type MessagingExtensionProvider,

@@ -76,17 +76,24 @@ creates. Return `{ replyMode: "single" }` when the medium accepts only one reply
 chat-style medium. Channel treats apps that do not implement the Function as `"multiple"`.
 
 The question is about the app, not about one chat or channel. Channel calls it without a
-channel, so `ctx.channel` is absent. Answer from the app's own configuration, quickly and
-without side effects. Channel may cache the answer for a short time. Once the Function is
+channel, so the handler receives `MessagingAppContext`: `Context` without `channel`, which makes
+`ctx.channel.id` a type error. Answer from the app's own configuration, quickly and without side
+effects. Channel may cache the answer for a short time. Once the Function is
 registered, a failed or invalid answer is reported as an error; Channel does not fall back to
 `"multiple"`. Return the lowercase values only.
 
 ```ts
 @Messaging.inbox.getReplyMode()
-async getReplyMode(): Promise<InboxGetReplyModeOutput> {
+async getReplyMode(
+  _ctx: MessagingAppContext,
+  _input: InboxGetReplyModeInput
+): Promise<InboxGetReplyModeOutput> {
   return { replyMode: "single" };
 }
 ```
+
+Decorators do not check parameter types, so declare `ctx` as `MessagingAppContext` yourself.
+With `createMessagingExtension`, the `getReplyMode` handler already receives that type.
 
 ### Writing types input
 

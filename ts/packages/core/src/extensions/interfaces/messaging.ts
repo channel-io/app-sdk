@@ -8,6 +8,7 @@ import type {
   InboxGetMediumTopicSelectorWamOutput,
   InboxGetReplyModeInput,
   InboxGetReplyModeOutput,
+  MessagingAppContext,
   InboxGetWritingTypesInput,
   InboxGetWritingTypesOutput,
   InboxOnMediumUserChatClosedInput,
@@ -80,7 +81,10 @@ export interface MessagingInboxExtensionInterface {
   ): Promise<InboxGetMediumMessageErrorReasonOutput>;
 
   /** Called without a channel: `ctx.channel` is absent, so answer for the whole app. */
-  getReplyMode?(ctx: Context, params: InboxGetReplyModeInput): Promise<InboxGetReplyModeOutput>;
+  getReplyMode?(
+    ctx: MessagingAppContext,
+    params: InboxGetReplyModeInput
+  ): Promise<InboxGetReplyModeOutput>;
 }
 
 export interface MessagingPrebuiltExtensionInterface {
