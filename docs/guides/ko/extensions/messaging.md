@@ -33,6 +33,21 @@ err := app.Use(messaging.Extension().
 선택한 흐름에 필요한 builder method만 추가합니다.
 [Go Extension 레퍼런스](../../../reference/go/EXTENSIONS.md#builder-packages)도 확인하세요.
 
+## 계약 참고
+
+- `inbox.getReplyMode`는 앱이 만드는 상담에서 Channel이 답을 한 번만 보낼 수 있는지(`"single"`,
+  게시판형), 여러 번 보낼 수 있는지(`"multiple"`)를 알려 줍니다. Channel은 이 함수를 channel 없이
+  호출합니다. 구현하지 않은 앱은 `"multiple"`로 간주합니다.
+- `inbox.getWritingTypes` 입력에는 `user`와 `contacts`가 올 수 있습니다. key가 없으면 제공되지 않은
+  것이므로 직접 조회합니다. 빈 `contacts` 배열은 user에게 contact가 없다는 뜻입니다. 한 앱의 여러
+  연동 contact가 섞여 올 수 있으므로, 하나를 고르기 전에 상담의 연동으로 거릅니다.
+- `message.errorCode`는 숫자이며, 오류가 없는 message에서는 `0`입니다.
+- `campaign`과 `oneTimeMsg`에서는 `mediumTopicBuildKey`가 없거나 `null`일 수 있습니다.
+  `prebuilt.validateEntity`는 `oneTimeMsg`, `campaign`, `campaignMsg` snapshot도 받습니다.
+
+자세한 내용은 [contract details](../../../reference/typescript/extensions/messaging.md#contract-details)를
+확인하세요.
+
 ## 등록과 보안
 
 SDK auto-registration은 `messaging:v1` Extension과 Function schema를 공개합니다. 추가 messaging
