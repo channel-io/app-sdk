@@ -10069,7 +10069,7 @@ type OrderPayment struct {
 	RequireRefundBankAccount *bool   `protobuf:"varint,8,opt,name=require_refund_bank_account,json=requireRefundBankAccount,proto3,oneof" json:"require_refund_bank_account,omitempty"`
 	TaxAmount                float64 `protobuf:"fixed64,9,opt,name=tax_amount,json=taxAmount,proto3" json:"tax_amount,omitempty"`
 	// discount_amount 는 주문에 적용된 전체 할인 합계다. 아래 세 값은 그중 무엇으로 깎였는지 안내하는
-	// 일부 내역이라, 상품별 할인·회원등급 할인처럼 내역 필드가 없는 할인이 있으면 세 값의 합이
+	// 일부 내역이라, OrderPayment 안에 내역 필드가 없는 할인(상품별 할인·회원등급 할인 등)이 있으면 세 값의 합이
 	// discount_amount 보다 작다.
 	// 금액 필드라 0 이 정상 값이고, 따라서 presence 가 필요하다.
 	PointAmount          *float64 `protobuf:"fixed64,10,opt,name=point_amount,json=pointAmount,proto3,oneof" json:"point_amount,omitempty"`
@@ -11934,7 +11934,8 @@ type CommerceOrderItem struct {
 	Id       string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name     string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	ImageUrl string                 `protobuf:"bytes,3,opt,name=image_url,json=imageUrl,proto3" json:"image_url,omitempty"`
-	// 0 원 상품(사은품)이 정상이라 presence 가 필요하다.
+	// 할인 전 단가. 할인 적용 단가만 낼 수 있는 앱은 그 값을 여기 넣되 discount_amount 는 생략한다
+	// (할인을 두 번 빼지 않도록). 0 원 상품(사은품)이 정상이라 presence 가 필요하다.
 	Amount            *float64           `protobuf:"fixed64,4,opt,name=amount,proto3,oneof" json:"amount,omitempty"`
 	Quantity          float64            `protobuf:"fixed64,5,opt,name=quantity,proto3" json:"quantity,omitempty"`
 	Option            string             `protobuf:"bytes,6,opt,name=option,proto3" json:"option,omitempty"`
@@ -11991,9 +11992,16 @@ type CommerceOrderItem struct {
 	// 어드민 검색에는 후자를 쓴다. sku 에 넣으면 품목 단위 값이라는 뜻이 어긋난다.
 	// 판매자가 직접 매긴 상품 단위 자체 코드는 이 자리에도 sku 에도 넣지 않는다 — 상품 단위 자리는
 	// CommerceProduct.seller_product_code 이고, 주문 항목 쪽 자리는 지금 계약에 없다.
-	ProductCode   string `protobuf:"bytes,38,opt,name=product_code,json=productCode,proto3" json:"product_code,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ProductCode string `protobuf:"bytes,38,opt,name=product_code,json=productCode,proto3" json:"product_code,omitempty"`
+	// 이 상품 줄의 할인 총액. amount(할인 전 단가) × quantity 에서 빠진 금액이며 단가가 아니라 줄 합계다.
+	// 상품에 귀속되는 할인(상품 할인·상품 쿠폰 등)만 담고 주문 단위 할인(회원 등급·적립금·예치금)은 뺀다.
+	// 아이템 합계는 보통 payment.discount_amount 이하지만 취소·반품 뒤에는 넘을 수 있다(환불로 주문 할인은
+	// 줄어도 품목 값은 원래대로 남는다). 불변식으로 기대하지 않는다. payment.discount_amount 에 이미 포함된 값이라
+	// 둘을 더하지 않는다.
+	// 0(할인 없음 확정)과 생략(몰이 알 수 없음)은 다른 뜻이다.
+	DiscountAmount *float64 `protobuf:"fixed64,39,opt,name=discount_amount,json=discountAmount,proto3,oneof" json:"discount_amount,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CommerceOrderItem) Reset() {
@@ -12290,6 +12298,13 @@ func (x *CommerceOrderItem) GetProductCode() string {
 		return x.ProductCode
 	}
 	return ""
+}
+
+func (x *CommerceOrderItem) GetDiscountAmount() float64 {
+	if x != nil && x.DiscountAmount != nil {
+		return *x.DiscountAmount
+	}
+	return 0
 }
 
 // 세트(번들) 상품의 구성품 한 줄. CommerceOrderItem 의 부분집합이라 이름·수량·금액 규약이 같다.
@@ -24085,7 +24100,7 @@ const file_channel_app_sdk_v1_extension_proto_rawDesc = "" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\">\n" +
 	"\x12CommerceIdentifier\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"\xa1\f\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\xe3\f\n" +
 	"\x11CommerceOrderItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +
@@ -24134,12 +24149,14 @@ const file_channel_app_sdk_v1_extension_proto_rawDesc = "" +
 	"\x10tracking_company\x18# \x01(\tR\x0ftrackingCompany\x122\n" +
 	"\x15tracking_company_name\x18$ \x01(\tR\x13trackingCompanyName\x12#\n" +
 	"\rshipping_code\x18% \x01(\tR\fshippingCode\x12!\n" +
-	"\fproduct_code\x18& \x01(\tR\vproductCodeB\t\n" +
+	"\fproduct_code\x18& \x01(\tR\vproductCode\x12,\n" +
+	"\x0fdiscount_amount\x18' \x01(\x01H\x05R\x0ediscountAmount\x88\x01\x01B\t\n" +
 	"\a_amountB\x17\n" +
 	"\x15_unfulfilled_quantityB\x14\n" +
 	"\x12_requires_shippingB\x10\n" +
 	"\x0e_option_amountB\t\n" +
-	"\a_bundle\"\xd9\x02\n" +
+	"\a_bundleB\x12\n" +
+	"\x10_discount_amount\"\xd9\x02\n" +
 	"\x17CommerceOrderBundleItem\x12\x1d\n" +
 	"\n" +
 	"product_id\x18\x01 \x01(\tR\tproductId\x12\x1d\n" +

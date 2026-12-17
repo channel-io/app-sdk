@@ -1424,6 +1424,7 @@ export const CommerceOrderItemProtoSchema = z.object({
   trackingCompanyName: z.string().optional(),
   shippingCode: z.string().optional(),
   productCode: z.string().optional(),
+  discountAmount: z.number().optional(),
 }) satisfies z.ZodType<pb.CommerceOrderItem>;
 export type CommerceOrderItemProto = z.infer<typeof CommerceOrderItemProtoSchema>;
 

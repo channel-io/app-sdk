@@ -161,7 +161,7 @@ export const PaymentSchema = z.object({
   requireRefundBankAccount: z.boolean().optional(),
   taxAmount: z.number().optional(),
   // discountAmount 는 주문에 적용된 전체 할인 합계다. 아래 세 값은 그중 무엇으로 깎였는지 안내하는
-  // 일부 내역이라, 상품별 할인·회원등급 할인처럼 내역 필드가 없는 할인이 있으면 세 값의 합이
+  // 일부 내역이라, OrderPayment 안에 내역 필드가 없는 할인(상품별 할인·회원등급 할인 등)이 있으면 세 값의 합이
   // discountAmount 보다 작다.
   pointAmount: z.number().optional(),
   creditAmount: z.number().optional(),

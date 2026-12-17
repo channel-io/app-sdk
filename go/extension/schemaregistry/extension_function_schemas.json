@@ -2220,6 +2220,9 @@
                     },
                     "productCode": {
                       "type": "string"
+                    },
+                    "discountAmount": {
+                      "type": "number"
                     }
                   },
                   "required": [
