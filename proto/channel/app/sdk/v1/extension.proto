@@ -1358,6 +1358,8 @@ message CommerceOrderItem {
   string product_code = 38;
   // 이 상품 줄의 할인 총액. amount(할인 전 단가) × quantity 에서 빠진 금액이며 단가가 아니라 줄 합계다.
   // 상품에 귀속되는 할인(상품 할인·상품 쿠폰 등)만 담고 주문 단위 할인(회원 등급·적립금·예치금)은 뺀다.
+  // 아이템 합계는 보통 payment.discount_amount 이하지만 취소·반품 뒤에는 넘을 수 있다(환불로 주문 할인은
+  // 줄어도 품목 값은 원래대로 남는다). 불변식으로 기대하지 않는다.
   // 0(할인 없음 확정)과 생략(몰이 알 수 없음)은 다른 뜻이다.
   optional double discount_amount = 39;
 }

@@ -41,8 +41,10 @@ err := app.Use(commerce.Extension().
 注文アイテムには `discountAmount` を載せられます。その行の割引合計で、`amount` × `quantity`
 から差し引かれた金額です。単価ではありません（`amount` は割引前の単価です）。商品割引・商品クーポン
 など、アイテムに帰属する割引だけを数えます。会員ランク・ポイント・預り金のような注文単位の割引は
-含めません。割引がないと分かっている
-ときは `0` を、アイテムの割引を app が知り得ないときはフィールドを省略します。
+含めません。アイテムの合計はふつう `payment.discountAmount` 以下ですが、キャンセル・返品の後は
+上回ることがあります（返金で注文の割引は減っても、アイテムの値は元のまま残ります）。不変条件として
+当てにしないでください。割引がないと分かっているときは `0` を、アイテムの割引を app が知り得ない
+ときはフィールドを省略します。
 
 `getProducts` は検索ではなくカタログ取得です。`searchFilter` は `productId`（単一・複数 id）・
 `state`・`createdAt` を受け取ります。受け取るキーは `getProductsOptions.fieldConfigs["searchFilter.key"]`
