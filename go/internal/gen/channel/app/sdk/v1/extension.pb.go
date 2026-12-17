@@ -10068,7 +10068,9 @@ type OrderPayment struct {
 	// false 가 정상 값이라 optional 이다(위 금액 필드와 같은 이유).
 	RequireRefundBankAccount *bool   `protobuf:"varint,8,opt,name=require_refund_bank_account,json=requireRefundBankAccount,proto3,oneof" json:"require_refund_bank_account,omitempty"`
 	TaxAmount                float64 `protobuf:"fixed64,9,opt,name=tax_amount,json=taxAmount,proto3" json:"tax_amount,omitempty"`
-	// discount_amount 는 아래 세 값의 합이다. 무엇으로 깎였는지 안내하려면 개별 값이 필요하다.
+	// discount_amount 는 주문에 적용된 전체 할인 합계다. 아래 세 값은 그중 무엇으로 깎였는지 안내하는
+	// 일부 내역이라, 상품별 할인·회원등급 할인처럼 내역 필드가 없는 할인이 있으면 세 값의 합이
+	// discount_amount 보다 작다.
 	// 금액 필드라 0 이 정상 값이고, 따라서 presence 가 필요하다.
 	PointAmount          *float64 `protobuf:"fixed64,10,opt,name=point_amount,json=pointAmount,proto3,oneof" json:"point_amount,omitempty"`
 	CreditAmount         *float64 `protobuf:"fixed64,11,opt,name=credit_amount,json=creditAmount,proto3,oneof" json:"credit_amount,omitempty"`
