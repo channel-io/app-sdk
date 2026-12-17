@@ -160,7 +160,9 @@ export const PaymentSchema = z.object({
   // 키가 없으면 판단 자체를 하지 않는 몰이라는 뜻이다.
   requireRefundBankAccount: z.boolean().optional(),
   taxAmount: z.number().optional(),
-  // discountAmount 는 아래 세 값의 합이다. 무엇으로 깎였는지 안내하려면 개별 값이 필요하다.
+  // discountAmount 는 주문에 적용된 전체 할인 합계다. 아래 세 값은 그중 무엇으로 깎였는지 안내하는
+  // 일부 내역이라, 상품별 할인·회원등급 할인처럼 내역 필드가 없는 할인이 있으면 세 값의 합이
+  // discountAmount 보다 작다.
   pointAmount: z.number().optional(),
   creditAmount: z.number().optional(),
   couponDiscountAmount: z.number().optional(),
