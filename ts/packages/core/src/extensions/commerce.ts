@@ -134,6 +134,7 @@ export const CommerceOrderItemSchema = z.object({
   // 매긴 상품 단위 자체 코드는 이 자리에도 sku 에도 넣지 않는다 — 상품 단위 자리는 CommerceProduct.sellerProductCode
   // 이고, 주문 항목 쪽 자리는 지금 계약에 없다.
   productCode: z.string().optional(),
+  discountAmount: z.number().optional(),
 });
 export type CommerceOrderItem = ProtoBacked<
   z.infer<typeof CommerceOrderItemSchema>,

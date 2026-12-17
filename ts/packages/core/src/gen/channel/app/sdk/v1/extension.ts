@@ -1625,7 +1625,15 @@ export interface CommerceOrderItem {
    * 판매자가 직접 매긴 상품 단위 자체 코드는 이 자리에도 sku 에도 넣지 않는다 — 상품 단위 자리는
    * CommerceProduct.seller_product_code 이고, 주문 항목 쪽 자리는 지금 계약에 없다.
    */
-  productCode?: string | undefined;
+  productCode?:
+    | string
+    | undefined;
+  /**
+   * 이 상품 줄의 할인 총액. amount(할인 전 단가) × quantity 에서 빠진 금액이며 단가가 아니라 줄 합계다.
+   * 상품에 귀속되는 할인(상품 할인·상품 쿠폰 등)만 담고 주문 단위 할인(회원 등급·적립금·예치금)은 뺀다.
+   * 그래서 아이템 합계는 payment.discount_amount 이하다. 0(할인 없음 확정)과 생략(몰이 알 수 없음)은 다른 뜻이다.
+   */
+  discountAmount?: number | undefined;
 }
 
 /** 세트(번들) 상품의 구성품 한 줄. CommerceOrderItem 의 부분집합이라 이름·수량·금액 규약이 같다. */

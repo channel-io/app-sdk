@@ -38,6 +38,12 @@ err := app.Use(commerce.Extension().
 `products[].variants[].id` と `items[].variantId` を突き合わせて結合します。同じ商品は一度だけ
 載せます。任意フィールドなので、注文と一緒に商品を読めない app は省略します。
 
+注文アイテムには `discountAmount` を載せられます。その行の割引合計で、`amount` × `quantity`
+から差し引かれた金額です。単価ではありません（`amount` は割引前の単価です）。商品割引・商品クーポン
+など、アイテムに帰属する割引だけを数えます。会員ランク・ポイント・預り金のような注文単位の割引は
+含めないので、アイテムの合計は `payment.discountAmount` 以下になります。割引がないと分かっている
+ときは `0` を、アイテムの割引を app が知り得ないときはフィールドを省略します。
+
 `getProducts` は検索ではなくカタログ取得です。`searchFilter` は `productId`（単一・複数 id）・
 `state`・`createdAt` を受け取ります。受け取るキーは `getProductsOptions.fieldConfigs["searchFilter.key"]`
 の enum `allowedValues` で告知し、それ以外のキーは拒否し、`name` は受け取りません。`since` には

@@ -38,6 +38,12 @@ err := app.Use(commerce.Extension().
 `products[].variants[].id`와 `items[].variantId`를 맞춰 조인합니다. 같은 상품은 한 번만 싣습니다. 선택
 필드이므로 주문과 함께 상품을 읽지 못하는 앱은 생략합니다.
 
+주문 아이템은 `discountAmount`를 실을 수 있습니다. 그 줄의 할인 총액으로, `amount` × `quantity`에서
+빠진 금액입니다. 단가가 아닙니다(`amount`는 할인 전 단가입니다). 상품 할인·상품 쿠폰처럼 아이템에
+귀속되는 할인만 셉니다. 회원 등급·적립금·예치금 같은 주문 단위 할인은 빼므로 아이템 합계는
+`payment.discountAmount` 이하입니다. 할인이 없다고 확정되면 `0`을 넣고, 앱이 아이템 할인을 알 수
+없으면 필드를 생략합니다.
+
 `getProducts`는 검색이 아니라 카탈로그 조회입니다. `searchFilter`는 `productId`(단건·복수 id)·
 `state`·`createdAt`을 받습니다. 받는 키는 `getProductsOptions.fieldConfigs["searchFilter.key"]`의
 enum `allowedValues`로 광고하고, 그 밖의 키는 거부하며 `name`은 받지 않습니다. `since`에는 이전
