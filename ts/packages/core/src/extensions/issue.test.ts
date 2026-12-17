@@ -58,6 +58,8 @@ describe("Issue v1", () => {
       "extension.issue.core.createComment",
       "extension.issue.core.createIssue",
       "extension.issue.core.getCreateSchema",
+      "extension.issue.core.getUpdateSchema",
+      "extension.issue.core.updateIssue",
     ]);
     expect(schemas.IssueExecuteIssueTransitionOutputSchema.parse({ issue })).toEqual({ issue });
     expect(
