@@ -39,6 +39,17 @@ the same `CommerceProduct` shape as `getProducts`. Join `products[].id` to `orde
 and `products[].variants[].id` to `items[].variantId`. Include each product once. The field is
 optional: omit it when the app cannot read products together with orders.
 
+An order may carry `claimability` for constraints that apply to the whole order. Set
+`claimability.partialCancelable` to `false` when the order can only be canceled as a whole (for
+example, an unpaid order whose mall cancels only when every item is requested), and put the reason
+a manager sees in `nonPartialCancelableReason`. Leave `partialCancelable` unset when the app does
+not judge it; an unset value and `false` mean different things. Per-item constraints stay in
+`items[].claimability`.
+
+An `allowedValues` entry in an action's `fieldConfigs` may set `descriptionRequired: true`. It means
+that choosing this value makes the paired detail input required: for `reason.type`, that is
+`reason.description`. Omit it for values whose detail input stays optional.
+
 `getProducts` is a catalog read, not a search. Its `searchFilter` accepts `productId` (one id or
 several), `state`, and `createdAt`; advertise the keys you accept as the enum `allowedValues` of
 `getProductsOptions.fieldConfigs["searchFilter.key"]`, reject any other key, and do not accept

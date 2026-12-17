@@ -17,6 +17,7 @@ import type {
   CommerceExchangeableItem as ProtoCommerceExchangeableItem,
   CommerceExchangeableVariant as ProtoCommerceExchangeableVariant,
   CommerceOrderBundleItem as ProtoCommerceOrderBundleItem,
+  CommerceOrderClaimability as ProtoCommerceOrderClaimability,
   CommerceVariantOption as ProtoCommerceVariantOption,
   CommerceGetOrdersInput as ProtoCommerceGetOrdersInput,
   CommerceGetOrdersOutput as ProtoCommerceGetOrdersOutput,
@@ -140,6 +141,18 @@ export type CommerceOrderItem = ProtoBacked<
   ProtoCommerceOrderItem
 >;
 
+// 주문 단위로만 판정되는 클레임 가능 여부. 상품 단위 판정은 items[].claimability 다.
+export const CommerceOrderClaimabilitySchema = z.object({
+  // false 면 일부 상품만 취소할 수 없고 주문 전체만 취소할 수 있다. 없으면 앱이 판정하지 않았다는 뜻이다.
+  partialCancelable: z.boolean().optional(),
+  // partialCancelable 이 false 일 때 매니저에게 보일 사유.
+  nonPartialCancelableReason: z.string().optional(),
+});
+export type CommerceOrderClaimability = ProtoBacked<
+  z.infer<typeof CommerceOrderClaimabilitySchema>,
+  ProtoCommerceOrderClaimability
+>;
+
 export const CommerceOrderSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -182,6 +195,7 @@ export const CommerceOrderSchema = z.object({
   // 몰이 주문에 붙인 태그. ALF 워크플로가 주문 단위 분기 조건으로 쓴다. 상품 태그는
   // CommerceProductSchema.tags 로 따로 나간다.
   tags: z.array(z.string()).optional(),
+  claimability: CommerceOrderClaimabilitySchema.optional(),
 });
 export type CommerceOrder = ProtoBacked<z.infer<typeof CommerceOrderSchema>, ProtoCommerceOrder>;
 
