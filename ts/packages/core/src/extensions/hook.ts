@@ -8,6 +8,7 @@ import type {
   HookTeamChatMessageCreatedResult as ProtoTeamChatMessageCreatedHookResult,
   HookUserChatOpenedInput as ProtoUserChatOpenedHookInput,
   HookUserChatOpenedResult as ProtoUserChatOpenedHookResult,
+  HookWebhookBodyRef as ProtoWebhookBodyRef,
   HookWebhookConfig as ProtoWebhookConfig,
   HookWebhookResponse as ProtoWebhookResponse,
   OAuthFlowHookInput as ProtoOAuthFlowHookInput,
@@ -57,7 +58,7 @@ export const OAuthFlowHookInputSchema = z
   .object({
     flowId: z.string().min(1).max(255),
     resumeUrl: HTTPSRedirectURLSchema,
-    expiresAt: z.string().datetime({ offset: true }),
+    expiresAt: z.iso.datetime({ offset: true }),
   })
   .strict();
 
@@ -97,6 +98,27 @@ const WebhookEndpointTokenSchema = z
 
 export const WebhookExecutionScopeSchema = z.enum(["app", "manager"]);
 
+/**
+ * How AppStore passes a webhook body it stored instead of queueing.
+ * `body` (default) keeps `request.body` and `request.rawBodyBase64`; `reference`
+ * sends `request.bodyRef` and the app reads the body with `getWebhookBody`.
+ */
+export const WebhookBodyDeliverySchema = z.enum(["body", "reference"]);
+
+/**
+ * `request.bodyRef` of a `webhook.received` Function input registered with
+ * `bodyDelivery: "reference"`. It replaces `request.body` and `request.rawBodyBase64`.
+ */
+export const WebhookBodyRefSchema = z
+  .object({
+    size: z.number().int().min(0),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    contentType: z.string().optional(),
+  })
+  .strict();
+
+export type WebhookBodyRef = ProtoBacked<z.infer<typeof WebhookBodyRefSchema>, ProtoWebhookBodyRef>;
+
 export const UserChatOpenKindSchema = z.enum(["first_open", "reopen"]);
 
 export type UserChatOpenKind = ProtoBacked<
@@ -128,7 +150,7 @@ export const UserChatOpenedHookInputSchema = z
     openKind: UserChatOpenKindSchema,
     actorKind: UserChatOpenedActorKindSchema,
     triggerMessageId: UserChatOpenedIdentifierSchema.optional(),
-    occurredAt: z.string().datetime({ offset: true }),
+    occurredAt: z.iso.datetime({ offset: true }),
     version: UserChatOpenedVersionSchema,
   })
   .strict();
@@ -176,7 +198,7 @@ export const TeamChatMessageCreatedHookInputSchema = z
     channelId: TeamChatMessageCreatedIdentifierSchema,
     groupId: TeamChatMessageCreatedIdentifierSchema,
     messageId: TeamChatMessageCreatedIdentifierSchema,
-    occurredAt: z.string().datetime({ offset: true }),
+    occurredAt: z.iso.datetime({ offset: true }),
     sourceAppId: TeamChatMessageCreatedIdentifierSchema.optional(),
     snapshot: TeamChatMessageCreatedSnapshotSchema,
   })
@@ -265,7 +287,7 @@ export const WebhookResponseSchema = z
         : raw;
       if (parameters.has(name) && parameters.get(name) !== value) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           path: ["contentType"],
           message: "Conflicting MIME parameters",
         });
@@ -274,7 +296,7 @@ export const WebhookResponseSchema = z
     }
     if (new TextEncoder().encode(response.body ?? "").length > 64 * 1024) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["body"],
         message: "Body must be at most 64 KiB",
       });
@@ -291,6 +313,7 @@ const AppWebhookConfigSchema = z
     endpointToken: WebhookEndpointTokenSchema,
     response: WebhookResponseSchema.optional(),
     executionScope: z.literal("app").optional(),
+    bodyDelivery: WebhookBodyDeliverySchema.optional(),
   })
   .strict();
 
@@ -298,6 +321,7 @@ const ManagerWebhookConfigSchema = z
   .object({
     executionScope: z.literal("manager"),
     response: WebhookResponseSchema.optional(),
+    bodyDelivery: WebhookBodyDeliverySchema.optional(),
   })
   .strict();
 
@@ -309,6 +333,21 @@ const BaseHookConfigSchema = z.object({
   actionFunctionName: HookActionFunctionNameSchema,
   systemVersion: HookSystemVersionSchema.optional(),
 });
+
+/**
+ * Persisted field names of the single channel Config that AppStore passes to an
+ * `app.uninstalled` hook as `context.config`. Omit or leave empty to opt out.
+ */
+const IncludeConfigFieldsSchema = z
+  .array(
+    z
+      .string()
+      .min(1)
+      .max(255)
+      .refine((v) => v.trim() === v, "Field name must not have leading or trailing whitespace")
+  )
+  .max(32)
+  .refine((keys) => new Set(keys).size === keys.length, "Field names must be unique");
 
 /**
  * Hook metadata schema returned from extension.hook.metadata.getHooks.
@@ -324,6 +363,7 @@ export const HookConfigSchema = z.discriminatedUnion("type", [
   }).strict(),
   BaseHookConfigSchema.extend({
     type: z.literal("app.uninstalled"),
+    includeConfigFields: IncludeConfigFieldsSchema.optional(),
   }).strict(),
   BaseHookConfigSchema.extend({
     type: z.literal("command.toggle"),
@@ -395,7 +435,7 @@ export const GetHooksOutputSchema = z.object({
       const key = `${hook.type}:${hook.authScope ?? ""}`;
       if (seen.has(key)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           path: [index],
           message: "Duplicate OAuth hook type and authScope",
         });

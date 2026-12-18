@@ -33,6 +33,20 @@ err := app.Use(commerce.Extension().
 
 주소·결제·이행·클레임에는 SDK가 export하는 값 타입을 재사용합니다.
 
+`getOrders`는 주문 아이템이 가리키는 카탈로그 상품을 `products`로 함께 돌려줄 수 있습니다. 모양은
+`getProducts`와 같은 `CommerceProduct`입니다. `products[].id`와 `orders[].items[].productId`,
+`products[].variants[].id`와 `items[].variantId`를 맞춰 조인합니다. 같은 상품은 한 번만 싣습니다. 선택
+필드이므로 주문과 함께 상품을 읽지 못하는 앱은 생략합니다.
+
+주문 아이템은 `discountAmount`를 실을 수 있습니다. 그 줄의 할인 총액으로, `amount` × `quantity`에서
+빠진 금액입니다. 단가가 아닙니다(`amount`는 할인 전 단가입니다). 상품 할인·상품 쿠폰처럼 아이템에
+귀속되는 할인만 셉니다. 회원 등급·적립금·예치금 같은 주문 단위 할인은 뺍니다. 아이템 합계는 보통
+`payment.discountAmount` 이하지만 취소·반품 뒤에는 넘을 수 있습니다(환불로 주문 할인은 줄어도 품목
+값은 원래대로 남습니다). 불변식으로 기대하지 마세요. 아이템 값은 `payment.discountAmount`에 이미
+포함돼 있으므로 둘을 더하지 않습니다. 할인 적용 단가만 `amount`로 낼 수 있는 앱은 할인을 두 번 빼지
+않도록 `discountAmount`를 생략합니다. 할인이 없다고 확정되면 `0`을 넣고, 앱이 아이템
+할인을 알 수 없으면 필드를 생략합니다.
+
 `getProducts`는 검색이 아니라 카탈로그 조회입니다. `searchFilter`는 `productId`(단건·복수 id)·
 `state`·`createdAt`을 받습니다. 받는 키는 `getProductsOptions.fieldConfigs["searchFilter.key"]`의
 enum `allowedValues`로 광고하고, 그 밖의 키는 거부하며 `name`은 받지 않습니다. `since`에는 이전
@@ -49,6 +63,10 @@ enum `allowedValues`로 광고하고, 그 밖의 키는 거부하며 `name`은 �
 버전에서는 주문의 `items[]`·`bundleItems[]`에 대응 필드가 없습니다. `variants[].sku`는 몰의 품목 재고 코드
 그대로입니다 — 몰의 sku 자체가 판매자 입력값이면(Shopify) 그대로 싣고, 몰이 sku와 별도로 판매자 품목 코드
 입력란을 두는 경우(카페24 "자체 품목코드")에는 그 값의 자리가 아직 없으므로 `variants[].sku`에 넣지 않습니다.
+
+`stockQuantity`는 상품 전체의 판매 가능한 재고 수량입니다. 실제 수량을 확인한 경우에만 싣고, 알 수 없거나 재고를 관리하지 않으면 비웁니다. 공급자가 임의로 채운 값도 제외합니다. `0`은 품절입니다. 옵션 재고를 대신하거나 가상의 variant를 만드는 필드가 아닙니다. variant가 없으면 양수인 상품 재고로 판매 가능 여부를 판단할 수 있고, variant가 있으면 옵션 재고도 판매 가능해야 합니다. 상품 재고가 `0`이면 판매 불가입니다.
+
+`variants[].useInventory`는 재고 관리 여부입니다. `false`면 수량 개념이 없으므로 `variants[].stockQuantity`를 비웁니다. `variants[].availableForSale`은 그 품목을 지금 팔 수 있는지를 품목 진열·판매 여부와 품절 조건까지 반영해 알려 줍니다. 품절표시를 쓰지 않아 0개여도 팔 수 있는 품목처럼 수량만으로는 알 수 없는 경우를 구별합니다. 품목 단위 값이므로 상품 단위 진열·판매는 `state`로 판단하며, `state`가 `inactive`면 이 값과 상관없이 판매할 수 없습니다. 두 필드 모두 알 수 없으면 비웁니다.
 
 ## TypeScript
 

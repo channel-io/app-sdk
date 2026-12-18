@@ -1,3 +1,5 @@
+import type { SigningKeyOverlap } from "../signing-key.js";
+
 export const DataSourceErrorCode = {
   Unspecified: 0,
   Unavailable: 1,
@@ -183,6 +185,15 @@ export type DataSourceSigningKeyResolver = (
   identity: DataSourceAccessTokenIdentity
 ) => string | Promise<string>;
 
+export interface DataSourceSigningKeys {
+  primary: string;
+  overlap?: SigningKeyOverlap;
+}
+
+export type DataSourceSigningKeysResolver = (
+  identity: DataSourceAccessTokenIdentity
+) => DataSourceSigningKeys | Promise<DataSourceSigningKeys>;
+
 export interface ExecuteQueryContext {
   metadata: Record<string, DataSourceMetadataValue[]>;
   route?: string;
@@ -226,6 +237,10 @@ export interface DataSourceGrpcOptions {
   allowedSources?: string[];
   signingKey?: string;
   signingKeyResolver?: DataSourceSigningKeyResolver;
+  signingKeyOverlap?: SigningKeyOverlap;
+  /** Takes precedence over static keys and signingKeyResolver. */
+  signingKeysResolver?: DataSourceSigningKeysResolver;
   accessTokenValidator?: DataSourceAccessTokenValidator;
+  /** Require authentication for queries. Configure a signing key, resolver, or accessTokenValidator. */
   requireAccessToken?: boolean;
 }

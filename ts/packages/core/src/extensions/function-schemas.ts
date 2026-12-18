@@ -1,4 +1,14 @@
 import {
+  IssueCreateCommentInputSchema,
+  IssueCreateCommentOutputSchema,
+  IssueGetCreateSchemaInputSchema,
+  IssueGetCreateSchemaOutputSchema,
+  IssueCreateIssueInputSchema,
+  IssueCreateIssueOutputSchema,
+  IssueSubscriptionStartInputSchema,
+  IssueSubscriptionStartOutputSchema,
+  IssueSubscriptionStopInputSchema,
+  IssueSubscriptionStopOutputSchema,
   IssueSearchIssuesInputSchema,
   IssueSearchIssuesOutputSchema,
   IssueGetIssueInputSchema,
@@ -67,6 +77,8 @@ import {
   CredentialValidationInputSchema,
   CredentialValidationResultSchema,
   OAuthConfigSchema,
+  ResolveAuthConfigInputSchema,
+  ResolveAuthConfigOutputSchema,
 } from "./oauth.js";
 import {
   AddressSchema,
@@ -90,6 +102,8 @@ import {
   CommerceGetOrdersOutputSchema,
   CommerceGetProductsInputSchema,
   CommerceGetProductsOutputSchema,
+  CommerceSearchProductInputSchema,
+  CommerceSearchProductOutputSchema,
   CommerceResultSchema,
   CommerceAcceptReturnOrderInputSchema,
   CommerceReturnOrderInputSchema,
@@ -139,7 +153,7 @@ import { zodToJsonSchema } from "../utils/zod-to-json-schema.js";
 import type { FunctionSchema } from "../types/function.js";
 
 const EmptyInputSchema = z.object({});
-const JsonObjectSchema = z.object({}).passthrough();
+const JsonObjectSchema = z.object({}).loose();
 const JsonValueSchema = z.unknown();
 
 const AlfTaskGetTasksInputSchema = z.object({
@@ -209,7 +223,7 @@ const CommandAutoCompleteArgumentSchema = z.object({
 
 const CommandTriggerSchema = z.object({
   type: z.string().optional(),
-  attributes: z.record(z.string()).optional(),
+  attributes: z.record(z.string(), z.string()).optional(),
 });
 
 const CommandGetSuggestionsInputSchema = z.object({
@@ -415,6 +429,11 @@ export const extensionFunctionSchemaDefinitions: FunctionSchemaDefinition[] = [
     output: CommerceGetProductsOutputSchema,
   },
   {
+    name: "extension.commerce.product.searchProduct",
+    input: CommerceSearchProductInputSchema,
+    output: CommerceSearchProductOutputSchema,
+  },
+  {
     name: "extension.config.metadata.getConfigSchema",
     input: EmptyInputSchema,
     output: GetConfigSchemaOutputSchema,
@@ -460,9 +479,24 @@ export const extensionFunctionSchemaDefinitions: FunctionSchemaDefinition[] = [
     output: GetHooksOutputSchema,
   },
   {
+    name: "extension.issue.core.createComment",
+    input: IssueCreateCommentInputSchema,
+    output: IssueCreateCommentOutputSchema,
+  },
+  {
+    name: "extension.issue.core.createIssue",
+    input: IssueCreateIssueInputSchema,
+    output: IssueCreateIssueOutputSchema,
+  },
+  {
     name: "extension.issue.core.executeIssueTransition",
     input: IssueExecuteIssueTransitionInputSchema,
     output: IssueExecuteIssueTransitionOutputSchema,
+  },
+  {
+    name: "extension.issue.core.getCreateSchema",
+    input: IssueGetCreateSchemaInputSchema,
+    output: IssueGetCreateSchemaOutputSchema,
   },
   {
     name: "extension.issue.core.getIssue",
@@ -483,6 +517,16 @@ export const extensionFunctionSchemaDefinitions: FunctionSchemaDefinition[] = [
     name: "extension.issue.core.searchIssues",
     input: IssueSearchIssuesInputSchema,
     output: IssueSearchIssuesOutputSchema,
+  },
+  {
+    name: "extension.issue.subscription.start",
+    input: IssueSubscriptionStartInputSchema,
+    output: IssueSubscriptionStartOutputSchema,
+  },
+  {
+    name: "extension.issue.subscription.stop",
+    input: IssueSubscriptionStopInputSchema,
+    output: IssueSubscriptionStopOutputSchema,
   },
   {
     name: "extension.mailRelay.inbound.onMailReceived",
@@ -553,6 +597,11 @@ export const extensionFunctionSchemaDefinitions: FunctionSchemaDefinition[] = [
     name: "extension.notebook.core.getNotebooks",
     input: EmptyInputSchema,
     output: GetNotebooksResponseSchema,
+  },
+  {
+    name: "extension.oauth.connection.resolveAuthConfig",
+    input: ResolveAuthConfigInputSchema,
+    output: ResolveAuthConfigOutputSchema,
   },
   {
     name: "extension.oauth.metadata.getAuthConfig",

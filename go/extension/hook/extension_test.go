@@ -2,6 +2,7 @@ package hook
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -231,6 +232,47 @@ func TestOAuthResultValidation(t *testing.T) {
 	} {
 		if ValidateOAuthFlowHookResult(result) == nil {
 			t.Fatalf("accepted invalid action: %v", result)
+		}
+	}
+}
+
+func TestIncludeConfigFields(t *testing.T) {
+	uninstalled := func(fields []string) *Config {
+		return &Config{Type: TypeAppUninstalled, ActionFunctionName: "hooks.app.uninstalled", IncludeConfigFields: fields}
+	}
+	many := func(n int) []string {
+		fields := make([]string, n)
+		for i := range fields {
+			fields[i] = fmt.Sprintf("field%d", i)
+		}
+		return fields
+	}
+	for _, fields := range [][]string{nil, {}, {"apiKey"}, {"apiKey", "botToken"}, {strings.Repeat("k", 255)}, many(32)} {
+		result, err := StaticHooks(uninstalled(fields))(context.Background(), appsdk.Context{}, &GetHooksRequest{})
+		if err != nil {
+			t.Fatalf("includeConfigFields %q: %v", fields, err)
+		}
+		encoded, err := protojson.Marshal(result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(fields) > 0 && !strings.Contains(string(encoded), `"includeConfigFields":[`) {
+			t.Fatalf("includeConfigFields is not serialized as camelCase: %s", encoded)
+		}
+	}
+	for _, fields := range [][]string{{""}, {" apiKey"}, {"apiKey "}, {"\tapiKey"}, {strings.Repeat("k", 256)}, many(33), {"apiKey", "apiKey"}} {
+		if _, err := StaticHooks(uninstalled(fields))(context.Background(), appsdk.Context{}, &GetHooksRequest{}); err == nil {
+			t.Fatalf("accepted invalid includeConfigFields %q", fields)
+		}
+	}
+	for _, kind := range []string{TypeAppInstalled, TypeConfigSaved, TypeConfigDeleted, TypeCommandToggle, TypeWidgetInstalled, TypeWidgetUninstalled, TypeWebhookReceived, TypeOAuthConnected, TypeOAuthDisconnected, TypeOAuthBeforeAuthorization, TypeOAuthAfterAuthorization, "userChat.opened", TypeTeamChatMessageCreated} {
+		config := &Config{Type: kind, ActionFunctionName: "hooks.handle"}
+		if _, err := StaticHooks(config)(context.Background(), appsdk.Context{}, &GetHooksRequest{}); err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		config.IncludeConfigFields = []string{"apiKey"}
+		if _, err := StaticHooks(config)(context.Background(), appsdk.Context{}, &GetHooksRequest{}); err == nil {
+			t.Fatalf("%s accepted includeConfigFields", kind)
 		}
 	}
 }

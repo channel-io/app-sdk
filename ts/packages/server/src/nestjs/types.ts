@@ -1,4 +1,5 @@
 import type { DynamicModule, Type, ForwardReference, InjectionToken } from "@nestjs/common";
+import type { SigningKeyOverlap } from "../signing-key.js";
 import type { TokenCacheStorage } from "../token/types.js";
 
 /**
@@ -57,10 +58,13 @@ export interface ChannelAppModuleOptions {
    * This should be the 64-character hex string from your app settings
    */
   signingKey?: string;
+  /** Temporarily verify with the old key after configuring the new signingKey. */
+  signingKeyOverlap?: SigningKeyOverlap;
   /**
-   * Skip signature verification (for development/testing only)
-   * WARNING: Never enable this in production!
-   * @default false
+   * Set to false to verify signatures on SDK Function HTTP routes. Enable Nest
+   * raw body capture and configure the app's signing key first.
+   * Omit to preserve the legacy HTTP route behavior. An explicitly installed
+   * SignatureGuard still verifies by default. Set to true only for local tests.
    */
   skipSignatureVerification?: boolean;
 }

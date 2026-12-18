@@ -67,7 +67,7 @@ describe("extension function schema parity fixture", () => {
     const names = extensionFunctionSchemaDefinitions.map((definition) => definition.name);
     const uniqueNames = new Set(names);
 
-    expect(names).toHaveLength(86);
+    expect(names).toHaveLength(93);
     expect(uniqueNames.size).toBe(names.length);
     expect([...names].sort()).toEqual(names);
   });
@@ -82,17 +82,17 @@ describe("extension function schema parity fixture", () => {
       alfTask: 1,
       apikey: 2,
       calendar: 6,
-      commerce: 9,
+      commerce: 10,
       command: 3,
       config: 2,
       customtab: 2,
       datasource: 4,
       hook: 1,
-      issue: 5,
+      issue: 10,
       mailRelay: 1,
       messaging: 12,
       notebook: 1,
-      oauth: 2,
+      oauth: 3,
       order: 7,
       polling: 3,
       store: 1,

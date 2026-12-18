@@ -345,6 +345,65 @@ describe("datasource query handlers", () => {
     }
   });
 
+  it("rejects a token-required datasource without a verifier at setup", () => {
+    expect(() =>
+      createDataSourceGrpcServer({ executeQuery: () => {} }, { requireAccessToken: true })
+    ).toThrow("requires a signing key or validator");
+  });
+
+  it("uses an expiring pair of datasource keys scoped to the resolved app", async () => {
+    const newKey = "ab".repeat(32);
+    const oldKey = "cd".repeat(32);
+    const overlap = { key: oldKey, expiresAt: new Date(Date.now() + 60_000) };
+    const request = {
+      session: { channelId: "channel-1" },
+      sourceId: "bigquery",
+      query: "select 1",
+    };
+    const metadataFor = (appId: string, signingKey: string) => {
+      const accessToken = signedJWT("auth-secret", { scope: [`app-${appId}`] });
+      const metadata = new grpc.Metadata();
+      metadata.set("x-access-token", accessToken);
+      metadata.set("x-signature", signDatasourceRequest(signingKey, request, accessToken));
+      return metadata;
+    };
+    const server = createDataSourceGrpcServer(
+      { executeQuery: (_request, sink) => sink.send({ result: { rowCount: 1 } }) },
+      {
+        signingKeysResolver: ({ appId }) => ({
+          primary: appId === "cafe24" ? newKey : "",
+          overlap,
+        }),
+      }
+    );
+    const client = createClient(await bind(server));
+    try {
+      await expect(
+        collectExecuteQuery(client, request, metadataFor("cafe24", oldKey))
+      ).resolves.toHaveLength(1);
+      const wrongApp = await collectExecuteQueryFailure(
+        client,
+        request,
+        metadataFor("other", oldKey)
+      );
+      expect(wrongApp.error.code).toBe(grpc.status.UNAUTHENTICATED);
+
+      overlap.expiresAt = new Date(0);
+      const retired = await collectExecuteQueryFailure(
+        client,
+        request,
+        metadataFor("cafe24", oldKey)
+      );
+      expect(retired.error.code).toBe(grpc.status.UNAUTHENTICATED);
+      await expect(
+        collectExecuteQuery(client, request, metadataFor("cafe24", newKey))
+      ).resolves.toHaveLength(1);
+    } finally {
+      client.close();
+      await forceShutdown(server);
+    }
+  });
+
   it("resolves datasource app identity from grpc metadata", () => {
     const metadata = new grpc.Metadata();
     metadata.set("x-channel-app-id", "app-fallback-id");

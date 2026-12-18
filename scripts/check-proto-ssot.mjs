@@ -47,13 +47,18 @@ const allowedTsHelperTypes = new Set([
   "MessagingPrebuiltProvider",
   "NotebookExtensionProvider",
   "OAuthProviderI18nMap",
+  // JSON scalar/object union carried by OAuthResolveAuthConfigOutput's google.protobuf.Value.
+  // Its containing DTO has proto-field parity; schemas/oauth.test.ts covers both wire variants.
+  "OAuthEndpoint",
   "StaticDataSourceMetadata",
   "StoreProfileProvider",
   "SuggestionTriggersProvider",
+  "SuggestionMetadataProvider",
 ]);
 const allowedTsHelperSchemas = new Set([
   "ConfigI18nMapSchema",
   "OAuthProviderI18nMapSchema",
+  "OAuthEndpointSchema",
 ]);
 
 const allowedGoHelpers = new Set([
@@ -273,6 +278,7 @@ function checkGoCoreDTOs() {
         "UserChat",
         "WebhookEndpointContext",
         "OAuthFlowContext",
+        "IssueSubscriptionContext",
         "Context",
         "FunctionRequest",
         "FunctionResponse",
@@ -315,6 +321,7 @@ function checkTypeScriptCoreDTOs() {
         ["UserChat", "ProtoUserChat"],
         ["WebhookEndpointContext", "ProtoWebhookEndpointContext"],
         ["OAuthFlowContext", "ProtoOAuthFlowContext"],
+        ["IssueSubscriptionContext", "ProtoIssueSubscriptionContext"],
         ["Context", "ProtoFunctionContext"],
         ["FunctionCallRequest", "ProtoFunctionRequest"],
         ["FunctionCallErrorResponse", "ProtoFunctionError"],

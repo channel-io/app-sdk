@@ -1,6 +1,7 @@
 import * as grpc from "@grpc/grpc-js";
 import protobuf from "protobufjs";
-import { parseJWTAccessTokenUnverified, verifyDataSourceSignature } from "./auth.js";
+import { activeOverlapKey, isRotationSigningKey, verifyBase64Signature } from "../signing-key.js";
+import { dataSourceSignaturePayload, parseJWTAccessTokenUnverified } from "./auth.js";
 import {
   DataSourceAccessTokenMetadataKey,
   DataSourceAppIdentityMetadataKeys,
@@ -11,6 +12,7 @@ import {
   type DataSourceError,
   type DataSourceAccessTokenIdentity,
   type DataSourceGrpcOptions,
+  type DataSourceSigningKeys,
   type DataSourceMetadataValue,
   type DataSourceServiceHandlers,
   type ExecuteQueryContext,
@@ -188,6 +190,9 @@ export function addDataSourceService(
   handlers: DataSourceServiceHandlers,
   options: DataSourceGrpcOptions = {}
 ): void {
+  if (options.requireAccessToken && !usesSignatures(options) && !options.accessTokenValidator) {
+    throw new Error("Datasource access token authentication requires a signing key or validator");
+  }
   const allowedSources = new Set(options.allowedSources ?? []);
   server.addService(DataSourceServiceDefinition, {
     ListTables: unaryHandler(handlers.listTables),
@@ -255,9 +260,9 @@ async function authenticateExecuteQuery(
   options: DataSourceGrpcOptions
 ): Promise<ExecuteQueryAuthResult> {
   const signingKey = options.signingKey?.trim();
+  const verifiesSignature = usesSignatures(options);
   const shouldAuthenticate =
-    Boolean(signingKey) ||
-    Boolean(options.signingKeyResolver) ||
+    verifiesSignature ||
     Boolean(options.accessTokenValidator) ||
     options.requireAccessToken === true;
   if (!shouldAuthenticate) {
@@ -270,28 +275,34 @@ async function authenticateExecuteQuery(
   }
   let identity: DataSourceAccessTokenIdentity | undefined;
   try {
-    if (signingKey || options.signingKeyResolver || !options.accessTokenValidator) {
+    if (verifiesSignature) {
       identity = parseJWTAccessTokenUnverified(accessToken);
     }
   } catch {
     return { context, error: new Error("invalid datasource access token") };
   }
 
-  const resolvedSigningKey = options.signingKeyResolver
-    ? (await options.signingKeyResolver(identity!)).trim()
-    : signingKey;
-  if (resolvedSigningKey) {
+  if (identity) {
+    let keys: DataSourceSigningKeys;
+    try {
+      keys = await resolveSigningKeys(options, identity, signingKey ?? "");
+      keys = { ...keys, primary: keys.primary.trim() };
+      if (!keys.primary || (keys.overlap && !isRotationSigningKey(keys.primary))) {
+        return { context, error: new Error("invalid datasource signing key") };
+      }
+    } catch {
+      return { context, error: new Error("invalid datasource signing key") };
+    }
     const signature = context.getMetadataText(DataSourceSignatureMetadataKey);
     if (!signature) {
       return { context, error: new Error("missing datasource signature") };
     }
+    const requestBytes = serializeMessage(messageTypes.ExecuteQueryRequest, request);
+    const payload = dataSourceSignaturePayload(requestBytes, accessToken);
+    const overlapKey = activeOverlapKey(keys.overlap);
     if (
-      !verifyDataSourceSignature(
-        signature,
-        resolvedSigningKey,
-        serializeMessage(messageTypes.ExecuteQueryRequest, request),
-        accessToken
-      )
+      !verifyBase64Signature(signature, keys.primary, payload) &&
+      !(overlapKey && verifyBase64Signature(signature, overlapKey, payload))
     ) {
       return { context, error: new Error("invalid datasource signature") };
     }
@@ -313,6 +324,30 @@ async function authenticateExecuteQuery(
       accessTokenIdentity: identity,
     },
   };
+}
+
+function usesSignatures(options: DataSourceGrpcOptions): boolean {
+  return (
+    Boolean(options.signingKey?.trim()) ||
+    options.signingKeyOverlap !== undefined ||
+    options.signingKeyResolver !== undefined ||
+    options.signingKeysResolver !== undefined
+  );
+}
+
+async function resolveSigningKeys(
+  options: DataSourceGrpcOptions,
+  identity: DataSourceAccessTokenIdentity,
+  staticSigningKey: string
+): Promise<DataSourceSigningKeys> {
+  if (options.signingKeysResolver) return options.signingKeysResolver(identity);
+  if (options.signingKeyResolver) {
+    // Do not authenticate a per-app identity with a shared fallback key.
+    return { primary: await options.signingKeyResolver(identity) };
+  }
+  return options.signingKeyOverlap
+    ? { primary: staticSigningKey, overlap: options.signingKeyOverlap }
+    : { primary: staticSigningKey };
 }
 
 export function createExecuteQueryContext(

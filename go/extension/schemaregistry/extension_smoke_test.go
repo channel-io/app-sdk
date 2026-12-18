@@ -38,12 +38,17 @@ type extensionSmokeSpec struct {
 }
 
 var extensionSmokeSpecs = []extensionSmokeSpec{
-	{name: issue.ExtensionName, systemVersion: issue.SystemVersion, functions: []string{issue.FunctionSearchIssues, issue.FunctionGetIssue, issue.FunctionGetIssues, issue.FunctionGetIssueTransitions, issue.FunctionExecuteIssueTransition}, build: func() appsdk.Extension {
-		return issue.Extension().SearchIssues(smokeZero[issue.SearchIssuesRequest, issue.SearchIssuesResponse]()).
+	{name: issue.ExtensionName, systemVersion: issue.SystemVersion, functions: []string{issue.FunctionGetCreateSchema, issue.FunctionCreateIssue, issue.FunctionCreateComment, issue.FunctionSearchIssues, issue.FunctionGetIssue, issue.FunctionGetIssues, issue.FunctionGetIssueTransitions, issue.FunctionExecuteIssueTransition, issue.FunctionStartSubscription, issue.FunctionStopSubscription}, build: func() appsdk.Extension {
+		return issue.Extension().GetCreateSchema(smokeZero[issue.GetCreateSchemaRequest, issue.GetCreateSchemaResponse]()).
+			CreateIssue(smokeZero[issue.CreateIssueRequest, issue.CreateIssueResponse]()).
+			CreateComment(smokeZero[issue.CreateCommentRequest, issue.CreateCommentResponse]()).
+			SearchIssues(smokeZero[issue.SearchIssuesRequest, issue.SearchIssuesResponse]()).
 			GetIssue(smokeZero[issue.GetIssueRequest, issue.GetIssueResponse]()).
 			GetIssues(smokeZero[issue.GetIssuesRequest, issue.GetIssuesResponse]()).
 			GetIssueTransitions(smokeZero[issue.GetIssueTransitionsRequest, issue.GetIssueTransitionsResponse]()).
-			ExecuteIssueTransition(smokeZero[issue.ExecuteIssueTransitionRequest, issue.ExecuteIssueTransitionResponse]())
+			ExecuteIssueTransition(smokeZero[issue.ExecuteIssueTransitionRequest, issue.ExecuteIssueTransitionResponse]()).
+			StartSubscription(smokeZero[issue.StartSubscriptionRequest, issue.StartSubscriptionResponse]()).
+			StopSubscription(smokeZero[issue.StopSubscriptionRequest, issue.StopSubscriptionResponse]())
 	}},
 	{
 		name:          alftask.ExtensionName,
@@ -103,6 +108,7 @@ var extensionSmokeSpecs = []extensionSmokeSpec{
 			commerce.FunctionGetExchangeableItems,
 			commerce.FunctionChangeShippingAddress,
 			commerce.FunctionGetProducts,
+			commerce.FunctionSearchProduct,
 		},
 		build: func() appsdk.Extension {
 			return commerce.Extension().
@@ -114,7 +120,8 @@ var extensionSmokeSpecs = []extensionSmokeSpec{
 				RequestExchangeOrder(smokeZero[commerce.ExchangeOrderInput, commerce.ActionResult]()).
 				GetExchangeableItems(smokeZero[commerce.GetExchangeableItemsInput, commerce.GetExchangeableItemsOutput]()).
 				ChangeShippingAddress(smokeZero[commerce.ChangeShippingAddressInput, commerce.ActionResult]()).
-				GetProducts(smokeZero[commerce.GetProductsInput, commerce.GetProductsOutput]())
+				GetProducts(smokeZero[commerce.GetProductsInput, commerce.GetProductsOutput]()).
+				SearchProduct(smokeZero[commerce.SearchProductInput, commerce.SearchProductOutput]())
 		},
 	},
 	{
@@ -234,11 +241,13 @@ var extensionSmokeSpecs = []extensionSmokeSpec{
 		name:          oauth.ExtensionName,
 		systemVersion: oauth.SystemVersion,
 		functions: []string{
+			oauth.FunctionResolveAuthConfig,
 			oauth.FunctionGetAuthConfig,
 			oauth.FunctionValidateCredentials,
 		},
 		build: func() appsdk.Extension {
 			return oauth.Extension().
+				ResolveAuthConfig(smokeZero[oauth.ResolveAuthConfigInput, oauth.ResolveAuthConfigOutput]()).
 				GetAuthConfig(smokeZero[oauth.GetAuthConfigRequest, oauth.AuthConfig]()).
 				ValidateCredentials(smokeZero[oauth.CredentialValidationInput, oauth.CredentialValidationResult]())
 		},

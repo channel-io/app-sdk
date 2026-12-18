@@ -440,6 +440,7 @@ message OAuthConfig {
   OAuthProvider oauth_provider = 3;
   // Caller scope only: use channel credentials when the manager has none. Defaults to true.
   optional bool allow_channel_fallback = 4;
+  OAuthConnectionConfig connection_config = 5;
 }
 
 message OAuthCredentialValidationInput {
@@ -691,6 +692,21 @@ message HookWebhookConfig {
   string execution_scope = 2;
   // Fixed HTTP acknowledgement after durable acceptance. Omit to retain 202.
   HookWebhookResponse response = 3;
+  // body (default) or reference. With reference, a body AppStore stored is sent as
+  // request.bodyRef and the app reads it with the getWebhookBody native function.
+  string body_delivery = 4;
+}
+
+// request.bodyRef of a webhook.received Function input registered with bodyDelivery
+// reference. It replaces request.body and request.rawBodyBase64; getWebhookBody returns
+// the body it describes.
+message HookWebhookBodyRef {
+  // Raw body bytes; at most the webhook endpoint's 1 MiB body limit.
+  int32 size = 1;
+  // Lowercase hex SHA-256 of the raw body.
+  string sha256 = 2;
+  // The request's Content-Type header; omitted when the request had none.
+  string content_type = 3;
 }
 
 message HookWebhookResponse {
@@ -713,6 +729,10 @@ message HookConfig {
   optional string auth_scope = 7;
   // Authorization flow hooks only.
   OAuthStepDisplay display = 8;
+  // app.uninstalled only: persisted field names of the single channel Config that
+  // AppStore passes as context.config. Up to 32 unique names, each 1-255 characters
+  // without leading or trailing whitespace. Omit or leave empty to opt out.
+  repeated string include_config_fields = 9;
 }
 
 // Optional OAuth flow hooks are ordinary app functions registered by getHooks.
@@ -744,6 +764,12 @@ message PollingPoller {
   int32 max_concurrency = 4;
   int32 rps = 5;
   string execution_scope = 6;
+  // Stable schedule identity. Defaults to function_name for legacy interval pollers.
+  string poller_id = 7;
+  // Five-field cron. Exactly one of interval_seconds and cron_expression.
+  string cron_expression = 8;
+  // Explicit IANA timezone (or UTC), required for cron.
+  string timezone = 9;
 }
 
 message PollingGetPollersInput {}
@@ -775,6 +801,8 @@ message SuggestionGetTriggersInput {}
 
 message SuggestionGetTriggersOutput {
   SuggestionTriggers triggers = 1;
+  // Optional localized benefit clause; the platform supplies installation framing.
+  map<string, string> benefit_text = 2;
 }
 
 message MailRelayHeader {
@@ -850,6 +878,8 @@ message StoreProfileLocalizedContent {
 message StoreGetProfileInput {}
 
 message StoreGetProfileOutput {
+  // Optional multilingual search terms; empty uses server-managed terms, then the app title.
+  repeated string search_keyword = 3;
   repeated string related_app_ids = 1;
   map<string, StoreProfileLocalizedContent> i18n_map = 2;
 }
@@ -1063,7 +1093,9 @@ message OrderPayment {
   // false 가 정상 값이라 optional 이다(위 금액 필드와 같은 이유).
   optional bool require_refund_bank_account = 8;
   double tax_amount = 9;
-  // discount_amount 는 아래 세 값의 합이다. 무엇으로 깎였는지 안내하려면 개별 값이 필요하다.
+  // discount_amount 는 주문에 적용된 전체 할인 합계다. 아래 세 값은 그중 무엇으로 깎였는지 안내하는
+  // 일부 내역이라, OrderPayment 안에 내역 필드가 없는 할인(상품별 할인·회원등급 할인 등)이 있으면 세 값의 합이
+  // discount_amount 보다 작다.
   // 금액 필드라 0 이 정상 값이고, 따라서 presence 가 필요하다.
   optional double point_amount = 10;
   optional double credit_amount = 11;
@@ -1268,7 +1300,8 @@ message CommerceOrderItem {
   string id = 1;
   string name = 2;
   string image_url = 3;
-  // 0 원 상품(사은품)이 정상이라 presence 가 필요하다.
+  // 할인 전 단가. 할인 적용 단가만 낼 수 있는 앱은 그 값을 여기 넣되 discount_amount 는 생략한다
+  // (할인을 두 번 빼지 않도록). 0 원 상품(사은품)이 정상이라 presence 가 필요하다.
   optional double amount = 4;
   double quantity = 5;
   string option = 6;
@@ -1326,6 +1359,13 @@ message CommerceOrderItem {
   // 판매자가 직접 매긴 상품 단위 자체 코드는 이 자리에도 sku 에도 넣지 않는다 — 상품 단위 자리는
   // CommerceProduct.seller_product_code 이고, 주문 항목 쪽 자리는 지금 계약에 없다.
   string product_code = 38;
+  // 이 상품 줄의 할인 총액. amount(할인 전 단가) × quantity 에서 빠진 금액이며 단가가 아니라 줄 합계다.
+  // 상품에 귀속되는 할인(상품 할인·상품 쿠폰 등)만 담고 주문 단위 할인(회원 등급·적립금·예치금)은 뺀다.
+  // 아이템 합계는 보통 payment.discount_amount 이하지만 취소·반품 뒤에는 넘을 수 있다(환불로 주문 할인은
+  // 줄어도 품목 값은 원래대로 남는다). 불변식으로 기대하지 않는다. payment.discount_amount 에 이미 포함된 값이라
+  // 둘을 더하지 않는다.
+  // 0(할인 없음 확정)과 생략(몰이 알 수 없음)은 다른 뜻이다.
+  optional double discount_amount = 39;
 }
 
 // 세트(번들) 상품의 구성품 한 줄. CommerceOrderItem 의 부분집합이라 이름·수량·금액 규약이 같다.
@@ -1399,6 +1439,12 @@ message CommerceGetOrdersInput {
 message CommerceGetOrdersOutput {
   repeated CommerceOrder orders = 1;
   string next = 2;
+  // orders 의 아이템이 가리키는 상품. 주문 아이템에 없는 상품 속성(tags·vendor·product_type·
+  // variants[].sku)을 getProducts 를 다시 부르지 않고 읽게 한다. products[].id 와
+  // orders[].items[].product_id 를 맞춰 조인하고, variant 는 products[].variants[].id 와
+  // items[].variant_id 로 조인한다. getProducts 와 같은 CommerceProduct 모양이다.
+  // 선택 필드다 — 상품을 함께 읽지 못하는 몰은 생략한다. 같은 상품은 한 번만 싣는다.
+  repeated CommerceProduct products = 3;
 }
 
 message CommerceAppCapabilities {
@@ -1532,6 +1578,70 @@ message CommerceChangeShippingAddressInput {
 
 // --- product group: 카탈로그 열람·ID 조회. 이름 검색은 받지 않는다 ---
 
+// Search keeps the established Cafe24 searchProducts JSON contract. It is not
+// the catalog getProducts contract: size, amount and quantity retain their names.
+message CommerceSearchProductInput {
+  string query = 1;
+  // JSON integer, intentionally not int32: oversized requests reach the core clamp.
+  optional double size = 2;
+  google.protobuf.Value search_filter = 3;
+  string since = 4;
+}
+
+message CommerceSearchProductOutput {
+  repeated CommerceSearchProduct products = 1;
+  string next = 2;
+}
+
+message CommerceSearchProduct {
+  string id = 1;
+  string name = 2;
+  string app_commerce_type = 3;
+  CommerceSearchProductImage default_image = 4;
+  repeated string images = 5;
+  optional double amount = 6;
+  optional double retail_amount = 7;
+  string currency = 8;
+  string state = 9;
+  string vendor = 10;
+  string product_type = 11;
+  repeated string categories = 12;
+  string summary = 13;
+  string description = 14;
+  string product_url = 15;
+  repeated string tags = 16;
+  optional double created_at = 17;
+  optional double updated_at = 18;
+  repeated CommerceSearchProductVariant variants = 19;
+}
+
+message CommerceSearchProductImage {
+  string bucket = 1;
+  string key = 2;
+  string id = 3;
+  string type = 4;
+  string name = 5;
+  string ext = 6;
+  optional double size = 7;
+  string content_type = 8;
+  optional double width = 9;
+  optional double height = 10;
+  optional bool animated = 11;
+}
+
+message CommerceSearchProductVariant {
+  string variant_id = 1;
+  optional double amount = 2;
+  optional double quantity = 3;
+  optional bool use_inventory = 4;
+  repeated CommerceSearchProductOption options = 5;
+}
+
+message CommerceSearchProductOption {
+  string name = 1;
+  string value = 2;
+}
+
 message CommerceGetProductsInput {
   // getOrders 와 같은 필터 표현. 안쪽 키는 protojson 이 변환하지 않는 데이터라 camelCase 그대로다 —
   // 공통 키는 productId(복수 id 조회 포함 — 커머스 필터 방언에서 any-of 는 $eq 에 복수 values 다)·
@@ -1592,6 +1702,10 @@ message CommerceProduct {
   // 지금 계약에는 getOrders 의 items[]·bundleItems[] 에 대응 필드가 없고, 몰이 sku 와 별도로 입력받는
   // 품목 단위 판매자 코드(카페24 "자체 품목코드")의 자리도 없다 — 그 값을 sku 에 넣지 않는다.
   string seller_product_code = 20;
+  // Observed sellable stock for the whole product. Omit when unknown or unmanaged;
+  // never copy an option-management sentinel or invent a variant. Zero means sold out.
+  // When variants are provided, their stock must also permit a sale.
+  optional double stock_quantity = 21;
 }
 
 message CommerceProductVariant {
@@ -1602,13 +1716,21 @@ message CommerceProductVariant {
   // 의도적으로 다르다 — 카탈로그 소비자가 원하는 값도, 앱이 들고 있는 값도 절대가다.
   // 0 원이 정상 값이라 presence 가 필요하다.
   optional double price = 2;
-  // 재고 수량. 재고를 관리하지 않으면 비운다 — 0(품절)과 미제공을 구별해야 해서 optional 이다.
+  // 재고 수량. 재고를 관리하지 않으면 비운다 — 0 과 미제공을 구별해야 해서 optional 이다. 수량만 나타내며,
+  // 품절표시를 쓰지 않으면 0 이어도 팔 수 있으므로 판매 가능 여부는 available_for_sale 로 본다.
   optional double stock_quantity = 3;
   repeated CommerceVariantOption options = 4;
   // 품목 단위 재고 코드. getOrders 의 items[].sku 와 같은 값이다. 몰의 sku 자체가 판매자 입력값이면
   // (Shopify) 그대로 싣는다. 몰이 sku 와 별도로 판매자 품목 코드 입력란을 두는 경우(카페24 "자체
   // 품목코드")에는 그 값을 여기에 넣지 않는다 — 지금 계약에 그 자리는 없다.
   string sku = 5;
+  // 재고 관리 여부. false 면 수량 개념이 없어 stock_quantity 를 비운다. 모르면 비운다 — false 와
+  // 미제공을 구별해야 해서 optional 이다. CommerceExchangeableVariant.use_inventory 와 같은 뜻이다.
+  optional bool use_inventory = 6;
+  // 이 품목을 지금 팔 수 있는지(품목 진열·판매 여부와 품절 조건을 반영). 품목 단위 값이다 — 상품 단위
+  // 진열·판매는 CommerceProduct.state 로 보며, state 가 inactive 면 이 값과 상관없이 팔 수 없다.
+  // 재고 수량만으로는 알 수 없는 경우(품절표시를 쓰지 않아 0개여도 판매 가능 등)를 구별한다. 모르면 비운다.
+  optional bool available_for_sale = 7;
 }
 
 message WmsShippingInfo {
@@ -1926,8 +2048,10 @@ message MessagingOnMediumMessageCreatedInput {
 message MessagingSendResult {
   string send_state = 1;
   string message = 2;
-  // Stable app-owned error code for a failed send. The runtime persists this
-  // value on the Channel message for getMediumMessageErrorReason lookups.
+  // Optional app-owned error code. Returning this field does not persist it
+  // on the Channel message. To report a final delivery failure, use patchMessage
+  // with mediumSyncState=MEDIUM_SYNC_STATE_FAILED and errorCode, including
+  // both fields in the update mask.
   optional int32 error_code = 3;
 }
 
@@ -2206,6 +2330,16 @@ message IssueError {
   string type = 1;
   string message = 2;
   optional int32 retry_after_ms = 3;
+  repeated IssueFieldError field_errors = 4;
+  IssueRecovery recovery = 5;
+}
+message IssueFieldError {
+  string key = 1;
+  string message = 2;
+}
+message IssueRecovery {
+  string source_issue_id = 1;
+  optional string external_url = 2;
 }
 message IssueTransitionField {
   string type = 1;
@@ -2259,6 +2393,85 @@ message IssueGetIssuesResult {
 message IssueGetIssuesOutput {
   repeated IssueGetIssuesResult results = 1;
 }
+// Optional Issue creation group; getCreateSchema and createIssue are registered together.
+message IssueCreateChoice {
+  string label = 1;
+  google.protobuf.Value value = 2;
+}
+message IssueCreateFieldValue {
+  string key = 1;
+  google.protobuf.Value value = 2;
+}
+message IssueCreateFormField {
+  string key = 1;
+  string label = 2;
+  optional bool required = 3;
+  optional bool read_only = 4;
+  google.protobuf.Value default_value = 5;
+  optional string description = 6;
+  string type = 7;
+  repeated IssueCreateChoice choices = 8;
+  optional double min = 9;
+  optional double max = 10;
+  optional int32 max_length = 11;
+  optional int32 max_items = 12;
+  optional string next = 13;
+  repeated string trigger_field_keys = 14;
+}
+message IssueCreateValues {
+  string container_id = 1;
+  optional string title = 2;
+  optional string description = 3;
+  optional string template_id = 4;
+  repeated IssueCreateFieldValue fields = 5;
+}
+message IssueCreateSelectedValues {
+  optional string container_id = 1;
+  optional string title = 2;
+  optional string description = 3;
+  optional string template_id = 4;
+  repeated IssueCreateFieldValue fields = 5;
+}
+message IssueCreateSchemaPage {
+  string key = 1;
+  string since = 2;
+}
+message IssueGetCreateSchemaInput {
+  IssueCreateSelectedValues selected = 1;
+  IssueCreateSchemaPage page = 2;
+}
+message IssueGetCreateSchemaOutput {
+  string availability = 1;
+  optional string account_ref = 2;
+  repeated IssueCreateFormField fields = 3;
+  optional string reason = 4;
+  optional string external_url = 5;
+}
+message IssueCreateIssueInput {
+  string container_id = 1;
+  optional string title = 2;
+  optional string description = 3;
+  optional string template_id = 4;
+  repeated IssueCreateFieldValue fields = 5;
+  string request_id = 6;
+  string account_ref = 7;
+  optional bool recovery_only = 8;
+}
+message IssueCreateIssueOutput {
+  ExternalIssue issue = 1;
+}
+// Optional independent Issue comment creation function.
+message IssueCreateCommentInput {
+  string issue_id = 1;
+  string body = 2;
+  string request_id = 3;
+  string account_ref = 4;
+  optional bool recovery_only = 5;
+}
+message IssueCreateCommentOutput {
+  string comment_id = 1;
+  optional string url = 2;
+}
 message IssueGetIssueTransitionsInput {
   string issue_id = 1;
 }
@@ -2289,4 +2502,53 @@ message OAuthAuthorizationRequestMapping {
   optional string scope_delimiter = 2;
   // Omit to disable PKCE. Only S256 is supported.
   optional string code_challenge_method = 3;
+}
+
+// Optional Issue subscription group; start and stop must be registered together.
+message IssueSubscriptionStartInput {
+  string subscription_id = 1;
+  string issue_id = 2;
+}
+message IssueSubscriptionStartOutput {
+  string status = 1;
+  ExternalIssue issue = 2;
+  string provider_tenant_id = 3;
+}
+message IssueSubscriptionStopInput {
+  string subscription_id = 1;
+}
+message IssueSubscriptionStopOutput {
+  bool stopped = 1;
+}
+
+message OAuthConfigBinding {
+  string scope = 1;
+  repeated string field_keys = 2;
+}
+
+message OAuthConnectionConfig {
+  string mode = 1;
+  OAuthConfigBinding config_binding = 2;
+}
+
+message OAuthConfigTarget {
+  string scope = 1;
+  string key = 2;
+  string revision = 3;
+}
+
+message OAuthResolveAuthConfigInput {
+  string attempt_id = 1;
+  string target_auth_scope = 2;
+  string requested_o_auth_key = 3 [json_name = "requestedOAuthKey"];
+  OAuthConfigTarget config_target = 4;
+}
+
+message OAuthResolveAuthConfigOutput {
+  // JSON string or {value: string, secret: true}; validated by the public schema.
+  google.protobuf.Value authorization_url = 1;
+  google.protobuf.Value token_url = 2;
+  google.protobuf.Value refresh_token_url = 3;
+  repeated string scopes = 4;
+  map<string, string> additional_params = 5;
 }

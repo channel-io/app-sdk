@@ -6,6 +6,7 @@ import {
   OAuthFlowHookInputSchema,
   OAuthFlowHookResultSchema,
   TeamChatMessageCreatedHookInputSchema,
+  WebhookBodyRefSchema,
   WebhookConfigSchema,
 } from "../../extensions/hook.js";
 
@@ -149,6 +150,61 @@ describe("HookConfigSchema", () => {
       }).success
     ).toBe(false);
   });
+
+  it("accepts includeConfigFields on app.uninstalled, including empty and omitted lists", () => {
+    const hook = { type: "app.uninstalled", actionFunctionName: "hooks.app.uninstalled" } as const;
+    for (const includeConfigFields of [
+      ["apiKey"],
+      ["apiKey", "botToken"],
+      [],
+      ["k".repeat(255)],
+      Array.from({ length: 32 }, (_, i) => `field${i}`),
+    ]) {
+      expect(HookConfigSchema.parse({ ...hook, includeConfigFields })).toEqual({
+        ...hook,
+        includeConfigFields,
+      });
+    }
+    expect(HookConfigSchema.parse(hook)).toEqual(hook);
+  });
+
+  it.each([
+    [""],
+    [" apiKey"],
+    ["apiKey "],
+    ["\tapiKey"],
+    ["k".repeat(256)],
+    Array.from({ length: 33 }, (_, i) => `field${i}`),
+    ["apiKey", "apiKey"],
+    null,
+    "apiKey",
+  ])("rejects app.uninstalled includeConfigFields %j", (includeConfigFields) => {
+    expect(
+      HookConfigSchema.safeParse({
+        type: "app.uninstalled",
+        actionFunctionName: "hooks.app.uninstalled",
+        includeConfigFields,
+      }).success
+    ).toBe(false);
+  });
+
+  it.each(HookTypeSchema.options.filter((type) => type !== "app.uninstalled"))(
+    "rejects includeConfigFields on %s hooks",
+    (type) => {
+      const hook = {
+        type,
+        actionFunctionName: "hooks.handle",
+        ...(type.startsWith("widget.") ? { targetId: "quick_actions" } : {}),
+        ...(type === "webhook.received"
+          ? { targetId: "provider.events", webhook: { endpointToken } }
+          : {}),
+      };
+      expect(HookConfigSchema.safeParse(hook).success).toBe(true);
+      expect(HookConfigSchema.safeParse({ ...hook, includeConfigFields: ["apiKey"] }).success).toBe(
+        false
+      );
+    }
+  );
   it.each(["oauth.connected", "oauth.disconnected"] as const)(
     "accepts %s lifecycle hooks with an action function and system version",
     (type) => {
@@ -348,6 +404,40 @@ describe("WebhookConfigSchema", () => {
     expect(WebhookConfigSchema.parse({ endpointToken: "a".repeat(128) })).toEqual({
       endpointToken: "a".repeat(128),
     });
+  });
+
+  it.each([{ endpointToken }, { executionScope: "manager" }])(
+    "accepts body or reference delivery in %j",
+    (scope) => {
+      for (const bodyDelivery of ["body", "reference"]) {
+        expect(WebhookConfigSchema.parse({ ...scope, bodyDelivery })).toEqual({
+          ...scope,
+          bodyDelivery,
+        });
+      }
+      expect(() => WebhookConfigSchema.parse({ ...scope, bodyDelivery: "stream" })).toThrow();
+    }
+  );
+});
+
+describe("WebhookBodyRefSchema", () => {
+  const sha256 = "a".repeat(64);
+
+  it("accepts the size, lowercase hex SHA-256 and optional content type", () => {
+    expect(WebhookBodyRefSchema.parse({ size: 450449, sha256 })).toEqual({ size: 450449, sha256 });
+    expect(
+      WebhookBodyRefSchema.parse({ size: 1, sha256, contentType: "application/json" })
+    ).toEqual({ size: 1, sha256, contentType: "application/json" });
+  });
+
+  it.each([
+    { size: -1, sha256 },
+    { size: 1.5, sha256 },
+    { size: 1, sha256: "A".repeat(64) },
+    { size: 1, sha256: "a".repeat(63) },
+    { size: 1, sha256, body: {} },
+  ])("rejects %j", (bodyRef) => {
+    expect(() => WebhookBodyRefSchema.parse(bodyRef)).toThrow();
   });
 });
 

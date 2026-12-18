@@ -25,18 +25,18 @@ function isZodErrorLike(error: unknown): error is ZodErrorLike {
   );
 }
 
-export function parseFunctionInputParams<T>(
+export function parseFunctionInputParams<Schema extends z.ZodType>(
   functionName: string,
-  inputSchema: z.ZodSchema<T>,
+  inputSchema: Schema,
   params: unknown
-): T {
+): z.output<Schema> {
   try {
     return isMessagingExtensionMethod(functionName)
       ? parseMessagingExtensionInputParams(inputSchema, params)
       : inputSchema.parse(params);
   } catch (error) {
     if (isZodErrorLike(error)) {
-      if (functionName.startsWith("extension.issue.core.")) {
+      if (functionName.startsWith("extension.issue.")) {
         const message = "Invalid Issue Extension input";
         throw new FunctionCallError(message, FunctionCallErrorCode.BadRequest, {
           type: "invalidInput",

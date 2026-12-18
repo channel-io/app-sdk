@@ -59,6 +59,11 @@ func WithSignature(signingKey string) Option {
 	return ginOption(sdkgin.WithSignature(signingKey))
 }
 
+// WithSignatureRotation accepts the old verification key until expiresAt.
+func WithSignatureRotation(newKey, oldKey string, expiresAt time.Time) Option {
+	return ginOption(sdkgin.WithSignatureRotation(newKey, oldKey, expiresAt))
+}
+
 func WithSignatureError(status int, body any) Option {
 	return ginOption(sdkgin.WithSignatureError(status, body))
 }

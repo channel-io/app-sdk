@@ -61,7 +61,8 @@ func TestRegisteredExtensionSchemasMatchCanonicalRegistry(t *testing.T) {
 		RequestCancelOrder(zero[commerce.CancelOrderInput, commerce.ActionResult]()).
 		RequestExchangeOrder(zero[commerce.ExchangeOrderInput, commerce.ActionResult]()).
 		RequestReturnOrder(zero[commerce.ReturnOrderInput, commerce.ActionResult]()).
-		GetProducts(zero[commerce.GetProductsInput, commerce.GetProductsOutput]()))
+		GetProducts(zero[commerce.GetProductsInput, commerce.GetProductsOutput]()).
+		SearchProduct(zero[commerce.SearchProductInput, commerce.SearchProductOutput]()))
 
 	use(t, app, config.Extension().
 		GetConfigSchema(zero[config.GetConfigSchemaRequest, config.GetConfigSchemaResponse]()).
@@ -81,11 +82,16 @@ func TestRegisteredExtensionSchemasMatchCanonicalRegistry(t *testing.T) {
 		GetHooks(zero[hook.GetHooksRequest, hook.GetHooksResponse]()))
 
 	use(t, app, issue.Extension().
+		CreateComment(zero[issue.CreateCommentRequest, issue.CreateCommentResponse]()).
+		CreateIssue(zero[issue.CreateIssueRequest, issue.CreateIssueResponse]()).
 		ExecuteIssueTransition(zero[issue.ExecuteIssueTransitionRequest, issue.ExecuteIssueTransitionResponse]()).
+		GetCreateSchema(zero[issue.GetCreateSchemaRequest, issue.GetCreateSchemaResponse]()).
 		GetIssue(zero[issue.GetIssueRequest, issue.GetIssueResponse]()).
 		GetIssueTransitions(zero[issue.GetIssueTransitionsRequest, issue.GetIssueTransitionsResponse]()).
 		GetIssues(zero[issue.GetIssuesRequest, issue.GetIssuesResponse]()).
-		SearchIssues(zero[issue.SearchIssuesRequest, issue.SearchIssuesResponse]()))
+		SearchIssues(zero[issue.SearchIssuesRequest, issue.SearchIssuesResponse]()).
+		StartSubscription(zero[issue.StartSubscriptionRequest, issue.StartSubscriptionResponse]()).
+		StopSubscription(zero[issue.StopSubscriptionRequest, issue.StopSubscriptionResponse]()))
 	use(t, app, mailrelay.Extension().
 		OnMailReceived(zero[mailrelay.InboundInput, mailrelay.InboundOutput]()))
 
@@ -107,6 +113,7 @@ func TestRegisteredExtensionSchemasMatchCanonicalRegistry(t *testing.T) {
 		GetNotebooks(zero[notebook.GetNotebooksRequest, notebook.GetNotebooksResponse]()))
 
 	use(t, app, oauth.Extension().
+		ResolveAuthConfig(zero[oauth.ResolveAuthConfigInput, oauth.ResolveAuthConfigOutput]()).
 		GetAuthConfig(zero[oauth.GetAuthConfigRequest, oauth.AuthConfig]()).
 		ValidateCredentials(zero[oauth.CredentialValidationInput, oauth.CredentialValidationResult]()))
 
@@ -160,8 +167,8 @@ func TestRegisteredExtensionSchemasMatchCanonicalRegistry(t *testing.T) {
 	got := app.Schemas()
 	want := schemaregistry.Schemas()
 
-	if len(got) != 86 {
-		t.Fatalf("expected 86 registered extension function schemas, got %d", len(got))
+	if len(got) != 93 {
+		t.Fatalf("expected 93 registered extension function schemas, got %d", len(got))
 	}
 	if !reflect.DeepEqual(got, want) {
 		for i := range got {

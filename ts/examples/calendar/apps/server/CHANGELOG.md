@@ -1,5 +1,121 @@
 # @calendar-example/server
 
+## 0.0.46
+
+### Patch Changes
+
+- Updated dependencies [17e1d57]
+  - @channel.io/app-sdk-core@0.48.0
+  - @channel.io/app-sdk-server@0.48.0
+
+## 0.0.45
+
+### Patch Changes
+
+- Updated dependencies [d9be0be]
+  - @channel.io/app-sdk-server@0.47.1
+  - @channel.io/app-sdk-core@0.47.1
+
+## 0.0.44
+
+### Patch Changes
+
+- Updated dependencies [9d69783]
+  - @channel.io/app-sdk-server@0.47.0
+  - @channel.io/app-sdk-core@0.47.0
+
+## 0.0.43
+
+### Patch Changes
+
+- Updated dependencies [07614a1]
+- Updated dependencies [c66d4f0]
+  - @channel.io/app-sdk-core@0.46.0
+  - @channel.io/app-sdk-server@0.46.0
+
+## 0.0.42
+
+### Patch Changes
+
+- Updated dependencies [7e7012a]
+  - @channel.io/app-sdk-core@0.45.0
+  - @channel.io/app-sdk-server@0.45.0
+
+## 0.0.41
+
+### Patch Changes
+
+- Updated dependencies [57d938f]
+  - @channel.io/app-sdk-core@0.44.0
+  - @channel.io/app-sdk-server@0.44.0
+
+## 0.0.40
+
+### Patch Changes
+
+- Updated dependencies [6314ed7]
+  - @channel.io/app-sdk-core@0.43.1
+  - @channel.io/app-sdk-server@0.43.1
+
+## 0.0.39
+
+### Patch Changes
+
+- Updated dependencies [301f0d1]
+- Updated dependencies [44edabe]
+  - @channel.io/app-sdk-core@0.43.0
+  - @channel.io/app-sdk-server@0.43.0
+
+## 0.0.38
+
+### Patch Changes
+
+- Updated dependencies [73b923f]
+  - @channel.io/app-sdk-core@0.42.0
+  - @channel.io/app-sdk-server@0.42.0
+
+## 0.0.37
+
+### Patch Changes
+
+- Updated dependencies [2997138]
+- Updated dependencies [8d667cf]
+  - @channel.io/app-sdk-core@0.41.0
+  - @channel.io/app-sdk-server@0.41.0
+
+## 0.0.36
+
+### Patch Changes
+
+- Updated dependencies [b241385]
+  - @channel.io/app-sdk-core@0.40.0
+  - @channel.io/app-sdk-server@0.40.0
+
+## 0.0.35
+
+### Patch Changes
+
+- Updated dependencies [13f39fa]
+  - @channel.io/app-sdk-core@0.39.0
+  - @channel.io/app-sdk-server@0.39.0
+
+## 0.0.34
+
+### Patch Changes
+
+- Updated dependencies [07dd59f]
+- Updated dependencies [e37d4e8]
+  - @channel.io/app-sdk-core@0.38.0
+  - @channel.io/app-sdk-server@0.38.0
+
+## 0.0.33
+
+### Patch Changes
+
+- Updated dependencies [f12175f]
+  - @channel.io/app-sdk-core@0.37.0
+  - @channel.io/app-sdk-server@0.37.0
+
 ## 0.0.32
 
 ### Patch Changes

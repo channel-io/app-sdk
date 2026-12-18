@@ -133,6 +133,18 @@ writer, and content fields from that `structpb.Struct`. Register
 `TypeTeamChatMessageCreated` through `StaticHooks` and keep the referenced
 action handler as an ordinary app Function.
 
+`TypeAppInstalled` and `TypeAppUninstalled` handlers receive `params` with
+`appId`, `channelId`, and `installationId`; older AppStore deployments omit
+`installationId`, so do not reject unknown or missing params fields. To receive
+fields of a single channel Config in `fnCtx.Config` on uninstall, register
+`&hook.Config{Type: hook.TypeAppUninstalled, ActionFunctionName: "...",
+IncludeConfigFields: []string{"apiKey"}}`. `GetHooks` and `StaticHooks` reject
+the field on other hook types, more than 32 names, duplicates, and names that
+are empty, longer than 255 characters, or padded with whitespace. AppStore
+additionally requires persisted fields of a channel Config without
+`supportsMultiple`, and omits `fnCtx.Config` when nothing was stored. See
+[Config for uninstall cleanup](../typescript/extensions/hook.md#config-for-uninstall-cleanup).
+
 Optional `TypeOAuthBeforeAuthorization` and `TypeOAuthAfterAuthorization` hooks
 also use ordinary app Functions. Declare `RedirectOrigins` as canonical HTTPS
 origins (an empty list permits only continuation), accept `OAuthFlowHookInput`,
@@ -177,7 +189,7 @@ app.Use(messaging.Extension().
     input *messaging.OnMediumMessageCreatedInput,
   ) (*messaging.OnMediumMessageCreatedOutput, error) {
     return &messaging.OnMediumMessageCreatedOutput{
-      SendResult: &messaging.SendResult{SendState: "sent"},
+      SendResult: &messaging.SendResult{SendState: "succeeded"},
     }, nil
   }),
 )
@@ -389,3 +401,28 @@ app.Use(mailrelay.Extension().OnMailReceived(handler.OnMailReceived))
 
 Deduplicate `sesMessageId` before side effects. Return `retryableFailure` only for temporary
 failures, and never log or return raw MIME, attachment data, relay tokens, or provider PII.
+
+## Issue creation
+
+Issue creation is an optional pair of `extension.issue.core.getCreateSchema` and
+`extension.issue.core.createIssue` functions. Use the Issue builder and its request and
+response types; existing read-only implementations do not need to register the pair.
+The shared contract, form validation, pagination, account binding, and recovery semantics
+are described in the [Issue extension reference](../typescript/extensions/issue.md).
+The SDK definitions alone do not enable platform routing.
+
+## Issue comment creation
+
+`extension.issue.core.createComment` is independently optional. Use the Issue builder's
+`CreateComment` with `CreateCommentRequest` and `CreateCommentResponse`. Authenticate the manager's personal account and
+authorize the stable target `issueId`; `accountRef` must exactly match the bound account.
+The body must be nonblank and at most 16,000 UTF-16 code units, without transformation.
+Use a dedicated lowercase UUIDv4 request ID per logical comment. Success returns a nonempty
+comment ID and optionally an absolute HTTPS URL.
+
+Durably deduplicate the same request and reject reuse with changed input. Recovery-only
+requests read a recorded result, including by a previously recorded provider comment ID;
+no record must not cause a new write. Do not resend a write whose outcome is unknown;
+recover the recorded result instead. Provider-specific behavior belongs in the adapter,
+not the wire contract. The SDK definition requires the corresponding platform function
+definition before invocation.

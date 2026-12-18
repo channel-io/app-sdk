@@ -63,6 +63,25 @@ appsdk.MustRegister(app, "example.hook.receive", handler.Receive)
 
 [Go Extension reference](../../../reference/go/EXTENSIONS.md) も参照してください。
 
+## App lifecycle params とアンインストール時の Config
+
+`app.installed` と `app.uninstalled` は `appId`、`channelId`、`installationId` を含む `params` を
+受け取ります。再インストールすると新しい `installationId` が発行されるため、以前のインストールから
+遅れて届いた `app.uninstalled` をこの値で区別します。以前の AppStore デプロイではこの値が含まれない
+ため任意の値として扱い、`params` を `.strict()` で検証しないでください。
+
+AppStore はアンインストール時にチャンネルの Config を削除します。チャンネル自身の認証情報で作成した
+外部リソースを片付ける必要がある場合は、`app.uninstalled` hook に `includeConfigFields: ["apiKey"]`
+で必要なフィールドを opt-in します。このフィールドは `app.uninstalled` でのみ使え、重複のない名前を
+最大 32 個まで指定し、各名前は前後の空白がない 1-255 文字にします。省略するか `[]` で登録すると
+opt-in しません。AppStore は単一のチャンネル Config（`configScope: "channel"` で
+`supportsMultiple: true` ではないもの）の永続（non-transient）フィールドにのみこれを許可し、削除直前の
+値を `context.config` で渡します。保存された値がない場合は `context.config` が含まれないため、その
+場合も処理してください。AppStore のサポートがデプロイされてからこのフィールドを登録し、
+`context.config` がある場合とない場合のアンインストール handler を両方テストしてください。詳細は
+[アンインストール時の Config](../../../reference/typescript/extensions/hook.md#config-for-uninstall-cleanup)
+を参照してください。
+
 ## Webhook の固定受付レスポンス
 
 app scope と manager scope の両方で任意の `webhook.response` を設定できます。
@@ -76,3 +95,17 @@ app scope と manager scope の両方で任意の `webhook.response` を設定�
 引き続き使用します。XML 入力は既存の `rawBodyBase64` で受け取れます。
 migration と全プラットフォームサーバーのデプロイ後に新しい SDK 設定を使用してください。
 XML・空の本文・設定解除は [固定応答の例](../../../reference/typescript/extensions/hook.md#fixed-acknowledgement-response) を参照してください。
+
+## 大きな webhook 本文を参照で受け取る
+
+アプリサーバーがリクエストサイズを制限する場合は `webhook.bodyDelivery: "reference"` を
+指定します。インラインの JSON webhook は、元の本文が約 450 KB を超えるとリクエストが 1 MiB を超えます。この設定では、App Store が保管した本文を
+`request.body` と `request.rawBodyBase64` の代わりに `request.bodyRef`（`size`、`sha256`、
+任意の `contentType`）で送ります。保管しなかった delivery は引き続きインラインで届くため、
+両方の形を処理してください。本文は `NativeFunctionClient.getWebhookBody({ targetId, deliveryId }, appToken)`
+で読み、`size` と `sha256` が `bodyRef` と一致することを確認してから provider の署名を検証します。
+保管した本文は受信 14 日後に削除されます。アプリのロールには既定の権限である `getWebhookBody` が
+必要です。他のアプリの delivery、保管されなかった本文、保管期限切れの本文はいずれも NotFound です。
+App Store の migration とサーバーを先にデプロイしてからこのオプションで再登録し、オプションを使わない
+アプリは再登録不要です。インライン入力と参照入力の両方をテストしてください。
+詳細は [参照受け取りのリファレンス](../../../reference/typescript/extensions/hook.md#large-bodies-by-reference) を参照してください。

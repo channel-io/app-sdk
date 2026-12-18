@@ -467,6 +467,7 @@ export const OAuthConfigProtoSchema = z.object({
   authScope: z.string().optional(),
   oauthProvider: z.lazy(() => OAuthProviderProtoSchema).optional(),
   allowChannelFallback: z.boolean().optional(),
+  connectionConfig: z.lazy(() => OAuthConnectionConfigProtoSchema).optional(),
 }) satisfies z.ZodType<pb.OAuthConfig>;
 export type OAuthConfigProto = z.infer<typeof OAuthConfigProtoSchema>;
 
@@ -761,8 +762,16 @@ export const HookWebhookConfigProtoSchema = z.object({
   endpointToken: z.string().optional(),
   executionScope: z.string().optional(),
   response: z.lazy(() => HookWebhookResponseProtoSchema).optional(),
+  bodyDelivery: z.string().optional(),
 }) satisfies z.ZodType<pb.HookWebhookConfig>;
 export type HookWebhookConfigProto = z.infer<typeof HookWebhookConfigProtoSchema>;
+
+export const HookWebhookBodyRefProtoSchema = z.object({
+  size: z.number().int().optional(),
+  sha256: z.string().optional(),
+  contentType: z.string().optional(),
+}) satisfies z.ZodType<pb.HookWebhookBodyRef>;
+export type HookWebhookBodyRefProto = z.infer<typeof HookWebhookBodyRefProtoSchema>;
 
 export const HookWebhookResponseProtoSchema = z.object({
   statusCode: z.number().int().optional(),
@@ -780,6 +789,7 @@ export const HookConfigProtoSchema = z.object({
   redirectOrigins: z.array(z.string()).optional(),
   authScope: z.string().optional(),
   display: z.lazy(() => OAuthStepDisplayProtoSchema).optional(),
+  includeConfigFields: z.array(z.string()).optional(),
 }) satisfies z.ZodType<pb.HookConfig>;
 export type HookConfigProto = z.infer<typeof HookConfigProtoSchema>;
 
@@ -812,6 +822,9 @@ export const PollingPollerProtoSchema = z.object({
   maxConcurrency: z.number().int().optional(),
   rps: z.number().int().optional(),
   executionScope: z.string().optional(),
+  pollerId: z.string().optional(),
+  cronExpression: z.string().optional(),
+  timezone: z.string().optional(),
 }) satisfies z.ZodType<pb.PollingPoller>;
 export type PollingPollerProto = z.infer<typeof PollingPollerProtoSchema>;
 
@@ -848,6 +861,7 @@ export type SuggestionGetTriggersInputProto = z.infer<typeof SuggestionGetTrigge
 
 export const SuggestionGetTriggersOutputProtoSchema = z.object({
   triggers: z.lazy(() => SuggestionTriggersProtoSchema).optional(),
+  benefitText: z.record(z.string(), z.string()).optional(),
 }) satisfies z.ZodType<pb.SuggestionGetTriggersOutput>;
 export type SuggestionGetTriggersOutputProto = z.infer<typeof SuggestionGetTriggersOutputProtoSchema>;
 
@@ -935,6 +949,7 @@ export const StoreGetProfileInputProtoSchema = z.object({}) satisfies z.ZodType<
 export type StoreGetProfileInputProto = z.infer<typeof StoreGetProfileInputProtoSchema>;
 
 export const StoreGetProfileOutputProtoSchema = z.object({
+  searchKeyword: z.array(z.string()).optional(),
   relatedAppIds: z.array(z.string()).optional(),
   i18nMap: z.record(z.string(), z.lazy(() => StoreProfileLocalizedContentProtoSchema)).optional(),
 }) satisfies z.ZodType<pb.StoreGetProfileOutput>;
@@ -1409,6 +1424,7 @@ export const CommerceOrderItemProtoSchema = z.object({
   trackingCompanyName: z.string().optional(),
   shippingCode: z.string().optional(),
   productCode: z.string().optional(),
+  discountAmount: z.number().optional(),
 }) satisfies z.ZodType<pb.CommerceOrderItem>;
 export type CommerceOrderItemProto = z.infer<typeof CommerceOrderItemProtoSchema>;
 
@@ -1469,6 +1485,7 @@ export type CommerceGetOrdersInputProto = z.infer<typeof CommerceGetOrdersInputP
 export const CommerceGetOrdersOutputProtoSchema = z.object({
   orders: z.array(z.lazy(() => CommerceOrderProtoSchema)).optional(),
   next: z.string().optional(),
+  products: z.array(z.lazy(() => CommerceProductProtoSchema)).optional(),
 }) satisfies z.ZodType<pb.CommerceGetOrdersOutput>;
 export type CommerceGetOrdersOutputProto = z.infer<typeof CommerceGetOrdersOutputProtoSchema>;
 
@@ -1592,6 +1609,73 @@ export const CommerceChangeShippingAddressInputProtoSchema = z.object({
 }) satisfies z.ZodType<pb.CommerceChangeShippingAddressInput>;
 export type CommerceChangeShippingAddressInputProto = z.infer<typeof CommerceChangeShippingAddressInputProtoSchema>;
 
+export const CommerceSearchProductInputProtoSchema = z.object({
+  query: z.string().optional(),
+  size: z.number().optional(),
+  searchFilter: z.any().optional(),
+  since: z.string().optional(),
+}) satisfies z.ZodType<pb.CommerceSearchProductInput>;
+export type CommerceSearchProductInputProto = z.infer<typeof CommerceSearchProductInputProtoSchema>;
+
+export const CommerceSearchProductOutputProtoSchema = z.object({
+  products: z.array(z.lazy(() => CommerceSearchProductProtoSchema)).optional(),
+  next: z.string().optional(),
+}) satisfies z.ZodType<pb.CommerceSearchProductOutput>;
+export type CommerceSearchProductOutputProto = z.infer<typeof CommerceSearchProductOutputProtoSchema>;
+
+export const CommerceSearchProductProtoSchema = z.object({
+  id: z.string().optional(),
+  name: z.string().optional(),
+  appCommerceType: z.string().optional(),
+  defaultImage: z.lazy(() => CommerceSearchProductImageProtoSchema).optional(),
+  images: z.array(z.string()).optional(),
+  amount: z.number().optional(),
+  retailAmount: z.number().optional(),
+  currency: z.string().optional(),
+  state: z.string().optional(),
+  vendor: z.string().optional(),
+  productType: z.string().optional(),
+  categories: z.array(z.string()).optional(),
+  summary: z.string().optional(),
+  description: z.string().optional(),
+  productUrl: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  createdAt: z.number().optional(),
+  updatedAt: z.number().optional(),
+  variants: z.array(z.lazy(() => CommerceSearchProductVariantProtoSchema)).optional(),
+}) satisfies z.ZodType<pb.CommerceSearchProduct>;
+export type CommerceSearchProductProto = z.infer<typeof CommerceSearchProductProtoSchema>;
+
+export const CommerceSearchProductImageProtoSchema = z.object({
+  bucket: z.string().optional(),
+  key: z.string().optional(),
+  id: z.string().optional(),
+  type: z.string().optional(),
+  name: z.string().optional(),
+  ext: z.string().optional(),
+  size: z.number().optional(),
+  contentType: z.string().optional(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+  animated: z.boolean().optional(),
+}) satisfies z.ZodType<pb.CommerceSearchProductImage>;
+export type CommerceSearchProductImageProto = z.infer<typeof CommerceSearchProductImageProtoSchema>;
+
+export const CommerceSearchProductVariantProtoSchema = z.object({
+  variantId: z.string().optional(),
+  amount: z.number().optional(),
+  quantity: z.number().optional(),
+  useInventory: z.boolean().optional(),
+  options: z.array(z.lazy(() => CommerceSearchProductOptionProtoSchema)).optional(),
+}) satisfies z.ZodType<pb.CommerceSearchProductVariant>;
+export type CommerceSearchProductVariantProto = z.infer<typeof CommerceSearchProductVariantProtoSchema>;
+
+export const CommerceSearchProductOptionProtoSchema = z.object({
+  name: z.string().optional(),
+  value: z.string().optional(),
+}) satisfies z.ZodType<pb.CommerceSearchProductOption>;
+export type CommerceSearchProductOptionProto = z.infer<typeof CommerceSearchProductOptionProtoSchema>;
+
 export const CommerceGetProductsInputProtoSchema = z.object({
   searchFilter: z.any().optional(),
   since: z.string().optional(),
@@ -1626,6 +1710,7 @@ export const CommerceProductProtoSchema = z.object({
   variants: z.array(z.lazy(() => CommerceProductVariantProtoSchema)).optional(),
   productCode: z.string().optional(),
   sellerProductCode: z.string().optional(),
+  stockQuantity: z.number().optional(),
 }) satisfies z.ZodType<pb.CommerceProduct>;
 export type CommerceProductProto = z.infer<typeof CommerceProductProtoSchema>;
 
@@ -1635,6 +1720,8 @@ export const CommerceProductVariantProtoSchema = z.object({
   stockQuantity: z.number().optional(),
   options: z.array(z.lazy(() => CommerceVariantOptionProtoSchema)).optional(),
   sku: z.string().optional(),
+  useInventory: z.boolean().optional(),
+  availableForSale: z.boolean().optional(),
 }) satisfies z.ZodType<pb.CommerceProductVariant>;
 export type CommerceProductVariantProto = z.infer<typeof CommerceProductVariantProtoSchema>;
 
@@ -2287,8 +2374,22 @@ export const IssueErrorProtoSchema = z.object({
   type: z.string().optional(),
   message: z.string().optional(),
   retryAfterMs: z.number().int().optional(),
+  fieldErrors: z.array(z.lazy(() => IssueFieldErrorProtoSchema)).optional(),
+  recovery: z.lazy(() => IssueRecoveryProtoSchema).optional(),
 }) satisfies z.ZodType<pb.IssueError>;
 export type IssueErrorProto = z.infer<typeof IssueErrorProtoSchema>;
+
+export const IssueFieldErrorProtoSchema = z.object({
+  key: z.string().optional(),
+  message: z.string().optional(),
+}) satisfies z.ZodType<pb.IssueFieldError>;
+export type IssueFieldErrorProto = z.infer<typeof IssueFieldErrorProtoSchema>;
+
+export const IssueRecoveryProtoSchema = z.object({
+  sourceIssueId: z.string().optional(),
+  externalUrl: z.string().optional(),
+}) satisfies z.ZodType<pb.IssueRecovery>;
+export type IssueRecoveryProto = z.infer<typeof IssueRecoveryProtoSchema>;
 
 export const IssueTransitionFieldProtoSchema = z.object({
   type: z.string().optional(),
@@ -2362,6 +2463,107 @@ export const IssueGetIssuesOutputProtoSchema = z.object({
 }) satisfies z.ZodType<pb.IssueGetIssuesOutput>;
 export type IssueGetIssuesOutputProto = z.infer<typeof IssueGetIssuesOutputProtoSchema>;
 
+export const IssueCreateChoiceProtoSchema = z.object({
+  label: z.string().optional(),
+  value: z.any().optional(),
+}) satisfies z.ZodType<pb.IssueCreateChoice>;
+export type IssueCreateChoiceProto = z.infer<typeof IssueCreateChoiceProtoSchema>;
+
+export const IssueCreateFieldValueProtoSchema = z.object({
+  key: z.string().optional(),
+  value: z.any().optional(),
+}) satisfies z.ZodType<pb.IssueCreateFieldValue>;
+export type IssueCreateFieldValueProto = z.infer<typeof IssueCreateFieldValueProtoSchema>;
+
+export const IssueCreateFormFieldProtoSchema = z.object({
+  key: z.string().optional(),
+  label: z.string().optional(),
+  required: z.boolean().optional(),
+  readOnly: z.boolean().optional(),
+  defaultValue: z.any().optional(),
+  description: z.string().optional(),
+  type: z.string().optional(),
+  choices: z.array(z.lazy(() => IssueCreateChoiceProtoSchema)).optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+  maxLength: z.number().int().optional(),
+  maxItems: z.number().int().optional(),
+  next: z.string().optional(),
+  triggerFieldKeys: z.array(z.string()).optional(),
+}) satisfies z.ZodType<pb.IssueCreateFormField>;
+export type IssueCreateFormFieldProto = z.infer<typeof IssueCreateFormFieldProtoSchema>;
+
+export const IssueCreateValuesProtoSchema = z.object({
+  containerId: z.string().optional(),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  templateId: z.string().optional(),
+  fields: z.array(z.lazy(() => IssueCreateFieldValueProtoSchema)).optional(),
+}) satisfies z.ZodType<pb.IssueCreateValues>;
+export type IssueCreateValuesProto = z.infer<typeof IssueCreateValuesProtoSchema>;
+
+export const IssueCreateSelectedValuesProtoSchema = z.object({
+  containerId: z.string().optional(),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  templateId: z.string().optional(),
+  fields: z.array(z.lazy(() => IssueCreateFieldValueProtoSchema)).optional(),
+}) satisfies z.ZodType<pb.IssueCreateSelectedValues>;
+export type IssueCreateSelectedValuesProto = z.infer<typeof IssueCreateSelectedValuesProtoSchema>;
+
+export const IssueCreateSchemaPageProtoSchema = z.object({
+  key: z.string().optional(),
+  since: z.string().optional(),
+}) satisfies z.ZodType<pb.IssueCreateSchemaPage>;
+export type IssueCreateSchemaPageProto = z.infer<typeof IssueCreateSchemaPageProtoSchema>;
+
+export const IssueGetCreateSchemaInputProtoSchema = z.object({
+  selected: z.lazy(() => IssueCreateSelectedValuesProtoSchema).optional(),
+  page: z.lazy(() => IssueCreateSchemaPageProtoSchema).optional(),
+}) satisfies z.ZodType<pb.IssueGetCreateSchemaInput>;
+export type IssueGetCreateSchemaInputProto = z.infer<typeof IssueGetCreateSchemaInputProtoSchema>;
+
+export const IssueGetCreateSchemaOutputProtoSchema = z.object({
+  availability: z.string().optional(),
+  accountRef: z.string().optional(),
+  fields: z.array(z.lazy(() => IssueCreateFormFieldProtoSchema)).optional(),
+  reason: z.string().optional(),
+  externalUrl: z.string().optional(),
+}) satisfies z.ZodType<pb.IssueGetCreateSchemaOutput>;
+export type IssueGetCreateSchemaOutputProto = z.infer<typeof IssueGetCreateSchemaOutputProtoSchema>;
+
+export const IssueCreateIssueInputProtoSchema = z.object({
+  containerId: z.string().optional(),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  templateId: z.string().optional(),
+  fields: z.array(z.lazy(() => IssueCreateFieldValueProtoSchema)).optional(),
+  requestId: z.string().optional(),
+  accountRef: z.string().optional(),
+  recoveryOnly: z.boolean().optional(),
+}) satisfies z.ZodType<pb.IssueCreateIssueInput>;
+export type IssueCreateIssueInputProto = z.infer<typeof IssueCreateIssueInputProtoSchema>;
+
+export const IssueCreateIssueOutputProtoSchema = z.object({
+  issue: z.lazy(() => ExternalIssueProtoSchema).optional(),
+}) satisfies z.ZodType<pb.IssueCreateIssueOutput>;
+export type IssueCreateIssueOutputProto = z.infer<typeof IssueCreateIssueOutputProtoSchema>;
+
+export const IssueCreateCommentInputProtoSchema = z.object({
+  issueId: z.string().optional(),
+  body: z.string().optional(),
+  requestId: z.string().optional(),
+  accountRef: z.string().optional(),
+  recoveryOnly: z.boolean().optional(),
+}) satisfies z.ZodType<pb.IssueCreateCommentInput>;
+export type IssueCreateCommentInputProto = z.infer<typeof IssueCreateCommentInputProtoSchema>;
+
+export const IssueCreateCommentOutputProtoSchema = z.object({
+  commentId: z.string().optional(),
+  url: z.string().optional(),
+}) satisfies z.ZodType<pb.IssueCreateCommentOutput>;
+export type IssueCreateCommentOutputProto = z.infer<typeof IssueCreateCommentOutputProtoSchema>;
+
 export const IssueGetIssueTransitionsInputProtoSchema = z.object({
   issueId: z.string().optional(),
 }) satisfies z.ZodType<pb.IssueGetIssueTransitionsInput>;
@@ -2399,3 +2601,62 @@ export const OAuthAuthorizationRequestMappingProtoSchema = z.object({
   codeChallengeMethod: z.string().optional(),
 }) satisfies z.ZodType<pb.OAuthAuthorizationRequestMapping>;
 export type OAuthAuthorizationRequestMappingProto = z.infer<typeof OAuthAuthorizationRequestMappingProtoSchema>;
+
+export const IssueSubscriptionStartInputProtoSchema = z.object({
+  subscriptionId: z.string().optional(),
+  issueId: z.string().optional(),
+}) satisfies z.ZodType<pb.IssueSubscriptionStartInput>;
+export type IssueSubscriptionStartInputProto = z.infer<typeof IssueSubscriptionStartInputProtoSchema>;
+
+export const IssueSubscriptionStartOutputProtoSchema = z.object({
+  status: z.string().optional(),
+  issue: z.lazy(() => ExternalIssueProtoSchema).optional(),
+  providerTenantId: z.string().optional(),
+}) satisfies z.ZodType<pb.IssueSubscriptionStartOutput>;
+export type IssueSubscriptionStartOutputProto = z.infer<typeof IssueSubscriptionStartOutputProtoSchema>;
+
+export const IssueSubscriptionStopInputProtoSchema = z.object({
+  subscriptionId: z.string().optional(),
+}) satisfies z.ZodType<pb.IssueSubscriptionStopInput>;
+export type IssueSubscriptionStopInputProto = z.infer<typeof IssueSubscriptionStopInputProtoSchema>;
+
+export const IssueSubscriptionStopOutputProtoSchema = z.object({
+  stopped: z.boolean().optional(),
+}) satisfies z.ZodType<pb.IssueSubscriptionStopOutput>;
+export type IssueSubscriptionStopOutputProto = z.infer<typeof IssueSubscriptionStopOutputProtoSchema>;
+
+export const OAuthConfigBindingProtoSchema = z.object({
+  scope: z.string().optional(),
+  fieldKeys: z.array(z.string()).optional(),
+}) satisfies z.ZodType<pb.OAuthConfigBinding>;
+export type OAuthConfigBindingProto = z.infer<typeof OAuthConfigBindingProtoSchema>;
+
+export const OAuthConnectionConfigProtoSchema = z.object({
+  mode: z.string().optional(),
+  configBinding: z.lazy(() => OAuthConfigBindingProtoSchema).optional(),
+}) satisfies z.ZodType<pb.OAuthConnectionConfig>;
+export type OAuthConnectionConfigProto = z.infer<typeof OAuthConnectionConfigProtoSchema>;
+
+export const OAuthConfigTargetProtoSchema = z.object({
+  scope: z.string().optional(),
+  key: z.string().optional(),
+  revision: z.string().optional(),
+}) satisfies z.ZodType<pb.OAuthConfigTarget>;
+export type OAuthConfigTargetProto = z.infer<typeof OAuthConfigTargetProtoSchema>;
+
+export const OAuthResolveAuthConfigInputProtoSchema = z.object({
+  attemptId: z.string().optional(),
+  targetAuthScope: z.string().optional(),
+  requestedOAuthKey: z.string().optional(),
+  configTarget: z.lazy(() => OAuthConfigTargetProtoSchema).optional(),
+}) satisfies z.ZodType<pb.OAuthResolveAuthConfigInput>;
+export type OAuthResolveAuthConfigInputProto = z.infer<typeof OAuthResolveAuthConfigInputProtoSchema>;
+
+export const OAuthResolveAuthConfigOutputProtoSchema = z.object({
+  authorizationUrl: z.any().optional(),
+  tokenUrl: z.any().optional(),
+  refreshTokenUrl: z.any().optional(),
+  scopes: z.array(z.string()).optional(),
+  additionalParams: z.record(z.string(), z.string()).optional(),
+}) satisfies z.ZodType<pb.OAuthResolveAuthConfigOutput>;
+export type OAuthResolveAuthConfigOutputProto = z.infer<typeof OAuthResolveAuthConfigOutputProtoSchema>;

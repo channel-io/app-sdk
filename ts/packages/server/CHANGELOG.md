@@ -1,5 +1,139 @@
 # @channel.io/app-sdk-server
 
+## 0.48.0
+
+### Patch Changes
+
+- Updated dependencies [17e1d57]
+  - @channel.io/app-sdk-core@0.48.0
+
+## 0.47.1
+
+### Patch Changes
+
+- d9be0be: Support signature verification on the SDK's Function HTTP routes with `skipSignatureVerification: false`. New CLI projects using the bundled SDK version enable this setting and retain raw-body capture. Before enabling it in an existing project, configure the matching signing key, enable raw-body capture, and verify that Function callers sign requests.
+  - @channel.io/app-sdk-core@0.47.1
+
+## 0.47.0
+
+### Minor Changes
+
+- 9d69783: Support a time-limited second signing key for Function and datasource requests. A datasource configured to require token authentication must provide a signing key or an access-token validator.
+
+### Patch Changes
+
+- @channel.io/app-sdk-core@0.47.0
+
+## 0.46.0
+
+### Minor Changes
+
+- c66d4f0: Use Zod 4.6.7 for runtime validation and its native JSON Schema exporter. Update app-owned Zod dependencies and schema definitions together when upgrading the SDK; Zod 3 schemas are no longer supported.
+
+  Registration exports inline Draft 7 input schemas, including defaults and transforms. Unsupported non-JSON types and recursive schemas now fail registration explicitly. The shared Go registration fixture is regenerated from the same TypeScript schemas.
+
+  Preserve redirect URL validation before URL normalization and the Issue comment body's 16,000 UTF-16 unit limit. New TypeScript starters and bundled examples use Zod 4. See the Zod migration reference for other validation and metadata differences.
+
+### Patch Changes
+
+- Updated dependencies [07614a1]
+- Updated dependencies [c66d4f0]
+  - @channel.io/app-sdk-core@0.46.0
+
+## 0.45.0
+
+### Minor Changes
+
+- 7e7012a: Support `webhook.bodyDelivery: "reference"` on `webhook.received` hooks. AppStore then sends a stored large body as `request.bodyRef` (validate it with `WebhookBodyRefSchema`), and apps read the body with the new `NativeFunctionClient.getWebhookBody()` native function. Hooks that omit the field keep receiving `request.body` and `request.rawBodyBase64`. Deploy the AppStore side first: until then AppStore rejects registrations with `bodyDelivery`, and `getWebhookBody` is unavailable.
+
+### Patch Changes
+
+- Updated dependencies [7e7012a]
+  - @channel.io/app-sdk-core@0.45.0
+
+## 0.44.0
+
+### Minor Changes
+
+- 57d938f: Support optional `searchKeyword` in store profile metadata. Public App Store and related-app searches use these terms instead of the app title when present. Existing apps may omit the field.
+
+### Patch Changes
+
+- Updated dependencies [57d938f]
+  - @channel.io/app-sdk-core@0.44.0
+
+## 0.43.1
+
+### Patch Changes
+
+- Updated dependencies [6314ed7]
+  - @channel.io/app-sdk-core@0.43.1
+
+## 0.43.0
+
+### Patch Changes
+
+- 301f0d1: Add optional Config-bound OAuth endpoint resolution and Go/TypeScript resolver contracts, including secret endpoint declarations. Redact resolver inputs, results, and errors in SDK logging. Existing static OAuth remains compatible.
+- Updated dependencies [301f0d1]
+- Updated dependencies [44edabe]
+  - @channel.io/app-sdk-core@0.43.0
+
+## 0.42.0
+
+### Patch Changes
+
+- Updated dependencies [73b923f]
+  - @channel.io/app-sdk-core@0.42.0
+
+## 0.41.0
+
+### Patch Changes
+
+- Updated dependencies [2997138]
+- Updated dependencies [8d667cf]
+  - @channel.io/app-sdk-core@0.41.0
+
+## 0.40.0
+
+### Patch Changes
+
+- b241385: Add optional Issue subscription start/stop schemas and interfaces, plus trusted subscription context. These contracts require the corresponding App Store authorization and routing implementation before activation.
+
+  Normalize invalid subscription inputs to the shared Issue invalidInput error contract.
+
+- Updated dependencies [b241385]
+  - @channel.io/app-sdk-core@0.40.0
+
+## 0.39.0
+
+### Patch Changes
+
+- Updated dependencies [13f39fa]
+  - @channel.io/app-sdk-core@0.39.0
+
+## 0.38.0
+
+### Minor Changes
+
+- e37d4e8: Restore typed `patchMessage` support for channel-scoped tokens, including `mediumSyncState` and `errorCode`. The app must request the `patchMessage` permission and obtain a token with that grant before calling it. Field masks use the Protobuf JSON comma-separated string format.
+
+### Patch Changes
+
+- Updated dependencies [07dd59f]
+- Updated dependencies [e37d4e8]
+  - @channel.io/app-sdk-core@0.38.0
+
+## 0.37.0
+
+### Minor Changes
+
+- f12175f: Support `@Func({ deprecated: true })` and `@TestFunc({ deprecated: true })` to mark deprecated functions in discovery responses while keeping them callable. Preserve explicit `false` values and omit the field when unspecified.
+
+### Patch Changes
+
+- Updated dependencies [f12175f]
+  - @channel.io/app-sdk-core@0.37.0
+
 ## 0.36.0
 
 ### Patch Changes
@@ -579,6 +713,7 @@
   refresh tokens, auth tokens, and api credentials before printing request or
   response payloads. The native client docs also clarify that TokenManager should
   be used when callers need built-in token caching and refresh behavior.
+
   - @channel.io/app-sdk-core@0.6.9
 
 ## 0.6.8

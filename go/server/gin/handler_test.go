@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/channel-io/app-sdk/go/appsdk"
+	"github.com/channel-io/app-sdk/go/extension/oauth"
 	"github.com/channel-io/app-sdk/go/native"
 	sdkgin "github.com/channel-io/app-sdk/go/server/gin"
 	ginlib "github.com/gin-gonic/gin"
@@ -33,6 +34,38 @@ type requestHandlerFunc func(context.Context, appsdk.FunctionRequest) appsdk.Fun
 
 func (f requestHandlerFunc) HandleRequest(ctx context.Context, req appsdk.FunctionRequest) appsdk.FunctionResponse {
 	return f(ctx, req)
+}
+
+func TestResolverPanicDoesNotReachHTTPRecoveryLogs(t *testing.T) {
+	var logs bytes.Buffer
+	oldWriter, oldErrorWriter := ginlib.DefaultWriter, ginlib.DefaultErrorWriter
+	ginlib.DefaultWriter, ginlib.DefaultErrorWriter = &logs, &logs
+	t.Cleanup(func() {
+		ginlib.DefaultWriter, ginlib.DefaultErrorWriter = oldWriter, oldErrorWriter
+	})
+	app := appsdk.New(appsdk.Options{AppID: "app"})
+	if err := app.Use(oauth.Extension().ResolveAuthConfig(func(context.Context, appsdk.Context, *oauth.ResolveAuthConfigInput) (*oauth.ResolveAuthConfigOutput, error) {
+		panic("synthetic-private-resolver-marker")
+	})); err != nil {
+		t.Fatal(err)
+	}
+	server := sdkgin.NewServer(app)
+	body := `{"method":"extension.oauth.connection.resolveAuthConfig","params":{}}`
+	response := httptest.NewRecorder()
+	server.Engine().ServeHTTP(response, httptest.NewRequest(http.MethodPut, "/functions/v1", strings.NewReader(body)))
+	if strings.Contains(logs.String(), "synthetic-private-resolver-marker") || strings.Contains(response.Body.String(), "synthetic-private-resolver-marker") {
+		t.Fatal("resolver panic exposed a secret in HTTP logs or response")
+	}
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected a JSON-RPC error response, got HTTP %d", response.Code)
+	}
+	var result appsdk.FunctionResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Error == nil || result.Error.Code != appsdk.CodeInternal || result.Error.Message != "internal error" || len(result.Result) != 0 {
+		t.Fatalf("expected a sanitized resolver failure: %+v", result)
+	}
 }
 
 func TestHandlerVerifiesTypeScriptCompatibleSignature(t *testing.T) {
@@ -76,6 +109,39 @@ func TestHandlerRejectsInvalidSignature(t *testing.T) {
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d", rec.Code)
+	}
+}
+
+func TestHandlerVerifiesSigningKeyRotation(t *testing.T) {
+	ginlib.SetMode(ginlib.TestMode)
+	newKey, oldKey := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
+	body := []byte(`{"method":"extension.test.echo","params":{"message":"hello"}}`)
+	for _, test := range []struct {
+		name    string
+		primary string
+		key     string
+		window  time.Duration
+		want    int
+	}{
+		{"new key", newKey, newKey, time.Hour, http.StatusOK},
+		{"previous key", newKey, oldKey, time.Hour, http.StatusOK},
+		{"expired previous key", newKey, oldKey, -time.Hour, http.StatusUnauthorized},
+		{"new key after expiry", newKey, newKey, -time.Hour, http.StatusOK},
+		{"unconfigured key", newKey, strings.Repeat("ef", 32), time.Hour, http.StatusUnauthorized},
+		{"missing primary", "", oldKey, time.Hour, http.StatusUnauthorized},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			handler := sdkgin.New(newEchoApp(t), sdkgin.WithSignatureRotation(test.primary, oldKey, time.Now().Add(test.window)))
+			req := httptest.NewRequest(http.MethodPut, "/functions/v1", bytes.NewReader(body))
+			req.Header.Set("x-signature", sign(test.key, body))
+			rec := httptest.NewRecorder()
+			ctx, _ := ginlib.CreateTestContext(rec)
+			ctx.Request = req
+			handler.Handle(ctx)
+			if rec.Code != test.want {
+				t.Fatalf("expected %d, got %d", test.want, rec.Code)
+			}
+		})
 	}
 }
 
