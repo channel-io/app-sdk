@@ -141,7 +141,7 @@ You are done when both messages arrive:
 
 ## 6. Use Go instead
 
-Follow this section instead of the TypeScript path if you use Go. You need Go 1.25 plus Node.js and Corepack for the WAM build.
+Follow this section instead of the TypeScript path if you use Go. You need Go 1.26 plus Node.js and Corepack for the WAM build.
 
 ```bash
 git clone https://github.com/channel-io/app-tutorial.git
