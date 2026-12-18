@@ -33,6 +33,18 @@ describe("createApp", () => {
     expect(environment).toContain("SIGNING_KEY=");
   });
 
+  it("enables the SDK Function guard with the bundled SDK version", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "channel-app-cli-"));
+    temporaryDirectories.push(cwd);
+
+    const target = await createApp("hello-app", { cwd });
+    const config = await readFile(join(target, "apps/server/src/config.ts"), "utf8");
+    const module = await readFile(join(target, "apps/server/src/app.module.ts"), "utf8");
+
+    expect(config).toContain("skipSignatureVerification: false");
+    expect(module).not.toContain("APP_GUARD");
+  });
+
   it("rejects names that cannot be used as package scopes", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "channel-app-cli-"));
     temporaryDirectories.push(cwd);

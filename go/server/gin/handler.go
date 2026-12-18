@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/channel-io/app-sdk/go/appsdk"
+	"github.com/channel-io/app-sdk/go/internal/signingkey"
 	"github.com/channel-io/app-sdk/go/native"
 	ginlib "github.com/gin-gonic/gin"
 )
@@ -27,6 +28,7 @@ type RequestHandler interface {
 type Handler struct {
 	requestHandler    RequestHandler
 	signingKey        string
+	signingKeyOverlap signingkey.Overlap
 	validateSignature bool
 	autoRegistrar     *native.AutoRegistrar
 	signatureStatus   int
@@ -41,6 +43,7 @@ type config struct {
 	route                string
 	engine               *ginlib.Engine
 	signingKey           string
+	signingKeyOverlap    signingkey.Overlap
 	validateSignature    bool
 	autoRegistrar        *native.AutoRegistrar
 	autoRegister         bool
@@ -63,7 +66,22 @@ type RequestContextFunc func(ctx context.Context, body []byte) context.Context
 func WithSignature(signingKey string) Option {
 	return func(c *config) {
 		c.signingKey = signingKey
+		c.signingKeyOverlap = signingkey.Overlap{}
 		c.validateSignature = signingKey != ""
+	}
+}
+
+// WithSignatureRotation enables verification with the new key and temporarily accepts
+// the old key until expiresAt. Both keys are configured by the application.
+func WithSignatureRotation(newKey, oldKey string, expiresAt time.Time) Option {
+	return func(c *config) {
+		c.validateSignature = true
+		c.signingKey = ""
+		c.signingKeyOverlap = signingkey.Overlap{}
+		if signingkey.ValidRotationKey(newKey) {
+			c.signingKey = newKey
+			c.signingKeyOverlap = signingkey.Overlap{Key: oldKey, ExpiresAt: expiresAt}
+		}
 	}
 }
 
@@ -199,6 +217,7 @@ func newHandlerWithConfig(app *appsdk.App, requestHandler RequestHandler, cfg co
 	return &Handler{
 		requestHandler:    requestHandler,
 		signingKey:        cfg.signingKey,
+		signingKeyOverlap: cfg.signingKeyOverlap,
 		validateSignature: cfg.validateSignature,
 		autoRegistrar:     cfg.autoRegistrar,
 		signatureStatus:   cfg.signatureStatus,
@@ -236,7 +255,7 @@ func (h *Handler) Handle(ctx *ginlib.Context) {
 		ctx.JSON(http.StatusBadRequest, ginlib.H{"error": err.Error()})
 		return
 	}
-	if h.validateSignature && !VerifySignature(ctx.GetHeader(SignatureHeader), h.signingKey, body) {
+	if h.validateSignature && !h.verifySignature(ctx.GetHeader(SignatureHeader), body) {
 		ctx.JSON(h.signatureStatus, h.signatureBody)
 		return
 	}
@@ -295,9 +314,17 @@ func (h *Handler) HasAutoRegistrar() bool {
 	return h.autoRegistrar != nil
 }
 
+func (h *Handler) verifySignature(signature string, body []byte) bool {
+	if VerifySignature(signature, h.signingKey, body) {
+		return true
+	}
+	overlap := h.signingKeyOverlap
+	return overlap.Active(time.Now()) && VerifySignature(signature, overlap.Key, body)
+}
+
 func VerifySignature(signature string, signingKey string, body []byte) bool {
 	key, err := hex.DecodeString(signingKey)
-	if err != nil {
+	if err != nil || len(key) == 0 {
 		return false
 	}
 	mac := hmac.New(sha256.New, key)

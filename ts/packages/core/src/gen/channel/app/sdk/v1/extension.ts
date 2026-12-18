@@ -537,6 +537,7 @@ export interface OAuthConfig {
     | undefined;
   /** Caller scope only: use channel credentials when the manager has none. Defaults to true. */
   allowChannelFallback?: boolean | undefined;
+  connectionConfig?: OAuthConnectionConfig | undefined;
 }
 
 export interface OAuthCredentialValidationInput {
@@ -827,7 +828,32 @@ export interface HookWebhookConfig {
     | string
     | undefined;
   /** Fixed HTTP acknowledgement after durable acceptance. Omit to retain 202. */
-  response?: HookWebhookResponse | undefined;
+  response?:
+    | HookWebhookResponse
+    | undefined;
+  /**
+   * body (default) or reference. With reference, a body AppStore stored is sent as
+   * request.bodyRef and the app reads it with the getWebhookBody native function.
+   */
+  bodyDelivery?: string | undefined;
+}
+
+/**
+ * request.bodyRef of a webhook.received Function input registered with bodyDelivery
+ * reference. It replaces request.body and request.rawBodyBase64; getWebhookBody returns
+ * the body it describes.
+ */
+export interface HookWebhookBodyRef {
+  /** Raw body bytes; at most the webhook endpoint's 1 MiB body limit. */
+  size?:
+    | number
+    | undefined;
+  /** Lowercase hex SHA-256 of the raw body. */
+  sha256?:
+    | string
+    | undefined;
+  /** The request's Content-Type header; omitted when the request had none. */
+  contentType?: string | undefined;
 }
 
 export interface HookWebhookResponse {
@@ -859,7 +885,15 @@ export interface HookConfig {
     | string
     | undefined;
   /** Authorization flow hooks only. */
-  display?: OAuthStepDisplay | undefined;
+  display?:
+    | OAuthStepDisplay
+    | undefined;
+  /**
+   * app.uninstalled only: persisted field names of the single channel Config that
+   * AppStore passes as context.config. Up to 32 unique names, each 1-255 characters
+   * without leading or trailing whitespace. Omit or leave empty to opt out.
+   */
+  includeConfigFields?: string[] | undefined;
 }
 
 /**
@@ -895,7 +929,19 @@ export interface PollingPoller {
   timeoutSeconds?: number | undefined;
   maxConcurrency?: number | undefined;
   rps?: number | undefined;
-  executionScope?: string | undefined;
+  executionScope?:
+    | string
+    | undefined;
+  /** Stable schedule identity. Defaults to function_name for legacy interval pollers. */
+  pollerId?:
+    | string
+    | undefined;
+  /** Five-field cron. Exactly one of interval_seconds and cron_expression. */
+  cronExpression?:
+    | string
+    | undefined;
+  /** Explicit IANA timezone (or UTC), required for cron. */
+  timezone?: string | undefined;
 }
 
 export interface PollingGetPollersInput {
@@ -930,7 +976,16 @@ export interface SuggestionGetTriggersInput {
 }
 
 export interface SuggestionGetTriggersOutput {
-  triggers?: SuggestionTriggers | undefined;
+  triggers?:
+    | SuggestionTriggers
+    | undefined;
+  /** Optional localized benefit clause; the platform supplies installation framing. */
+  benefitText?: { [key: string]: string } | undefined;
+}
+
+export interface SuggestionGetTriggersOutput_BenefitTextEntry {
+  key: string;
+  value: string;
 }
 
 export interface MailRelayHeader {
@@ -1007,6 +1062,8 @@ export interface StoreGetProfileInput {
 }
 
 export interface StoreGetProfileOutput {
+  /** Optional multilingual search terms; empty uses server-managed terms, then the app title. */
+  searchKeyword?: string[] | undefined;
   relatedAppIds?: string[] | undefined;
   i18nMap?: { [key: string]: StoreProfileLocalizedContent } | undefined;
 }
@@ -1246,7 +1303,9 @@ export interface OrderPayment {
     | number
     | undefined;
   /**
-   * discount_amount 는 아래 세 값의 합이다. 무엇으로 깎였는지 안내하려면 개별 값이 필요하다.
+   * discount_amount 는 주문에 적용된 전체 할인 합계다. 아래 세 값은 그중 무엇으로 깎였는지 안내하는
+   * 일부 내역이라, OrderPayment 안에 내역 필드가 없는 할인(상품별 할인·회원등급 할인 등)이 있으면 세 값의 합이
+   * discount_amount 보다 작다.
    * 금액 필드라 0 이 정상 값이고, 따라서 presence 가 필요하다.
    */
   pointAmount?: number | undefined;
@@ -1475,7 +1534,10 @@ export interface CommerceOrderItem {
   imageUrl?:
     | string
     | undefined;
-  /** 0 원 상품(사은품)이 정상이라 presence 가 필요하다. */
+  /**
+   * 할인 전 단가. 할인 적용 단가만 낼 수 있는 앱은 그 값을 여기 넣되 discount_amount 는 생략한다
+   * (할인을 두 번 빼지 않도록). 0 원 상품(사은품)이 정상이라 presence 가 필요하다.
+   */
   amount?: number | undefined;
   quantity?: number | undefined;
   option?: string | undefined;
@@ -1568,7 +1630,18 @@ export interface CommerceOrderItem {
    * 판매자가 직접 매긴 상품 단위 자체 코드는 이 자리에도 sku 에도 넣지 않는다 — 상품 단위 자리는
    * CommerceProduct.seller_product_code 이고, 주문 항목 쪽 자리는 지금 계약에 없다.
    */
-  productCode?: string | undefined;
+  productCode?:
+    | string
+    | undefined;
+  /**
+   * 이 상품 줄의 할인 총액. amount(할인 전 단가) × quantity 에서 빠진 금액이며 단가가 아니라 줄 합계다.
+   * 상품에 귀속되는 할인(상품 할인·상품 쿠폰 등)만 담고 주문 단위 할인(회원 등급·적립금·예치금)은 뺀다.
+   * 아이템 합계는 보통 payment.discount_amount 이하지만 취소·반품 뒤에는 넘을 수 있다(환불로 주문 할인은
+   * 줄어도 품목 값은 원래대로 남는다). 불변식으로 기대하지 않는다. payment.discount_amount 에 이미 포함된 값이라
+   * 둘을 더하지 않는다.
+   * 0(할인 없음 확정)과 생략(몰이 알 수 없음)은 다른 뜻이다.
+   */
+  discountAmount?: number | undefined;
 }
 
 /** 세트(번들) 상품의 구성품 한 줄. CommerceOrderItem 의 부분집합이라 이름·수량·금액 규약이 같다. */
@@ -1667,7 +1740,17 @@ export interface CommerceGetOrdersInput {
 
 export interface CommerceGetOrdersOutput {
   orders?: CommerceOrder[] | undefined;
-  next?: string | undefined;
+  next?:
+    | string
+    | undefined;
+  /**
+   * orders 의 아이템이 가리키는 상품. 주문 아이템에 없는 상품 속성(tags·vendor·product_type·
+   * variants[].sku)을 getProducts 를 다시 부르지 않고 읽게 한다. products[].id 와
+   * orders[].items[].product_id 를 맞춰 조인하고, variant 는 products[].variants[].id 와
+   * items[].variant_id 로 조인한다. getProducts 와 같은 CommerceProduct 모양이다.
+   * 선택 필드다 — 상품을 함께 읽지 못하는 몰은 생략한다. 같은 상품은 한 번만 싣는다.
+   */
+  products?: CommerceProduct[] | undefined;
 }
 
 export interface CommerceAppCapabilities {
@@ -1824,6 +1907,74 @@ export interface CommerceChangeShippingAddressInput {
   newAddress?: OrderAddress | undefined;
 }
 
+/**
+ * Search keeps the established Cafe24 searchProducts JSON contract. It is not
+ * the catalog getProducts contract: size, amount and quantity retain their names.
+ */
+export interface CommerceSearchProductInput {
+  query?:
+    | string
+    | undefined;
+  /** JSON integer, intentionally not int32: oversized requests reach the core clamp. */
+  size?: number | undefined;
+  searchFilter?: any | undefined;
+  since?: string | undefined;
+}
+
+export interface CommerceSearchProductOutput {
+  products?: CommerceSearchProduct[] | undefined;
+  next?: string | undefined;
+}
+
+export interface CommerceSearchProduct {
+  id?: string | undefined;
+  name?: string | undefined;
+  appCommerceType?: string | undefined;
+  defaultImage?: CommerceSearchProductImage | undefined;
+  images?: string[] | undefined;
+  amount?: number | undefined;
+  retailAmount?: number | undefined;
+  currency?: string | undefined;
+  state?: string | undefined;
+  vendor?: string | undefined;
+  productType?: string | undefined;
+  categories?: string[] | undefined;
+  summary?: string | undefined;
+  description?: string | undefined;
+  productUrl?: string | undefined;
+  tags?: string[] | undefined;
+  createdAt?: number | undefined;
+  updatedAt?: number | undefined;
+  variants?: CommerceSearchProductVariant[] | undefined;
+}
+
+export interface CommerceSearchProductImage {
+  bucket?: string | undefined;
+  key?: string | undefined;
+  id?: string | undefined;
+  type?: string | undefined;
+  name?: string | undefined;
+  ext?: string | undefined;
+  size?: number | undefined;
+  contentType?: string | undefined;
+  width?: number | undefined;
+  height?: number | undefined;
+  animated?: boolean | undefined;
+}
+
+export interface CommerceSearchProductVariant {
+  variantId?: string | undefined;
+  amount?: number | undefined;
+  quantity?: number | undefined;
+  useInventory?: boolean | undefined;
+  options?: CommerceSearchProductOption[] | undefined;
+}
+
+export interface CommerceSearchProductOption {
+  name?: string | undefined;
+  value?: string | undefined;
+}
+
 export interface CommerceGetProductsInput {
   /**
    * getOrders 와 같은 필터 표현. 안쪽 키는 protojson 이 변환하지 않는 데이터라 camelCase 그대로다 —
@@ -1921,7 +2072,15 @@ export interface CommerceProduct {
    * 지금 계약에는 getOrders 의 items[]·bundleItems[] 에 대응 필드가 없고, 몰이 sku 와 별도로 입력받는
    * 품목 단위 판매자 코드(카페24 "자체 품목코드")의 자리도 없다 — 그 값을 sku 에 넣지 않는다.
    */
-  sellerProductCode?: string | undefined;
+  sellerProductCode?:
+    | string
+    | undefined;
+  /**
+   * Observed sellable stock for the whole product. Omit when unknown or unmanaged;
+   * never copy an option-management sentinel or invent a variant. Zero means sold out.
+   * When variants are provided, their stock must also permit a sale.
+   */
+  stockQuantity?: number | undefined;
 }
 
 export interface CommerceProductVariant {
@@ -1940,7 +2099,10 @@ export interface CommerceProductVariant {
   price?:
     | number
     | undefined;
-  /** 재고 수량. 재고를 관리하지 않으면 비운다 — 0(품절)과 미제공을 구별해야 해서 optional 이다. */
+  /**
+   * 재고 수량. 재고를 관리하지 않으면 비운다 — 0 과 미제공을 구별해야 해서 optional 이다. 수량만 나타내며,
+   * 품절표시를 쓰지 않으면 0 이어도 팔 수 있으므로 판매 가능 여부는 available_for_sale 로 본다.
+   */
   stockQuantity?: number | undefined;
   options?:
     | CommerceVariantOption[]
@@ -1950,7 +2112,22 @@ export interface CommerceProductVariant {
    * (Shopify) 그대로 싣는다. 몰이 sku 와 별도로 판매자 품목 코드 입력란을 두는 경우(카페24 "자체
    * 품목코드")에는 그 값을 여기에 넣지 않는다 — 지금 계약에 그 자리는 없다.
    */
-  sku?: string | undefined;
+  sku?:
+    | string
+    | undefined;
+  /**
+   * 재고 관리 여부. false 면 수량 개념이 없어 stock_quantity 를 비운다. 모르면 비운다 — false 와
+   * 미제공을 구별해야 해서 optional 이다. CommerceExchangeableVariant.use_inventory 와 같은 뜻이다.
+   */
+  useInventory?:
+    | boolean
+    | undefined;
+  /**
+   * 이 품목을 지금 팔 수 있는지(품목 진열·판매 여부와 품절 조건을 반영). 품목 단위 값이다 — 상품 단위
+   * 진열·판매는 CommerceProduct.state 로 보며, state 가 inactive 면 이 값과 상관없이 팔 수 없다.
+   * 재고 수량만으로는 알 수 없는 경우(품절표시를 쓰지 않아 0개여도 판매 가능 등)를 구별한다. 모르면 비운다.
+   */
+  availableForSale?: boolean | undefined;
 }
 
 export interface WmsShippingInfo {
@@ -2308,8 +2485,10 @@ export interface MessagingSendResult {
     | string
     | undefined;
   /**
-   * Stable app-owned error code for a failed send. The runtime persists this
-   * value on the Channel message for getMediumMessageErrorReason lookups.
+   * Optional app-owned error code. Returning this field does not persist it
+   * on the Channel message. To report a final delivery failure, use patchMessage
+   * with mediumSyncState=MEDIUM_SYNC_STATE_FAILED and errorCode, including
+   * both fields in the update mask.
    */
   errorCode?: number | undefined;
 }
@@ -2597,6 +2776,18 @@ export interface IssueError {
   type?: string | undefined;
   message?: string | undefined;
   retryAfterMs?: number | undefined;
+  fieldErrors?: IssueFieldError[] | undefined;
+  recovery?: IssueRecovery | undefined;
+}
+
+export interface IssueFieldError {
+  key?: string | undefined;
+  message?: string | undefined;
+}
+
+export interface IssueRecovery {
+  sourceIssueId?: string | undefined;
+  externalUrl?: string | undefined;
 }
 
 export interface IssueTransitionField {
@@ -2666,6 +2857,97 @@ export interface IssueGetIssuesOutput {
   results?: IssueGetIssuesResult[] | undefined;
 }
 
+/** Optional Issue creation group; getCreateSchema and createIssue are registered together. */
+export interface IssueCreateChoice {
+  label?: string | undefined;
+  value?: any | undefined;
+}
+
+export interface IssueCreateFieldValue {
+  key?: string | undefined;
+  value?: any | undefined;
+}
+
+export interface IssueCreateFormField {
+  key?: string | undefined;
+  label?: string | undefined;
+  required?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  defaultValue?: any | undefined;
+  description?: string | undefined;
+  type?: string | undefined;
+  choices?: IssueCreateChoice[] | undefined;
+  min?: number | undefined;
+  max?: number | undefined;
+  maxLength?: number | undefined;
+  maxItems?: number | undefined;
+  next?: string | undefined;
+  triggerFieldKeys?: string[] | undefined;
+}
+
+export interface IssueCreateValues {
+  containerId?: string | undefined;
+  title?: string | undefined;
+  description?: string | undefined;
+  templateId?: string | undefined;
+  fields?: IssueCreateFieldValue[] | undefined;
+}
+
+export interface IssueCreateSelectedValues {
+  containerId?: string | undefined;
+  title?: string | undefined;
+  description?: string | undefined;
+  templateId?: string | undefined;
+  fields?: IssueCreateFieldValue[] | undefined;
+}
+
+export interface IssueCreateSchemaPage {
+  key?: string | undefined;
+  since?: string | undefined;
+}
+
+export interface IssueGetCreateSchemaInput {
+  selected?: IssueCreateSelectedValues | undefined;
+  page?: IssueCreateSchemaPage | undefined;
+}
+
+export interface IssueGetCreateSchemaOutput {
+  availability?: string | undefined;
+  accountRef?: string | undefined;
+  fields?: IssueCreateFormField[] | undefined;
+  reason?: string | undefined;
+  externalUrl?: string | undefined;
+}
+
+export interface IssueCreateIssueInput {
+  containerId?: string | undefined;
+  title?: string | undefined;
+  description?: string | undefined;
+  templateId?: string | undefined;
+  fields?: IssueCreateFieldValue[] | undefined;
+  requestId?: string | undefined;
+  accountRef?: string | undefined;
+  recoveryOnly?: boolean | undefined;
+}
+
+export interface IssueCreateIssueOutput {
+  issue?: ExternalIssue | undefined;
+}
+
+/** Optional independent Issue comment creation function. */
+export interface IssueCreateCommentInput {
+  issueId?: string | undefined;
+  body?: string | undefined;
+  requestId?: string | undefined;
+  accountRef?: string | undefined;
+  recoveryOnly?: boolean | undefined;
+}
+
+export interface IssueCreateCommentOutput {
+  commentId?: string | undefined;
+  url?: string | undefined;
+}
+
 export interface IssueGetIssueTransitionsInput {
   issueId?: string | undefined;
 }
@@ -2703,4 +2985,61 @@ export interface OAuthAuthorizationRequestMapping {
     | undefined;
   /** Omit to disable PKCE. Only S256 is supported. */
   codeChallengeMethod?: string | undefined;
+}
+
+/** Optional Issue subscription group; start and stop must be registered together. */
+export interface IssueSubscriptionStartInput {
+  subscriptionId?: string | undefined;
+  issueId?: string | undefined;
+}
+
+export interface IssueSubscriptionStartOutput {
+  status?: string | undefined;
+  issue?: ExternalIssue | undefined;
+  providerTenantId?: string | undefined;
+}
+
+export interface IssueSubscriptionStopInput {
+  subscriptionId?: string | undefined;
+}
+
+export interface IssueSubscriptionStopOutput {
+  stopped?: boolean | undefined;
+}
+
+export interface OAuthConfigBinding {
+  scope?: string | undefined;
+  fieldKeys?: string[] | undefined;
+}
+
+export interface OAuthConnectionConfig {
+  mode?: string | undefined;
+  configBinding?: OAuthConfigBinding | undefined;
+}
+
+export interface OAuthConfigTarget {
+  scope?: string | undefined;
+  key?: string | undefined;
+  revision?: string | undefined;
+}
+
+export interface OAuthResolveAuthConfigInput {
+  attemptId?: string | undefined;
+  targetAuthScope?: string | undefined;
+  requestedOAuthKey?: string | undefined;
+  configTarget?: OAuthConfigTarget | undefined;
+}
+
+export interface OAuthResolveAuthConfigOutput {
+  /** JSON string or {value: string, secret: true}; validated by the public schema. */
+  authorizationUrl?: any | undefined;
+  tokenUrl?: any | undefined;
+  refreshTokenUrl?: any | undefined;
+  scopes?: string[] | undefined;
+  additionalParams?: { [key: string]: string } | undefined;
+}
+
+export interface OAuthResolveAuthConfigOutput_AdditionalParamsEntry {
+  key: string;
+  value: string;
 }

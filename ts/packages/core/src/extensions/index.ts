@@ -178,6 +178,8 @@ export {
 export {
   HookTypeSchema,
   WebhookExecutionScopeSchema,
+  WebhookBodyDeliverySchema,
+  WebhookBodyRefSchema,
   WebhookConfigSchema,
   HookConfigSchema,
   WebhookResponseSchema,
@@ -192,6 +194,7 @@ export {
   OAuthFlowHookResultSchema,
   type HookType,
   type WebhookConfig,
+  type WebhookBodyRef,
   type WebhookResponse,
   type HookConfig,
   type GetHooksOutput,
@@ -251,6 +254,7 @@ export {
   type GetSuggestionTriggersInput,
   type GetSuggestionTriggersOutput,
   type SuggestionTriggersProvider,
+  type SuggestionMetadataProvider,
 } from "./suggestion.js";
 
 // Store Extension Schemas (v1)
@@ -533,6 +537,18 @@ export {
   CommerceProductVariantSchema,
   CommerceProductSchema,
   CommerceGetProductsInputSchema,
+  CommerceSearchProductImageSchema,
+  CommerceSearchProductVariantSchema,
+  CommerceSearchProductOptionSchema,
+  CommerceSearchProductSchema,
+  CommerceSearchProductInputSchema,
+  CommerceSearchProductOutputSchema,
+  type CommerceSearchProductImage,
+  type CommerceSearchProductVariant,
+  type CommerceSearchProductOption,
+  type CommerceSearchProduct,
+  type CommerceSearchProductInput,
+  type CommerceSearchProductOutput,
   CommerceGetProductsOutputSchema,
   type CommerceOrderItem,
   type CommerceOrder,
@@ -701,3 +717,18 @@ export {
   type OAuthFlowStep,
 } from "./oauth.js";
 export * from "./issue.js";
+
+export {
+  OAuthEndpointSchema,
+  type OAuthEndpoint,
+  OAuthConfigBindingSchema,
+  OAuthConnectionConfigSchema,
+  OAuthConfigTargetSchema,
+  ResolveAuthConfigInputSchema,
+  ResolveAuthConfigOutputSchema,
+  type OAuthConfigBinding,
+  type OAuthConnectionConfig,
+  type OAuthConfigTarget,
+  type ResolveAuthConfigInput,
+  type ResolveAuthConfigOutput,
+} from "./oauth.js";

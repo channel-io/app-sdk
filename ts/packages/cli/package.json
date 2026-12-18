@@ -1,6 +1,6 @@
 {
   "name": "@channel.io/app-sdk",
-  "version": "0.36.0",
+  "version": "0.48.0",
   "description": "CLI and main entry for Channel.io App SDK",
   "type": "module",
   "main": "./dist/index.js",
@@ -40,7 +40,7 @@
   "devDependencies": {
     "@types/prompts": "^2.4.9",
     "typescript": "^5.7.2",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   },
   "repository": {
     "type": "git",

@@ -1,5 +1,97 @@
 # @channel.io/app-sdk-core
 
+## 0.48.0
+
+### Minor Changes
+
+- 17e1d57: Support `includeConfigFields` on `app.uninstalled` hooks. An app lists up to 32 unique persisted field names of its single channel Config, and AppStore passes their values from just before deletion as `context.config`, so the app can clean up external resources created with the channel's credentials. Other hook types reject the field. Omitting it or registering `[]` keeps the current behavior. Roll out AppStore support before registering the field.
+
+## 0.47.1
+
+## 0.47.0
+
+## 0.46.0
+
+### Minor Changes
+
+- 07614a1: Add the Cafe24-compatible commerce product search contract and Go builder, preserving opaque pagination, search filters, amount/quantity fields, and required empty product arrays.
+- c66d4f0: Use Zod 4.6.7 for runtime validation and its native JSON Schema exporter. Update app-owned Zod dependencies and schema definitions together when upgrading the SDK; Zod 3 schemas are no longer supported.
+
+  Registration exports inline Draft 7 input schemas, including defaults and transforms. Unsupported non-JSON types and recursive schemas now fail registration explicitly. The shared Go registration fixture is regenerated from the same TypeScript schemas.
+
+  Preserve redirect URL validation before URL normalization and the Issue comment body's 16,000 UTF-16 unit limit. New TypeScript starters and bundled examples use Zod 4. See the Zod migration reference for other validation and metadata differences.
+
+## 0.45.0
+
+### Minor Changes
+
+- 7e7012a: Support `webhook.bodyDelivery: "reference"` on `webhook.received` hooks. AppStore then sends a stored large body as `request.bodyRef` (validate it with `WebhookBodyRefSchema`), and apps read the body with the new `NativeFunctionClient.getWebhookBody()` native function. Hooks that omit the field keep receiving `request.body` and `request.rawBodyBase64`. Deploy the AppStore side first: until then AppStore rejects registrations with `bodyDelivery`, and `getWebhookBody` is unavailable.
+
+## 0.44.0
+
+### Minor Changes
+
+- 57d938f: Support optional `searchKeyword` in store profile metadata. Public App Store and related-app searches use these terms instead of the app title when present. Existing apps may omit the field.
+
+## 0.43.1
+
+### Patch Changes
+
+- 6314ed7: Support optional localized suggestion benefit text. The suggestion helper accepts complete metadata responses while preserving existing trigger-only calls.
+
+## 0.43.0
+
+### Minor Changes
+
+- 301f0d1: Add optional Config-bound OAuth endpoint resolution and Go/TypeScript resolver contracts, including secret endpoint declarations. Redact resolver inputs, results, and errors in SDK logging. Existing static OAuth remains compatible.
+- 44edabe: Support timezone-aware cron schedules and stable poller IDs in the polling extension, while preserving existing interval declarations.
+
+## 0.42.0
+
+### Minor Changes
+
+- 73b923f: Add the optional Issue createComment function contract.
+
+## 0.41.0
+
+### Minor Changes
+
+- 2997138: Add optional useInventory and availableForSale to CommerceProductVariant so consumers can tell unmanaged inventory and variant-level sellability apart from stock quantity.
+
+  Rollout: the App Store validates extension responses against its commerce definition with `additionalProperties: false`, which rejects any field the definition does not declare. Emit these fields only after the App Store definition that accepts them is deployed; until then a getProducts response carrying either field is rejected as an invalid extension response.
+
+- 8d667cf: Add optional Issue creation schema and creation functions, including field validation and recovery error details. Deploy the corresponding platform function definitions before registering the new pair.
+
+## 0.40.0
+
+### Minor Changes
+
+- b241385: Add optional Issue subscription start/stop schemas and interfaces, plus trusted subscription context. These contracts require the corresponding App Store authorization and routing implementation before activation.
+
+  Normalize invalid subscription inputs to the shared Issue invalidInput error contract.
+
+## 0.39.0
+
+### Minor Changes
+
+- 13f39fa: Add optional whole-product stockQuantity to CommerceProduct without changing variant inventory.
+
+## 0.38.0
+
+### Minor Changes
+
+- e37d4e8: Restore typed `patchMessage` support for channel-scoped tokens, including `mediumSyncState` and `errorCode`. The app must request the `patchMessage` permission and obtain a token with that grant before calling it. Field masks use the Protobuf JSON comma-separated string format.
+
+### Patch Changes
+
+- 07dd59f: Preserve optional descriptions for enum capability fields in order, commerce, and WMS schemas.
+
+## 0.37.0
+
+### Minor Changes
+
+- f12175f: Support `@Func({ deprecated: true })` and `@TestFunc({ deprecated: true })` to mark deprecated functions in discovery responses while keeping them callable. Preserve explicit `false` values and omit the field when unspecified.
+
 ## 0.36.0
 
 ### Minor Changes

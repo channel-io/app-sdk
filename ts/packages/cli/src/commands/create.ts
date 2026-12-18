@@ -40,6 +40,7 @@ export async function createApp(name: string, options: CreateAppOptions = {}): P
 
   const targetDir = resolve(options.cwd ?? process.cwd(), name);
   const sdkVersion = options.sdkVersion ?? packageVersion;
+  const useExplicitSignatureGuard = sdkVersion !== packageVersion;
   await mkdir(targetDir);
 
   const directories = ["apps/server/src", "apps/wam/src", "packages/shared/src"];
@@ -96,7 +97,7 @@ export async function createApp(name: string, options: CreateAppOptions = {}): P
         dotenv: "^17.2.3",
         "reflect-metadata": "^0.2.2",
         rxjs: "^7.8.2",
-        zod: "^3.25.76",
+        zod: "^4.6.7",
       },
       devDependencies: {
         "@nestjs/cli": "^11.0.23",
@@ -126,8 +127,8 @@ export async function createApp(name: string, options: CreateAppOptions = {}): P
       include: ["src/**/*.ts"],
       exclude: ["node_modules"],
     }),
-    "apps/server/src/config.ts": serverConfig(),
-    "apps/server/src/app.module.ts": serverModule(),
+    "apps/server/src/config.ts": serverConfig(useExplicitSignatureGuard),
+    "apps/server/src/app.module.ts": serverModule(useExplicitSignatureGuard),
     "apps/server/src/main.ts": serverMain(),
     "apps/server/src/command.extension.ts": commandExtension(name),
     "packages/shared/package.json": json({
@@ -139,7 +140,7 @@ export async function createApp(name: string, options: CreateAppOptions = {}): P
       types: "./dist/index.d.ts",
       exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } },
       scripts: { build: "tsc", typecheck: "tsc --noEmit" },
-      dependencies: { zod: "^3.25.76" },
+      dependencies: { zod: "^4.6.7" },
       devDependencies: { typescript: "^5.9.3" },
     }),
     "packages/shared/tsconfig.json": json({
@@ -218,12 +219,20 @@ function json(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
-function serverConfig(): string {
-  return `import "dotenv/config";\nimport type { ChannelAppModuleOptions } from "@channel.io/app-sdk-server";\n\nfunction required(name: string): string {\n  const value = process.env[name]?.trim();\n  if (!value) throw new Error(\`\${name} is required\`);\n  return value;\n}\n\nexport const appId = required("APP_ID");\nexport const channelAppOptions: ChannelAppModuleOptions = {\n  appId,\n  appSecret: required("APP_SECRET"),\n  signingKey: required("SIGNING_KEY"),\n  autoRegister: true,\n};\n`;
+function serverConfig(useExplicitSignatureGuard: boolean): string {
+  const signatureOption = useExplicitSignatureGuard ? "" : "  skipSignatureVerification: false,\n";
+  return `import "dotenv/config";\nimport type { ChannelAppModuleOptions } from "@channel.io/app-sdk-server";\n\nfunction required(name: string): string {\n  const value = process.env[name]?.trim();\n  if (!value) throw new Error(\`\${name} is required\`);\n  return value;\n}\n\nexport const appId = required("APP_ID");\nexport const channelAppOptions: ChannelAppModuleOptions = {\n  appId,\n  appSecret: required("APP_SECRET"),\n  signingKey: required("SIGNING_KEY"),\n${signatureOption}  autoRegister: true,\n};\n`;
 }
 
-function serverModule(): string {
-  return `import { Module } from "@nestjs/common";\nimport { APP_GUARD } from "@nestjs/core";\nimport { ChannelAppModule, SignatureGuard } from "@channel.io/app-sdk-server";\nimport { channelAppOptions } from "./config.js";\nimport { CommandExtension, HelloFunctions } from "./command.extension.js";\n\n@Module({\n  imports: [ChannelAppModule.forRoot(channelAppOptions)],\n  providers: [CommandExtension, HelloFunctions, { provide: APP_GUARD, useClass: SignatureGuard }],\n})\nexport class AppModule {}\n`;
+function serverModule(useExplicitSignatureGuard: boolean): string {
+  const guardImport = useExplicitSignatureGuard
+    ? 'import { APP_GUARD } from "@nestjs/core";\n'
+    : "";
+  const guardExport = useExplicitSignatureGuard ? ", SignatureGuard" : "";
+  const guardProvider = useExplicitSignatureGuard
+    ? ", { provide: APP_GUARD, useFactory: () => new SignatureGuard(channelAppOptions) }"
+    : "";
+  return `import { Module } from "@nestjs/common";\n${guardImport}import { ChannelAppModule${guardExport} } from "@channel.io/app-sdk-server";\nimport { channelAppOptions } from "./config.js";\nimport { CommandExtension, HelloFunctions } from "./command.extension.js";\n\n@Module({\n  imports: [ChannelAppModule.forRoot(channelAppOptions)],\n  providers: [CommandExtension, HelloFunctions${guardProvider}],\n})\nexport class AppModule {}\n`;
 }
 
 function serverMain(): string {
@@ -235,7 +244,7 @@ function commandExtension(name: string): string {
 }
 
 function sharedContract(): string {
-  return `import { z } from "zod";\n\nexport const HELLO_FUNCTION = "hello.open";\nexport const HELLO_WAM_NAME = "hello";\n\nexport const CommandActionInputSchema = z.object({\n  chat: z.object({ type: z.string(), id: z.string() }).optional(),\n  trigger: z.object({ type: z.string(), attributes: z.record(z.string()).nullish() }).optional(),\n  input: z.record(z.unknown()).nullish().transform((value) => value ?? {}),\n  language: z.string().optional(),\n});\n\nexport const HelloWamDataSchema = z.object({\n  appId: z.string(),\n  channelId: z.string(),\n  message: z.string(),\n  language: z.string(),\n});\n`;
+  return `import { z } from "zod";\n\nexport const HELLO_FUNCTION = "hello.open";\nexport const HELLO_WAM_NAME = "hello";\n\nexport const CommandActionInputSchema = z.object({\n  chat: z.object({ type: z.string(), id: z.string() }).optional(),\n  trigger: z.object({ type: z.string(), attributes: z.record(z.string(), z.string()).nullish() }).optional(),\n  input: z.record(z.string(), z.unknown()).nullish().transform((value) => value ?? {}),\n  language: z.string().optional(),\n});\n\nexport const HelloWamDataSchema = z.object({\n  appId: z.string(),\n  channelId: z.string(),\n  message: z.string(),\n  language: z.string(),\n});\n`;
 }
 
 function wamMain(): string {
@@ -247,5 +256,5 @@ function wamApp(name: string): string {
 }
 
 function starterReadme(name: string): string {
-  return `# ${name}\n\nA TypeScript Channel.io app starter generated by \`@channel.io/app-sdk\`. It includes a secure NestJS Function server, a command Extension, a shared Zod contract, and a React WAM using the WAM SDK and WAM UI package.\n\n## Run\n\n\`\`\`sh\ncorepack pnpm install\ncp apps/server/.env.example apps/server/.env\ncorepack pnpm build\ncorepack pnpm dev\n\`\`\`\n\nConfigure the public Function Endpoint as \`https://YOUR_HOST/functions\` and WAM Endpoint as \`https://YOUR_HOST/resource/wam\`. Keep App Secret and Signing Key server-side.\n\nStart with the [SDK Quickstart](https://github.com/channel-io/app-sdk/blob/main/docs/guides/en/quickstart.md), then use the [TypeScript reference](https://github.com/channel-io/app-sdk/blob/main/docs/reference/typescript/README.md). For a complete runnable app, see the [TypeScript tutorial](https://github.com/channel-io/app-tutorial-ts).\n`;
+  return `# ${name}\n\nA TypeScript Channel.io app starter generated by \`@channel.io/app-sdk\`. It includes a secure NestJS Function server, a command Extension, a shared Zod contract, and a React WAM using the WAM SDK and WAM UI package.\n\n## Run\n\n\`\`\`sh\ncorepack pnpm install\ncp apps/server/.env.example apps/server/.env\ncorepack pnpm build\ncorepack pnpm dev\n\`\`\`\n\nConfigure the public Function Endpoint as \`https://YOUR_HOST/functions\` and WAM Endpoint as \`https://YOUR_HOST/resource/wam\`. Keep App Secret and Signing Key server-side.\n\nStart with the [App tutorial](https://github.com/channel-io/app-sdk/blob/main/docs/guides/en/app-tutorial.md), then use the [TypeScript reference](https://github.com/channel-io/app-sdk/blob/main/docs/reference/typescript/README.md). For a complete runnable app, see the [TypeScript tutorial](https://github.com/channel-io/app-tutorial-ts).\n`;
 }

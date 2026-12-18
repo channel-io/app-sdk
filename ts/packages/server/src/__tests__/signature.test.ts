@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createHmac } from "crypto";
 import { ExecutionContext, UnauthorizedException } from "@nestjs/common";
-import { verifySignature, SignatureGuard, SIGNATURE_HEADER } from "../guards/signature.guard.js";
+import {
+  FunctionSignatureGuard,
+  verifySignature,
+  SignatureGuard,
+  SIGNATURE_HEADER,
+} from "../guards/signature.guard.js";
 import type { ChannelAppModuleOptions } from "../nestjs/types.js";
 
 /**
@@ -54,10 +59,9 @@ describe("verifySignature", () => {
     expect(verifySignature("", VALID_HEX_KEY, body)).toBe(false);
   });
 
-  it("should return false for malformed signing key", () => {
+  it.each(["", "not-hex!", "abcdefg"])("rejects truncated hex key %j", (key) => {
     const body = Buffer.from("{}");
-    // "zz" is not valid hex, Buffer.from will produce empty/garbage
-    expect(verifySignature("anysig", "not-hex!", body)).toBe(false);
+    expect(verifySignature(computeSignature(key, body), key, body)).toBe(false);
   });
 });
 
@@ -98,6 +102,20 @@ describe("SignatureGuard", () => {
     guard = new SignatureGuard(options);
   });
 
+  it("requires a signature on SDK routes only when explicitly enabled", () => {
+    const routeGuard = new FunctionSignatureGuard(options);
+    const request = createMockExecutionContext({
+      headers: {},
+      rawBody: Buffer.from("{}"),
+    });
+
+    expect(routeGuard.canActivate(request)).toBe(true);
+    options.skipSignatureVerification = true;
+    expect(routeGuard.canActivate(request)).toBe(true);
+    options.skipSignatureVerification = false;
+    expect(() => routeGuard.canActivate(request)).toThrow(UnauthorizedException);
+  });
+
   it("should pass when signature is valid", () => {
     const body = Buffer.from('{"method":"test","params":{}}');
     const sig = computeSignature(VALID_HEX_KEY, body);
@@ -108,6 +126,27 @@ describe("SignatureGuard", () => {
     });
 
     expect(guard.canActivate(ctx)).toBe(true);
+  });
+
+  it("only accepts the previous signing key during the overlap", () => {
+    const newKey = "cd".repeat(32);
+    const oldKey = "ef".repeat(32);
+    const body = Buffer.from("{}");
+    const contextFor = (key: string) =>
+      createMockExecutionContext({
+        headers: { [SIGNATURE_HEADER]: computeSignature(key, body) },
+        rawBody: body,
+      });
+    const now = Date.now();
+    options.signingKey = newKey;
+    options.signingKeyOverlap = { key: oldKey, expiresAt: new Date(now + 60_000) };
+    expect(guard.canActivate(contextFor(oldKey))).toBe(true);
+    expect(guard.canActivate(contextFor(newKey))).toBe(true);
+    expect(() => guard.canActivate(contextFor(options.appSecret))).toThrow("Invalid signature");
+
+    options.signingKeyOverlap.expiresAt = new Date(now - 60_000);
+    expect(guard.canActivate(contextFor(newKey))).toBe(true);
+    expect(() => guard.canActivate(contextFor(oldKey))).toThrow("Invalid signature");
   });
 
   it("should throw when X-Signature header is missing", () => {

@@ -1,13 +1,24 @@
-import { Controller, Put, Body, Param, HttpException, HttpStatus, Logger } from "@nestjs/common";
+import {
+  Controller,
+  Put,
+  Body,
+  Param,
+  HttpException,
+  HttpStatus,
+  Logger,
+  UseGuards,
+} from "@nestjs/common";
 import {
   type FunctionCallRequest,
   type FunctionCallResponse,
   FunctionNotFoundError,
   ValidationError,
 } from "@channel.io/app-sdk-core";
+import { FunctionSignatureGuard } from "../guards/signature.guard.js";
 import { ChannelAppService } from "./channel-app.service.js";
 
 @Controller("functions")
+@UseGuards(FunctionSignatureGuard)
 export class ChannelAppController {
   private readonly logger = new Logger(ChannelAppController.name);
 

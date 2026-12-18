@@ -11,9 +11,10 @@ import {
   Param,
   HttpException,
   HttpStatus,
+  UseGuards,
 } from "@nestjs/common";
 import type { z } from "zod";
-import { zodToJsonSchema } from "zod-to-json-schema";
+import { zodToJsonSchema } from "@channel.io/app-sdk-core";
 import type {
   Context,
   FunctionCallRequest,
@@ -30,25 +31,31 @@ import { AppStoreClient } from "../appstore/client.js";
 import { normalizeExtensionResult } from "../utils/extension-result-normalizer.js";
 import { parseFunctionInputParams } from "../utils/function-input-validator.js";
 
+import { FunctionSignatureGuard } from "../guards/signature.guard.js";
+import { CHANNEL_APP_OPTIONS, type ChannelAppModuleOptions } from "../nestjs/types.js";
+
 const SIMPLE_FUNCTIONS = Symbol("SIMPLE_FUNCTIONS");
-const SIMPLE_OPTIONS = Symbol("SIMPLE_OPTIONS");
 
 interface SimpleFunctionDefinition {
   name: string;
   description?: string;
   test?: boolean;
-  inputSchema: z.ZodSchema;
+  inputSchema: z.ZodType;
   inputJsonSchema: Record<string, unknown>;
   handler: (ctx: Context, params: unknown) => Promise<unknown>;
 }
 
-interface SimpleAppOptions {
-  appId: string;
-  appSecret: string;
-  autoRegister?: boolean;
-  appStoreUrl?: string;
-  debug?: boolean;
-}
+type SimpleAppOptions = Pick<
+  ChannelAppModuleOptions,
+  | "appId"
+  | "appSecret"
+  | "autoRegister"
+  | "appStoreUrl"
+  | "debug"
+  | "signingKey"
+  | "signingKeyOverlap"
+  | "skipSignatureVerification"
+>;
 
 /**
  * Simple MCP-like API for Channel.io apps
@@ -94,7 +101,7 @@ export class ChannelApp {
    * @param handler Function handler
    * @param options Additional options
    */
-  function<TInput extends z.ZodSchema>(
+  function<TInput extends z.ZodType>(
     name: string,
     inputSchema: TInput,
     handler: (ctx: Context, params: z.infer<TInput>) => Promise<unknown>,
@@ -110,7 +117,7 @@ export class ChannelApp {
    * `extension.core.function.getTestFunctions`, but are intentionally hidden from
    * `extension.core.function.getFunctions`.
    */
-  testFunction<TInput extends z.ZodSchema>(
+  testFunction<TInput extends z.ZodType>(
     name: string,
     inputSchema: TInput,
     handler: (ctx: Context, params: z.infer<TInput>) => Promise<unknown>,
@@ -119,17 +126,14 @@ export class ChannelApp {
     return this.defineFunction(name, inputSchema, handler, options, true);
   }
 
-  private defineFunction<TInput extends z.ZodSchema>(
+  private defineFunction<TInput extends z.ZodType>(
     name: string,
     inputSchema: TInput,
     handler: (ctx: Context, params: z.infer<TInput>) => Promise<unknown>,
     options: { description?: string } | undefined,
     test: boolean
   ): this {
-    const inputJsonSchema = zodToJsonSchema(inputSchema, { $refStrategy: "none" }) as Record<
-      string,
-      unknown
-    >;
+    const inputJsonSchema = zodToJsonSchema(inputSchema);
 
     const def: SimpleFunctionDefinition = {
       name,
@@ -160,7 +164,7 @@ export class ChannelApp {
       module: ChannelAppSimpleModule,
       providers: [
         { provide: SIMPLE_FUNCTIONS, useValue: this.functions },
-        { provide: SIMPLE_OPTIONS, useValue: this.options },
+        { provide: CHANNEL_APP_OPTIONS, useValue: this.options },
         // eslint-disable-next-line @typescript-eslint/no-deprecated
         ChannelAppSimpleService,
       ],
@@ -185,7 +189,7 @@ class ChannelAppSimpleService implements OnModuleInit {
   constructor(
     @Inject(SIMPLE_FUNCTIONS)
     private readonly functions: Map<string, SimpleFunctionDefinition>,
-    @Inject(SIMPLE_OPTIONS)
+    @Inject(CHANNEL_APP_OPTIONS)
     private readonly options: SimpleAppOptions
   ) {}
 
@@ -271,6 +275,12 @@ class ChannelAppSimpleService implements OnModuleInit {
       const result = normalizeExtensionResult(method, await func.handler(context, params ?? {}));
       return { result };
     } catch (error) {
+      if (
+        method === "extension.oauth.connection.resolveAuthConfig" ||
+        method === "oauth.connection.resolveAuthConfig"
+      ) {
+        throw new Error("OAuth connection resolver failed");
+      }
       if (error instanceof FunctionCallError) {
         return { error: error.toResponse() };
       }
@@ -319,6 +329,7 @@ class ChannelAppSimpleService implements OnModuleInit {
  * Simple controller for handling function calls
  */
 @Controller("functions")
+@UseGuards(FunctionSignatureGuard)
 class ChannelAppSimpleController {
   // eslint-disable-next-line @typescript-eslint/no-deprecated
   constructor(private readonly service: ChannelAppSimpleService) {}

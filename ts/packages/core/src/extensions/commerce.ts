@@ -1,5 +1,11 @@
 import { z } from "zod";
 import type {
+  CommerceSearchProductInput as ProtoCommerceSearchProductInput,
+  CommerceSearchProductOption as ProtoCommerceSearchProductOption,
+  CommerceSearchProductOutput as ProtoCommerceSearchProductOutput,
+  CommerceSearchProduct as ProtoCommerceSearchProduct,
+  CommerceSearchProductImage as ProtoCommerceSearchProductImage,
+  CommerceSearchProductVariant as ProtoCommerceSearchProductVariant,
   CommerceActionResult as ProtoCommerceActionResult,
   CommerceAppCapabilities as ProtoCommerceAppCapabilities,
   CommerceCancelOrderInput as ProtoCommerceCancelOrderInput,
@@ -73,6 +79,7 @@ export const CommerceOrderItemSchema = z.object({
   id: z.string(),
   name: z.string(),
   imageUrl: z.string().optional(),
+  // 할인 전 단가. 할인 적용 단가만 낼 수 있는 앱은 그 값을 넣되 discountAmount 는 생략한다.
   amount: z.number(),
   quantity: z.number(),
   option: z.string().optional(),
@@ -128,6 +135,10 @@ export const CommerceOrderItemSchema = z.object({
   // 매긴 상품 단위 자체 코드는 이 자리에도 sku 에도 넣지 않는다 — 상품 단위 자리는 CommerceProduct.sellerProductCode
   // 이고, 주문 항목 쪽 자리는 지금 계약에 없다.
   productCode: z.string().optional(),
+  // 이 줄의 할인 총액(amount × quantity 에서 빠진 금액)이며 단가가 아니다. 품목에 귀속되는 할인만 담고,
+  // payment.discountAmount 에 이미 포함된 값이라 둘을 더하지 않는다. 0(할인 없음 확정)과 생략(앱이 알 수 없음)은
+  // 다른 뜻이다.
+  discountAmount: z.number().optional(),
 });
 export type CommerceOrderItem = ProtoBacked<
   z.infer<typeof CommerceOrderItemSchema>,
@@ -199,15 +210,6 @@ export const CommerceGetOrdersInputSchema = z.object({
 export type CommerceGetOrdersInput = ProtoBacked<
   z.infer<typeof CommerceGetOrdersInputSchema>,
   ProtoCommerceGetOrdersInput
->;
-
-export const CommerceGetOrdersOutputSchema = z.object({
-  orders: z.array(CommerceOrderSchema).optional(),
-  next: z.string().optional(),
-});
-export type CommerceGetOrdersOutput = ProtoBacked<
-  z.infer<typeof CommerceGetOrdersOutputSchema>,
-  ProtoCommerceGetOrdersOutput
 >;
 
 export const CommerceAppCapabilitiesSchema = z.object({
@@ -378,13 +380,19 @@ export const CommerceProductVariantSchema = z.object({
   id: z.string(),
   // variant 의 절대 판매가. CommerceExchangeableVariant.additionalAmount(추가금)와 뜻이 다르다.
   price: z.number(),
-  // 재고를 관리하지 않으면 비운다 — 0(품절)과 미제공은 다른 뜻이다.
+  // 재고를 관리하지 않으면 비운다 — 0 과 미제공은 다른 뜻이다. 수량만 나타내며, 0 이어도 팔 수 있는지는
+  // availableForSale 로 본다.
   stockQuantity: z.number().optional(),
   options: z.array(CommerceVariantOptionSchema).optional(),
   // 품목 단위 재고 코드. getOrders 의 items[].sku 와 같은 값이다. 몰의 sku 자체가 판매자 입력값이면(Shopify)
   // 그대로 싣는다. 몰이 sku 와 별도로 판매자 품목 코드 입력란을 두는 경우(카페24 "자체 품목코드")에는 그 값을
   // 여기에 넣지 않는다 — 지금 계약에 그 자리는 없다.
   sku: z.string().optional(),
+  // 재고 관리 여부. false 면 stockQuantity 를 비운다. 모르면 비운다(false 와 미제공은 다른 뜻이다).
+  useInventory: z.boolean().optional(),
+  // 품목 단위 판매 가능 여부. 상품 단위 진열·판매는 CommerceProduct.state 로 본다 — state 가 inactive 면
+  // 이 값과 상관없이 팔 수 없다. 모르면 비운다.
+  availableForSale: z.boolean().optional(),
 });
 export type CommerceProductVariant = ProtoBacked<
   z.infer<typeof CommerceProductVariantSchema>,
@@ -428,10 +436,114 @@ export const CommerceProductSchema = z.object({
   // getOrders 의 items[]·bundleItems[] 에 대응 필드가 없고, 몰이 sku 와 별도로 입력받는 품목 단위 판매자
   // 코드(카페24 "자체 품목코드")의 자리도 없다 — 그 값을 sku 에 넣지 않는다.
   sellerProductCode: z.string().optional(),
+  // Whole-product sellable stock; omit unknown/unmanaged inventory. Variant stock,
+  // when provided, must also permit a sale. Zero is distinct from absence.
+  stockQuantity: z.number().nonnegative().optional(),
 });
 export type CommerceProduct = ProtoBacked<
   z.infer<typeof CommerceProductSchema>,
   ProtoCommerceProduct
+>;
+
+export const CommerceGetOrdersOutputSchema = z.object({
+  orders: z.array(CommerceOrderSchema).optional(),
+  next: z.string().optional(),
+  // orders 의 아이템이 가리키는 상품. products[].id 와 orders[].items[].productId 를 맞춰 조인하고,
+  // variant 는 products[].variants[].id 와 items[].variantId 로 조인한다. 상품을 함께 읽지 못하는
+  // 몰은 생략한다. 같은 상품은 한 번만 싣는다.
+  products: z.array(CommerceProductSchema).optional(),
+});
+export type CommerceGetOrdersOutput = ProtoBacked<
+  z.infer<typeof CommerceGetOrdersOutputSchema>,
+  ProtoCommerceGetOrdersOutput
+>;
+
+// Existing Cafe24 searchProducts names and zero-value semantics are intentional.
+export const CommerceSearchProductImageSchema = z.object({
+  bucket: z.string(),
+  key: z.string(),
+  id: z.string(),
+  type: z.string(),
+  name: z.string(),
+  ext: z.string().optional(),
+  size: z.number().int(),
+  contentType: z.string().optional(),
+  width: z.number().int().optional(),
+  height: z.number().int().optional(),
+  animated: z.boolean().optional(),
+});
+export type CommerceSearchProductImage = ProtoBacked<
+  z.infer<typeof CommerceSearchProductImageSchema>,
+  ProtoCommerceSearchProductImage
+>;
+
+export const CommerceSearchProductOptionSchema = z.object({
+  name: z.string().optional(),
+  value: z.string().optional(),
+});
+export type CommerceSearchProductOption = ProtoBacked<
+  z.infer<typeof CommerceSearchProductOptionSchema>,
+  ProtoCommerceSearchProductOption
+>;
+
+export const CommerceSearchProductVariantSchema = z.object({
+  variantId: z.string().optional(),
+  amount: z.number().optional(),
+  quantity: z.number().optional(),
+  useInventory: z.boolean().optional(),
+  options: z.array(CommerceSearchProductOptionSchema).optional(),
+});
+export type CommerceSearchProductVariant = ProtoBacked<
+  z.infer<typeof CommerceSearchProductVariantSchema>,
+  ProtoCommerceSearchProductVariant
+>;
+
+export const CommerceSearchProductSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  appCommerceType: z.string().optional(),
+  defaultImage: CommerceSearchProductImageSchema.optional(),
+  images: z.array(z.string()).optional(),
+  amount: z.number().optional(),
+  retailAmount: z.number().optional(),
+  currency: z.string().optional(),
+  state: z.string().optional(),
+  vendor: z.string().optional(),
+  productType: z.string().optional(),
+  categories: z.array(z.string()).optional(),
+  summary: z.string().optional(),
+  description: z.string().optional(),
+  productUrl: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  createdAt: z.number().int().optional(),
+  updatedAt: z.number().int().optional(),
+  variants: z.array(CommerceSearchProductVariantSchema).optional(),
+});
+export type CommerceSearchProduct = ProtoBacked<
+  z.infer<typeof CommerceSearchProductSchema>,
+  ProtoCommerceSearchProduct
+>;
+
+export const CommerceSearchProductInputSchema = z.object({
+  query: z.string().optional(),
+  size: z.number().int().optional(),
+  // Expression validation belongs to the search core. Preserve unknown keys so
+  // invalid filters are rejected there rather than silently stripped by Zod.
+  searchFilter: z.record(z.string(), z.unknown()).nullable().optional(),
+  since: z.string().optional(),
+});
+export type CommerceSearchProductInput = ProtoBacked<
+  z.infer<typeof CommerceSearchProductInputSchema>,
+  ProtoCommerceSearchProductInput
+>;
+
+export const CommerceSearchProductOutputSchema = z.object({
+  products: z.array(CommerceSearchProductSchema),
+  next: z.string().optional(),
+});
+export type CommerceSearchProductOutput = ProtoBacked<
+  z.infer<typeof CommerceSearchProductOutputSchema>,
+  ProtoCommerceSearchProductOutput
 >;
 
 export const CommerceGetProductsInputSchema = z.object({

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/channel-io/app-sdk/go/internal/signingkey"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/proto"
 )
@@ -39,6 +40,16 @@ func (f AccessTokenValidatorFunc) ValidateAccessToken(ctx context.Context, acces
 }
 
 type SigningKeyResolver func(ctx context.Context, identity AccessTokenIdentity) (string, error)
+
+type SigningKeyOverlap = signingkey.Overlap
+
+// SigningKeys contains the primary verification key and an optional expiring second key.
+type SigningKeys struct {
+	Primary string
+	Overlap SigningKeyOverlap
+}
+
+type SigningKeysResolver func(ctx context.Context, identity AccessTokenIdentity) (SigningKeys, error)
 
 func NewJWTAccessTokenValidator(jwtServiceKey string) AccessTokenValidator {
 	return AccessTokenValidatorFunc(func(_ context.Context, accessToken string) (AccessTokenIdentity, error) {
@@ -176,12 +187,13 @@ func DataSourceSignaturePayload(req *ExecuteQueryRequest, accessToken string) ([
 }
 
 func VerifyDataSourceSignature(signature string, signingKey string, req *ExecuteQueryRequest, accessToken string) bool {
-	key, err := hex.DecodeString(strings.TrimSpace(signingKey))
-	if err != nil {
-		return false
-	}
 	payload, err := DataSourceSignaturePayload(req, accessToken)
-	if err != nil {
+	return err == nil && verifyDataSourceSignaturePayload(signature, signingKey, payload)
+}
+
+func verifyDataSourceSignaturePayload(signature, signingKey string, payload []byte) bool {
+	key, err := hex.DecodeString(strings.TrimSpace(signingKey))
+	if err != nil || len(key) == 0 {
 		return false
 	}
 	mac := hmac.New(sha256.New, key)

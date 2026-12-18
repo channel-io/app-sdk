@@ -25,7 +25,6 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "clean": "turbo run clean && rm -rf node_modules",
-    "release": "pnpm changeset version && pnpm changeset publish",
     "prepare": "husky"
   },
   "devDependencies": {
@@ -40,7 +39,7 @@
     "turbo": "^2.10.5",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.64.0",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   },
   "lint-staged": {
     "packages/**/*.{ts,tsx}": [

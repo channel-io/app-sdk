@@ -1,4 +1,4 @@
-import { describe, it, expect, expectTypeOf, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, expectTypeOf, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { NativeFunctionClient, NativeFunctionError } from "../native/client.js";
 
 /**
@@ -21,17 +21,17 @@ interface ParsedRequest {
   systemVersion?: string;
 }
 
-function parseFetchBody(mockFetch: ReturnType<typeof vi.fn>, callIndex = 0): ParsedRequest {
+function parseFetchBody(mockFetch: Mock<typeof globalThis.fetch>, callIndex = 0): ParsedRequest {
   const call = mockFetch.mock.calls[callIndex] as [string, RequestInit];
   return JSON.parse(call[1].body as string) as ParsedRequest;
 }
 
-function getFetchUrl(mockFetch: ReturnType<typeof vi.fn>, callIndex = 0): string {
+function getFetchUrl(mockFetch: Mock<typeof globalThis.fetch>, callIndex = 0): string {
   const call = mockFetch.mock.calls[callIndex] as [string, RequestInit];
   return call[0];
 }
 
-function getFetchInit(mockFetch: ReturnType<typeof vi.fn>, callIndex = 0): RequestInit {
+function getFetchInit(mockFetch: Mock<typeof globalThis.fetch>, callIndex = 0): RequestInit {
   const call = mockFetch.mock.calls[callIndex] as [string, RequestInit];
   return call[1];
 }
@@ -47,18 +47,45 @@ describe("NativeFunctionClient", () => {
   const APP_ID = "test-app-id";
   const APP_SECRET = "test-app-secret";
   let client: NativeFunctionClient;
-  let mockFetch: ReturnType<typeof vi.fn>;
+  let mockFetch: Mock<typeof globalThis.fetch>;
 
   beforeEach(() => {
     client = new NativeFunctionClient({
       appStoreUrl: "https://test-app-store.example.com",
     });
-    mockFetch = vi.fn();
+    mockFetch = vi.fn<typeof globalThis.fetch>();
     globalThis.fetch = mockFetch;
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it.each([
+    { mediumSyncState: "MEDIUM_SYNC_STATE_FAILED", errorCode: 90001 },
+    { mediumSyncState: "MEDIUM_SYNC_STATE_SYNCED", errorCode: 0 },
+  ] as const)("patches delivery fields over the authenticated transport: %j", async (body) => {
+    const params = {
+      channelId: "channel-1",
+      chatType: "userChat",
+      chatId: "chat-1",
+      messageId: "message-1",
+      body,
+      updateMask: "mediumSyncState,errorCode",
+    };
+    mockFetch.mockResolvedValueOnce(
+      mockFetchResponse({ result: { message: { id: "message-1" } } })
+    );
+
+    const result = await client.createProxyApi("channel-token").patchMessage(params);
+
+    expect(result.message.id).toBe("message-1");
+    expect(parseFetchBody(mockFetch)).toEqual({ method: "patchMessage", params });
+    expect(getFetchInit(mockFetch).method).toBe("PUT");
+    expect(getFetchInit(mockFetch).headers).toEqual(
+      expect.objectContaining({ "x-access-token": "channel-token" })
+    );
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   describe("per-call transport options", () => {
@@ -489,6 +516,26 @@ describe("NativeFunctionClient", () => {
       expect(body).toEqual({
         method: "listActiveOAuthManagerTargets",
         params: { limit: 500, cursor: "cursor-1" },
+      });
+      const init = getFetchInit(mockFetch);
+      expect((init.headers as Record<string, string>)["x-access-token"]).toBe("app-token");
+      expect(result).toEqual(expected);
+    });
+  });
+
+  describe("webhook functions", () => {
+    it("should read a stored webhook body with an app token", async () => {
+      const expected = { rawBodyBase64: "e30=", size: 2, sha256: "4".repeat(64) };
+      mockFetch.mockResolvedValueOnce(mockFetchResponse({ result: expected }));
+
+      const result = await client.getWebhookBody(
+        { targetId: "github.events", deliveryId: "delivery-1" },
+        "app-token"
+      );
+
+      expect(parseFetchBody(mockFetch)).toEqual({
+        method: "getWebhookBody",
+        params: { targetId: "github.events", deliveryId: "delivery-1" },
       });
       const init = getFetchInit(mockFetch);
       expect((init.headers as Record<string, string>)["x-access-token"]).toBe("app-token");

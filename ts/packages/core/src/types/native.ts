@@ -22,6 +22,19 @@ export interface NativeDuration {
   nanos?: number;
 }
 
+export type NativeMessageState =
+  | "MESSAGE_STATE_UNSPECIFIED"
+  | "MESSAGE_STATE_SENDING"
+  | "MESSAGE_STATE_SENT"
+  | "MESSAGE_STATE_FAILED"
+  | "MESSAGE_STATE_REMOVED";
+
+export type NativeMediumSyncState =
+  | "MEDIUM_SYNC_STATE_UNSPECIFIED"
+  | "MEDIUM_SYNC_STATE_SYNCING"
+  | "MEDIUM_SYNC_STATE_SYNCED"
+  | "MEDIUM_SYNC_STATE_FAILED";
+
 export type NativeMessageOption =
   | "MESSAGE_OPTION_UNSPECIFIED"
   | "MESSAGE_OPTION_ACT_AS_MANAGER"
@@ -241,6 +254,27 @@ export interface NativeWriteDirectChatMessageAsManagerParams {
 }
 
 export type NativeWriteDirectChatMessageAsManagerResult = NativeWriteUserChatMessageResult;
+
+export interface NativePatchMessageBody {
+  options?: readonly NativeMessageOption[];
+  state?: NativeMessageState;
+  mediumSyncState?: NativeMediumSyncState;
+  errorCode?: number;
+}
+
+export interface NativePatchMessageParams {
+  channelId: string;
+  chatId: string;
+  chatType: string;
+  messageId: string;
+  body: NativePatchMessageBody;
+  /** Protobuf JSON field mask, for example "mediumSyncState,errorCode". */
+  updateMask: string;
+}
+
+export interface NativePatchMessageResult {
+  message: NativeMessage;
+}
 
 export interface NativeGetManagerParams {
   channelId: string;
@@ -480,6 +514,19 @@ export interface NativeListActiveOAuthManagerTargetsResult {
   nextCursor?: string;
 }
 
+/** Identifies a webhook delivery by the `targetId` and `deliveryId` of its Function input. */
+export interface NativeGetWebhookBodyParams {
+  targetId: string;
+  deliveryId: string;
+}
+
+/** The original request body; `sha256` equals `request.bodyRef.sha256` of the delivery. */
+export interface NativeGetWebhookBodyResult {
+  rawBodyBase64: string;
+  size: number;
+  sha256: string;
+}
+
 /** Manager-authenticated flow state. No provider credentials are returned. */
 export interface NativeOAuthFlow extends OAuthFlow {
   id: string;
@@ -503,6 +550,10 @@ export interface NativeOAuthFlowResult extends OAuthFlowResult {
   flow?: NativeOAuthFlow;
 }
 export interface NativeFunctionTypeMap {
+  patchMessage: {
+    params: NativePatchMessageParams;
+    result: NativePatchMessageResult;
+  };
   getOAuthFlow: {
     params: NativeGetOAuthFlowParams;
     result: NativeOAuthFlowResult;
@@ -622,6 +673,10 @@ export interface NativeFunctionTypeMap {
   listActiveOAuthManagerTargets: {
     params: NativeListActiveOAuthManagerTargetsParams;
     result: NativeListActiveOAuthManagerTargetsResult;
+  };
+  getWebhookBody: {
+    params: NativeGetWebhookBodyParams;
+    result: NativeGetWebhookBodyResult;
   };
 }
 

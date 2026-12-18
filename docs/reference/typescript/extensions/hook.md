@@ -53,6 +53,51 @@ fast path only. The URL can be absent and Hook delivery can fail, so reconcile
 manager targets by polling as the recovery path. Do not expect a webhook URL
 for channel OAuth or `oauth.disconnected`.
 
+## App Lifecycle Hooks
+
+`app.installed` and `app.uninstalled` handlers receive `params` with `appId`,
+`channelId`, and `installationId`. Reinstalling the app in the same channel issues a new
+`installationId`, so compare it to ignore a late `app.uninstalled` from an earlier
+installation. Older AppStore deployments omit `installationId`, so treat it as optional,
+and do not validate `params` with `.strict()`: AppStore may add fields.
+
+```ts
+const AppLifecycleParamsSchema = z.object({
+  appId: z.string(),
+  channelId: z.string(),
+  installationId: z.string().optional(),
+});
+```
+
+### Config for uninstall cleanup
+
+AppStore deletes the channel Config when the app is uninstalled. An app that must clean
+up external resources created with a channel's own credentials (for example a customer
+API key) opts in to receive the needed fields in `app.uninstalled` by listing their
+names in `includeConfigFields`:
+
+```ts
+{
+  type: "app.uninstalled",
+  actionFunctionName: "hooks.app.uninstalled",
+  includeConfigFields: ["apiKey"],
+}
+```
+
+- Only `app.uninstalled` accepts `includeConfigFields`; every other hook type rejects it.
+- List at most 32 unique names. Each is 1-255 characters without leading or trailing
+  whitespace.
+- Omitting the field or registering `[]` opts out, and `ctx.config` stays absent.
+- AppStore accepts it only for a single channel Config (`configScope: "channel"` without
+  `supportsMultiple: true`), and every name must be a persisted (non-transient) field of
+  that Config schema. Otherwise AppStore rejects the registration.
+
+AppStore keeps the listed values from just before deletion and passes them in `ctx.config`
+of the `app.uninstalled` call. `ctx.config` is absent when the channel had no stored
+Config or every listed value was empty, so handle `undefined`. Request only the fields
+the cleanup needs. Roll out AppStore support before registering the field; apps that
+omit it need no re-registration.
+
 ## Optional OAuth Flow Hooks
 
 Register either hook through the existing `metadata.getHooks` function. No new
@@ -333,6 +378,71 @@ Roll out the database migration, then all AppStore servers, before using the new
 SDK setting and re-registering apps. Existing apps need no re-registration.
 Dynamic request-dependent replies, synchronous app calls, and custom headers
 are not supported.
+
+### Large bodies by reference
+
+By default the Function input carries both `request.body` and
+`request.rawBodyBase64`, so a JSON webhook reaches the app server at about 2.33
+times its raw size. An app server that limits JSON request bodies to 1 MiB cannot
+receive raw bodies from about 450 KB. Set
+`webhook.bodyDelivery: "reference"` to receive such bodies by reference:
+
+```ts
+webhook: { endpointToken, bodyDelivery: "reference" }
+// Manager scope: webhook: { executionScope: "manager", bodyDelivery: "reference" }
+```
+
+AppStore then sends `request.bodyRef` instead of `request.body` and
+`request.rawBodyBase64`, but only for deliveries whose body it stored outside its
+queue: deliveries whose stored payload, which carries the body as JSON and again as
+base64, exceeds 256 KiB (raw bodies from roughly 110 KB) in an environment where
+AppStore's body store is enabled. The body store is off by default, and while it is off the option changes
+nothing. Every other delivery still arrives inline, so handle both shapes, and deduplicate
+on `deliveryId` across them: a rare redelivery can arrive in the other shape. The
+option applies as registered at delivery time. Validate the reference with
+`WebhookBodyRefSchema`:
+
+```json
+"request": {
+  "method": "POST",
+  "headers": { "Content-Type": ["application/json"] },
+  "bodyRef": { "size": 450449, "sha256": "<lowercase hex SHA-256>", "contentType": "application/json" }
+}
+```
+
+Read the body with the `getWebhookBody` native function and an app token, passing
+the input's own `targetId` and `deliveryId`. Verify the result before using it:
+
+```ts
+import { createHash } from "node:crypto";
+import { WebhookBodyRefSchema } from "@channel.io/app-sdk-server";
+
+const bodyRef = WebhookBodyRefSchema.parse(input.request.bodyRef);
+const { accessToken } = await tokenManager.getAppToken();
+const { rawBodyBase64 } = await nativeClient.getWebhookBody(
+  { targetId: input.targetId, deliveryId: input.deliveryId },
+  accessToken
+);
+const raw = Buffer.from(rawBodyBase64, "base64");
+// Hash the bytes yourself; do not rely on the returned size or sha256.
+if (
+  raw.length !== bodyRef.size ||
+  createHash("sha256").update(raw).digest("hex") !== bodyRef.sha256
+) {
+  throw new Error("webhook body does not match its reference");
+}
+```
+
+`rawBodyBase64` equals the inline `request.rawBodyBase64`, so verify provider
+signatures on the decoded bytes as before. The app is taken from the token, so an
+app reads only its own deliveries. The app role needs `getWebhookBody`, which is a
+default permission; roles created before it was added can call it through their
+`registerExtension` permission. Another app's delivery, a body that was not
+stored, and a body past its retention (AppStore deletes stored bodies 14 days after
+receipt) all fail with NotFound; read the body while the Function runs. Roll out the
+AppStore migration and servers that support `bodyDelivery` before re-registering with
+the option; AppStore rejects it until then. Apps that omit the option need no
+re-registration.
 
 ## Registration
 

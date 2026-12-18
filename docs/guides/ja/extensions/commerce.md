@@ -33,6 +33,21 @@ err := app.Use(commerce.Extension().
 
 住所・決済・履行・クレームには SDK が export する値型を再利用します。
 
+`getOrders` は注文アイテムが指すカタログ商品を `products` として一緒に返せます。形は `getProducts`
+と同じ `CommerceProduct` です。`products[].id` と `orders[].items[].productId`、
+`products[].variants[].id` と `items[].variantId` を突き合わせて結合します。同じ商品は一度だけ
+載せます。任意フィールドなので、注文と一緒に商品を読めない app は省略します。
+
+注文アイテムには `discountAmount` を載せられます。その行の割引合計で、`amount` × `quantity`
+から差し引かれた金額です。単価ではありません（`amount` は割引前の単価です）。商品割引・商品クーポン
+など、アイテムに帰属する割引だけを数えます。会員ランク・ポイント・預り金のような注文単位の割引は
+含めません。アイテムの合計はふつう `payment.discountAmount` 以下ですが、キャンセル・返品の後は
+上回ることがあります（返金で注文の割引は減っても、アイテムの値は元のまま残ります）。不変条件として
+当てにしないでください。アイテムの値は `payment.discountAmount` にすでに含まれているので、両者を足し
+ません。割引適用後の単価しか `amount` に出せない app は、割引を二重に引かないよう `discountAmount` を
+省略します。割引がないと分かっているときは `0` を、アイテムの割引を app が知り得ない
+ときはフィールドを省略します。
+
 `getProducts` は検索ではなくカタログ取得です。`searchFilter` は `productId`（単一・複数 id）・
 `state`・`createdAt` を受け取ります。受け取るキーは `getProductsOptions.fieldConfigs["searchFilter.key"]`
 の enum `allowedValues` で告知し、それ以外のキーは拒否し、`name` は受け取りません。`since` には
@@ -50,6 +65,10 @@ err := app.Use(commerce.Extension().
 `bundleItems[]` に対応するフィールドはありません。`variants[].sku` はモールの品目在庫コードのままです。
 モールの sku 自体が販売者の入力値なら（Shopify）そのまま載せ、モールが sku とは別に販売者の品目コード欄を
 持つ場合（Cafe24「自社品目コード」）はその値の欄がまだないため、`variants[].sku` に入れないでください。
+
+`stockQuantity` は商品全体の販売可能な在庫数です。確認できた実数のみを設定し、不明・在庫管理なし・プロバイダーの代替値は省略します。`0` は在庫切れです。`variants[].stockQuantity` の代替ではなく、架空の variant を作成してはいけません。variant がなければ正の商品在庫を利用でき、variant がある場合はその在庫も販売可能である必要があります。商品在庫が `0` の場合は販売不可です。
+
+`variants[].useInventory` は在庫管理の有無です。`false` なら数量の概念がないため `variants[].stockQuantity` を省略します。`variants[].availableForSale` はその品目を今販売できるかを、品目の陳列・販売設定と品切れ条件まで反映して示します。品切れ表示を使わず在庫 0 でも購入できる品目のように、数量だけでは判断できない場合を区別します。品目単位の値なので、商品単位の陳列・販売は `state` で判断し、`state` が `inactive` ならこの値に関係なく販売できません。どちらも不明なら省略します。
 
 ## TypeScript
 

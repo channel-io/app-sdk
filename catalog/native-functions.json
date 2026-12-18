@@ -70,6 +70,10 @@
       "surfaces": ["server"]
     },
     {
+      "name": "getWebhookBody",
+      "surfaces": ["server"]
+    },
+    {
       "name": "issueToken",
       "surfaces": ["server"]
     },
@@ -79,6 +83,10 @@
     },
     {
       "name": "manageUserChat",
+      "surfaces": ["server"]
+    },
+    {
+      "name": "patchMessage",
       "surfaces": ["server"]
     },
     {

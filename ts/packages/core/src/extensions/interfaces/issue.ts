@@ -1,5 +1,15 @@
 import type { Context } from "../../types/context.js";
 import type {
+  IssueCreateCommentInput,
+  IssueCreateCommentOutput,
+  IssueGetCreateSchemaInput,
+  IssueGetCreateSchemaOutput,
+  IssueCreateIssueInput,
+  IssueCreateIssueOutput,
+  IssueSubscriptionStartInput,
+  IssueSubscriptionStartOutput,
+  IssueSubscriptionStopInput,
+  IssueSubscriptionStopOutput,
   IssueSearchIssuesInput,
   IssueSearchIssuesOutput,
   IssueGetIssueInput,
@@ -24,4 +34,24 @@ export interface IssueExtensionInterface {
     ctx: Context,
     input: IssueExecuteIssueTransitionInput
   ): Promise<IssueExecuteIssueTransitionOutput>;
+}
+
+/** Optional group, implemented in addition to IssueExtensionInterface. */
+export interface IssueSubscriptionExtensionInterface {
+  start(ctx: Context, input: IssueSubscriptionStartInput): Promise<IssueSubscriptionStartOutput>;
+  stop(ctx: Context, input: IssueSubscriptionStopInput): Promise<IssueSubscriptionStopOutput>;
+}
+
+/** Optional group, implemented in addition to IssueExtensionInterface. */
+export interface IssueCreateExtensionInterface {
+  getCreateSchema(
+    ctx: Context,
+    input: IssueGetCreateSchemaInput
+  ): Promise<IssueGetCreateSchemaOutput>;
+  createIssue(ctx: Context, input: IssueCreateIssueInput): Promise<IssueCreateIssueOutput>;
+}
+
+/** Optional function, implemented independently of the creation group. */
+export interface IssueCommentExtensionInterface {
+  createComment(ctx: Context, input: IssueCreateCommentInput): Promise<IssueCreateCommentOutput>;
 }

@@ -1,5 +1,144 @@
 # @channel.io/app-sdk
 
+## 0.48.0
+
+### Patch Changes
+
+- Updated dependencies [17e1d57]
+  - @channel.io/app-sdk-core@0.48.0
+  - @channel.io/app-sdk-server@0.48.0
+  - @channel.io/app-sdk-wam@0.48.0
+
+## 0.47.1
+
+### Patch Changes
+
+- d9be0be: Support signature verification on the SDK's Function HTTP routes with `skipSignatureVerification: false`. New CLI projects using the bundled SDK version enable this setting and retain raw-body capture. Before enabling it in an existing project, configure the matching signing key, enable raw-body capture, and verify that Function callers sign requests.
+- Updated dependencies [d9be0be]
+  - @channel.io/app-sdk-server@0.47.1
+  - @channel.io/app-sdk-core@0.47.1
+  - @channel.io/app-sdk-wam@0.47.1
+
+## 0.47.0
+
+### Patch Changes
+
+- Updated dependencies [9d69783]
+  - @channel.io/app-sdk-server@0.47.0
+  - @channel.io/app-sdk-core@0.47.0
+  - @channel.io/app-sdk-wam@0.47.0
+
+## 0.46.0
+
+### Minor Changes
+
+- c66d4f0: Use Zod 4.6.7 for runtime validation and its native JSON Schema exporter. Update app-owned Zod dependencies and schema definitions together when upgrading the SDK; Zod 3 schemas are no longer supported.
+
+  Registration exports inline Draft 7 input schemas, including defaults and transforms. Unsupported non-JSON types and recursive schemas now fail registration explicitly. The shared Go registration fixture is regenerated from the same TypeScript schemas.
+
+  Preserve redirect URL validation before URL normalization and the Issue comment body's 16,000 UTF-16 unit limit. New TypeScript starters and bundled examples use Zod 4. See the Zod migration reference for other validation and metadata differences.
+
+### Patch Changes
+
+- Updated dependencies [07614a1]
+- Updated dependencies [c66d4f0]
+  - @channel.io/app-sdk-core@0.46.0
+  - @channel.io/app-sdk-server@0.46.0
+  - @channel.io/app-sdk-wam@0.46.0
+
+## 0.45.0
+
+### Patch Changes
+
+- Updated dependencies [7e7012a]
+  - @channel.io/app-sdk-core@0.45.0
+  - @channel.io/app-sdk-server@0.45.0
+  - @channel.io/app-sdk-wam@0.45.0
+
+## 0.44.0
+
+### Patch Changes
+
+- Updated dependencies [57d938f]
+  - @channel.io/app-sdk-core@0.44.0
+  - @channel.io/app-sdk-server@0.44.0
+  - @channel.io/app-sdk-wam@0.44.0
+
+## 0.43.1
+
+### Patch Changes
+
+- Updated dependencies [6314ed7]
+  - @channel.io/app-sdk-core@0.43.1
+  - @channel.io/app-sdk-server@0.43.1
+  - @channel.io/app-sdk-wam@0.43.1
+
+## 0.43.0
+
+### Patch Changes
+
+- Updated dependencies [301f0d1]
+- Updated dependencies [44edabe]
+  - @channel.io/app-sdk-core@0.43.0
+  - @channel.io/app-sdk-server@0.43.0
+  - @channel.io/app-sdk-wam@0.43.0
+
+## 0.42.0
+
+### Patch Changes
+
+- Updated dependencies [73b923f]
+  - @channel.io/app-sdk-core@0.42.0
+  - @channel.io/app-sdk-server@0.42.0
+  - @channel.io/app-sdk-wam@0.42.0
+
+## 0.41.0
+
+### Patch Changes
+
+- Updated dependencies [2997138]
+- Updated dependencies [8d667cf]
+  - @channel.io/app-sdk-core@0.41.0
+  - @channel.io/app-sdk-server@0.41.0
+  - @channel.io/app-sdk-wam@0.41.0
+
+## 0.40.0
+
+### Patch Changes
+
+- Updated dependencies [b241385]
+  - @channel.io/app-sdk-core@0.40.0
+  - @channel.io/app-sdk-server@0.40.0
+  - @channel.io/app-sdk-wam@0.40.0
+
+## 0.39.0
+
+### Patch Changes
+
+- Updated dependencies [13f39fa]
+  - @channel.io/app-sdk-core@0.39.0
+  - @channel.io/app-sdk-server@0.39.0
+  - @channel.io/app-sdk-wam@0.39.0
+
+## 0.38.0
+
+### Patch Changes
+
+- Updated dependencies [07dd59f]
+- Updated dependencies [e37d4e8]
+  - @channel.io/app-sdk-core@0.38.0
+  - @channel.io/app-sdk-server@0.38.0
+  - @channel.io/app-sdk-wam@0.38.0
+
+## 0.37.0
+
+### Patch Changes
+
+- Updated dependencies [f12175f]
+  - @channel.io/app-sdk-core@0.37.0
+  - @channel.io/app-sdk-server@0.37.0
+  - @channel.io/app-sdk-wam@0.37.0
+
 ## 0.36.0
 
 ### Patch Changes
