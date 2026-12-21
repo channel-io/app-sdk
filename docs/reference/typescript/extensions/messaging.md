@@ -117,7 +117,12 @@ and the value is `0` when the message has no error. `getMediumMessageErrorReason
 stored code. A message that is still being written has no `errorCode`: this is the `message` of
 `inbox.getCustomEditorWam` and of the `prebuilt` Functions.
 
-### Prebuilt topic keys and entity snapshots
+### Prebuilt message, topic keys, and entity snapshots
+
+The `message` of `prebuilt` Functions is a message that is still being written. Channel sends only
+its content: `blocks`, `buttons`, `files`, and `customPayload`. Chat metadata such as `id`,
+`chatId`, `chatType`, and `personId` is not sent, so these fields are optional in
+`MessagingPrebuiltMessage`. Do not rely on them in `prebuilt.validateEntity`.
 
 `mediumTopicBuildKey` is always set for `workflow` entities. For `campaign` and `oneTimeMsg`
 entities it can be absent or `null`, and the SDK turns both into `undefined`. This applies to

@@ -10,7 +10,7 @@ import {
   PrebuiltGetCustomEditorWamInputSchema,
   PrebuiltValidateEntityInputSchema,
 } from "../../extensions/index.js";
-import type { MessagingAppContext } from "../../extensions/index.js";
+import type { MessagingAppContext, PrebuiltValidateEntityInput } from "../../extensions/index.js";
 import type { Context } from "../../types/context.js";
 
 // Payloads below follow the protobuf JSON that Channel sends: default scalar
@@ -35,6 +35,14 @@ const message = {
   createdAt: "2026-12-16T05:24:15.244Z",
   version: "0",
   errorCode: 0,
+};
+
+// Prebuilt Functions receive only the content of a message being written: no chat metadata such
+// as id or chatId.
+const draftMessage = {
+  blocks: [{ type: "text", value: "Spring sale starts today" }],
+  buttons: [],
+  files: [{ url: "https://cdn.example.com/sale.png", mime: "image/png", fileName: "sale.png" }],
 };
 
 const user = {
@@ -124,7 +132,7 @@ describe("messaging wire contract", () => {
     ["absent", {}],
   ])("accepts a %s mediumTopicBuildKey for campaign validation", (_label, key) => {
     const parsed = PrebuiltValidateEntityInputSchema.parse({
-      message: { ...message, chatType: "campaign" },
+      message: draftMessage,
       entityType: "campaign",
       entityId: "campaign-1",
       ...key,
@@ -140,13 +148,38 @@ describe("messaging wire contract", () => {
 
   it("keeps the workflow mediumTopicBuildKey", () => {
     const parsed = PrebuiltValidateEntityInputSchema.parse({
-      message,
+      message: draftMessage,
       entityType: "workflow",
       entityId: "workflow-1",
       mediumTopicBuildKey: "builder-1",
     });
 
     expect(parsed.mediumTopicBuildKey).toBe("builder-1");
+  });
+
+  it("passes a validateEntity message without chat metadata to the handler", async () => {
+    const seen: PrebuiltValidateEntityInput[] = [];
+    const extension = createMessagingExtension({
+      prebuilt: {
+        validateEntity: (_ctx, input) => {
+          seen.push(input);
+          return { entityType: input.entityType, entityId: input.entityId, reasons: [] };
+        },
+      },
+    });
+    const ctx = { caller: { type: "manager" }, channel: { id: "channel-1" } } as Context;
+
+    const result = await extension.groups.prebuilt.validateEntity.handler(ctx, {
+      message: draftMessage,
+      entityType: "oneTimeMsg",
+      entityId: "one-time-msg-1",
+    });
+
+    expect(result).toEqual({ entityType: "oneTimeMsg", entityId: "one-time-msg-1", reasons: [] });
+    expect(seen[0]?.message.id).toBeUndefined();
+    expect(seen[0]?.message.chatId).toBeUndefined();
+    expect(seen[0]?.message.blocks).toEqual(draftMessage.blocks);
+    expect(seen[0]?.message.files?.[0]?.fileName).toBe("sale.png");
   });
 
   it("accepts a null mediumTopicBuildKey for the prebuilt custom editor", () => {

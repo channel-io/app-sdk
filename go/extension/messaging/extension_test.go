@@ -220,7 +220,11 @@ func TestPrebuiltValidateEntityAcceptsNullMediumTopicBuildKey(t *testing.T) {
 	res := app.HandleRequest(context.Background(), appsdk.FunctionRequest{
 		Method: messaging.FunctionPrebuiltValidateEntity,
 		Params: json.RawMessage(`{
-			"message": {"id": "message-1", "chatType": "campaign", "errorCode": 0},
+			"message": {
+				"blocks": [{"type": "text", "value": "Spring sale starts today"}],
+				"buttons": [],
+				"files": [{"url": "https://cdn.example.com/sale.png", "mime": "image/png", "fileName": "sale.png"}]
+			},
 			"entityType": "campaign",
 			"entityId": "campaign-1",
 			"mediumTopicBuildKey": null,
@@ -233,6 +237,10 @@ func TestPrebuiltValidateEntityAcceptsNullMediumTopicBuildKey(t *testing.T) {
 	}
 	if got.GetMediumTopicBuildKey() != "" {
 		t.Fatalf("expected empty mediumTopicBuildKey, got %q", got.GetMediumTopicBuildKey())
+	}
+	// Prebuilt Functions receive only the content of a message being written, without chat metadata.
+	if msg := got.GetMessage(); msg.GetId() != "" || len(msg.GetBlocks()) != 1 || msg.GetFiles()[0].GetFileName() != "sale.png" {
+		t.Fatalf("unexpected message: %v", msg)
 	}
 	if got.GetCampaign().GetFields()["id"].GetStringValue() != "campaign-1" || got.GetOneTimeMsg() != nil {
 		t.Fatalf("unexpected snapshots: campaign=%v oneTimeMsg=%v", got.GetCampaign(), got.GetOneTimeMsg())

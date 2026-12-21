@@ -24854,16 +24854,6 @@
               "additionalProperties": {}
             }
           },
-          "required": [
-            "id",
-            "chatId",
-            "chatType",
-            "language",
-            "personId",
-            "channelId",
-            "createdAt",
-            "personType"
-          ],
           "additionalProperties": {}
         },
         "entityType": {

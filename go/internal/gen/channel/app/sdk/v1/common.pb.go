@@ -1552,6 +1552,9 @@ func (x *ChannelMessage) GetErrorCode() int32 {
 	return 0
 }
 
+// A message that is still being written, as prebuilt Functions receive it. Channel
+// sends only its content (blocks, buttons, files, custom_payload). The chat metadata
+// fields stay for compatibility, but Channel does not send them, so they are empty.
 type PrebuiltMessage struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`

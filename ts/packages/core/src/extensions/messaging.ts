@@ -387,22 +387,25 @@ export type MessagingPartialMessage = ProtoBacked<
   Partial<ProtoMessagingMessage>
 >;
 
+// Prebuilt Functions receive a message that is still being written: Channel sends only its content
+// (blocks, buttons, files, customPayload). The chat metadata fields stay for compatibility, but
+// Channel does not send them, so they are optional.
 const MessagingPrebuiltMessageShape = {
-  id: z.string(),
+  id: z.string().optional(),
   files: z.array(MessagingPartialMessageFileSchema).optional(),
   blocks: z.array(JsonObjectSchema).optional(),
-  chatId: z.string(),
+  chatId: z.string().optional(),
   buttons: z.array(JsonObjectSchema).optional(),
   version: MessagingNonNegativeInt64StringSchema.optional(),
-  chatType: z.string(),
-  language: z.string(),
-  personId: z.string(),
-  channelId: z.string(),
-  createdAt: z.string(),
+  chatType: z.string().optional(),
+  language: z.string().optional(),
+  personId: z.string().optional(),
+  channelId: z.string().optional(),
+  createdAt: z.string().optional(),
   plainText: z.string().optional(),
   requestId: z.string().optional(),
   updatedAt: z.string().optional(),
-  personType: z.string(),
+  personType: z.string().optional(),
   writingType: MessagingWritingTypeSchema.optional(),
   customPayload: MessagingCustomPayloadSchema.optional(),
 };

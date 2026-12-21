@@ -213,6 +213,9 @@ A few of them read differently in Go:
   that have no topic key. In `PrebuiltValidateEntity`, `GetOneTimeMsg()`,
   `GetCampaign()`, and `GetCampaignMsg()` return the snapshots as
   `*structpb.Struct`, or nil when Channel does not provide them.
+- The prebuilt `GetMessage()` carries only the content of a message being
+  written: blocks, buttons, files, and custom payload. Chat metadata getters such
+  as `GetId()` and `GetChatId()` return empty strings.
 
 ## Commerce Extension
 

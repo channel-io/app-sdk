@@ -452,6 +452,11 @@ export interface ChannelMessage {
   errorCode?: number | undefined;
 }
 
+/**
+ * A message that is still being written, as prebuilt Functions receive it. Channel
+ * sends only its content (blocks, buttons, files, custom_payload). The chat metadata
+ * fields stay for compatibility, but Channel does not send them, so they are empty.
+ */
 export interface PrebuiltMessage {
   id?: string | undefined;
   files?: MessageFile[] | undefined;
