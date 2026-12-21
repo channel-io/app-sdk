@@ -357,7 +357,11 @@ export interface FindOrCreateUserChatByMediumParams {
    */
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- The deprecated field keeps its own value type for wire compatibility.
   desiredAlfTurnMode?: NativeUserChatDesiredAlfTurnMode;
-  /** Reply mode of the user chat. Set only one of `replyMode` and `desiredAlfTurnMode`. */
+  /**
+   * Reply mode of the user chat. Set only one of `replyMode` and `desiredAlfTurnMode`.
+   * Applied only when this call creates a new user chat; an existing user chat that is reused keeps
+   * its reply mode.
+   */
   replyMode?: NativeUserChatReplyMode;
 }
 
