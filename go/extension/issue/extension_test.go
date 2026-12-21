@@ -361,18 +361,20 @@ func TestSearchIssuesValidatesFiltersBeforeCallingHandler(t *testing.T) {
 	}
 	res := app.HandleRequest(context.Background(), appsdk.FunctionRequest{
 		Method: issue.FunctionSearchIssues,
-		Params: json.RawMessage(`{"query":"abc","states":["open","started"],"assigneeIds":["u"],"tagIds":["t"],"ignored":true}`),
+		Params: json.RawMessage(`{"query":"abc","containerId":"c","since":"next","limit":10,"orderBy":"createdAt","orderDirection":"desc","states":["open","started"],"assigneeIds":["u"],"tagIds":["t"],"ignored":true}`),
 	})
-	if res.Error != nil || got.GetQuery() != "abc" || strings.Join(got.GetStates(), ",") != "open,started" ||
+	if res.Error != nil || got.GetQuery() != "abc" || got.GetContainerId() != "c" || got.GetSince() != "next" ||
+		got.GetLimit() != 10 || got.GetOrderBy() != "createdAt" || got.GetOrderDirection() != "desc" ||
+		strings.Join(got.GetStates(), ",") != "open,started" ||
 		strings.Join(got.GetAssigneeIds(), ",") != "u" || strings.Join(got.GetTagIds(), ",") != "t" {
 		t.Fatalf("lost search parameters: %+v, response=%+v", got, res)
 	}
 	got = nil
 	res = app.HandleRequest(context.Background(), appsdk.FunctionRequest{
 		Method: issue.FunctionSearchIssues,
-		Params: json.RawMessage(`{"assignee_ids":["u"],"tag_ids":["t"]}`),
+		Params: json.RawMessage(`{"assignee_ids":["u"],"tag_ids":["t"],"container_id":"c","order_by":"createdAt","order_direction":"desc"}`),
 	})
-	if res.Error != nil || got == nil || len(got.AssigneeIds) != 0 || len(got.TagIds) != 0 {
+	if res.Error != nil || got == nil || !proto.Equal(got, &issue.SearchIssuesRequest{}) {
 		t.Fatalf("unknown filter aliases must be ignored: %+v, response=%+v", got, res)
 	}
 	got = nil

@@ -23,19 +23,19 @@ func handleSearch(handler appsdk.TypedHandlerFunc[SearchIssuesRequest, SearchIss
 		if json.Unmarshal(params, &fields) != nil || fields == nil {
 			return invalid()
 		}
-		// Do not let protojson interpret unknown snake_case keys as filters.
-		if fields["assignee_ids"] != nil || fields["tag_ids"] != nil {
-			delete(fields, "assignee_ids")
-			delete(fields, "tag_ids")
-			data, err := json.Marshal(fields)
-			if err != nil {
-				return nil, err
+		// Match the TS schema: only canonical camelCase keys may reach protojson.
+		known := make(map[string]json.RawMessage)
+		for _, key := range []string{"query", "containerId", "since", "limit", "orderBy", "orderDirection", "assigneeIds", "states", "tagIds"} {
+			if value, ok := fields[key]; ok {
+				known[key] = value
 			}
-			params = data
+		}
+		data, err := json.Marshal(known)
+		if err != nil {
+			return nil, err
 		}
 		var in SearchIssuesRequest
-		decoder := protojson.UnmarshalOptions{DiscardUnknown: true}
-		if decoder.Unmarshal(params, &in) != nil {
+		if protojson.Unmarshal(data, &in) != nil {
 			return invalid()
 		}
 		if fields["assigneeIds"] != nil && !validSearchFilter(in.AssigneeIds, 20, hasIssueText) ||

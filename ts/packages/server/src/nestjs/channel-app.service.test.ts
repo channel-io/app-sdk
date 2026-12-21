@@ -1,11 +1,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { DiscoveryModule, DiscoveryService, Reflector, type HttpAdapterHost } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
-import { FunctionCallNotFoundError, ProtoFunctionSchemas } from "@channel.io/app-sdk-core";
+import {
+  FunctionCallNotFoundError,
+  getExtensionFunctionSchemas,
+  IssueSearchIssuesInputSchema,
+  IssueUpdateIssueInputSchema,
+  ProtoFunctionSchemas,
+} from "@channel.io/app-sdk-core";
 import { ChannelAppService } from "./channel-app.service.js";
 import type { ChannelAppModuleOptions } from "./types.js";
 import { ExtensionDiscoveryService } from "../discovery/extension-discovery.service.js";
-import { Extension, Func, TestFunc } from "../decorators/index.js";
+import { Extension, Func, InputSchema, TestFunc } from "../decorators/index.js";
+import { ChannelApp, ChannelAppSimpleService } from "../simple/channel-app.js";
 import type { ExtensionMetadata } from "../discovery/metadata.interface.js";
 
 // Mock NativeFunctionClient
@@ -569,6 +576,55 @@ describe("ChannelAppService", () => {
   });
 
   describe("function discovery", () => {
+    it("publishes the same Issue filter and patch constraints in Nest and Simple getFunctions", async () => {
+      @Extension("issue")
+      class IssueFunctions {
+        @Func("core.searchIssues")
+        @InputSchema(IssueSearchIssuesInputSchema)
+        search() {}
+
+        @Func("core.updateIssue")
+        @InputSchema(IssueUpdateIssueInputSchema)
+        update() {}
+      }
+
+      const options = { appId: "test-app", appSecret: "test-secret", autoRegister: false };
+      const discovery = new ExtensionDiscoveryService(
+        {
+          getProviders: () => [{ instance: new IssueFunctions(), metatype: IssueFunctions }],
+        } as unknown as DiscoveryService,
+        new Reflector()
+      );
+      discovery.onModuleInit();
+      const nest = createService(options, discovery);
+      const simpleApp = new ChannelApp(options)
+        .function("issue.core.searchIssues", IssueSearchIssuesInputSchema, async () => ({}))
+        .function("issue.core.updateIssue", IssueUpdateIssueInputSchema, async () => ({}));
+      const module = await Test.createTestingModule({ imports: [simpleApp.toModule()] }).compile();
+
+      try {
+        const simple = module.get(ChannelAppSimpleService);
+        const registry = getExtensionFunctionSchemas();
+        for (const service of [nest, simple]) {
+          const { functions } = service.getFunctions().result;
+          const input = (method: string) =>
+            functions.find((entry) => entry.name === `extension.issue.core.${method}`)?.inputSchema;
+          for (const key of ["assigneeIds", "states", "tagIds"]) {
+            expect(input("searchIssues")).toHaveProperty(["properties", key, "uniqueItems"], true);
+          }
+          expect(input("updateIssue")).toHaveProperty("properties.fields.items.oneOf.length", 3);
+          for (const method of ["searchIssues", "updateIssue"]) {
+            const name = `extension.issue.core.${method}`;
+            expect(input(method)).toEqual(
+              registry.find((entry) => entry.name === name)?.inputSchema
+            );
+          }
+        }
+      } finally {
+        await module.close();
+      }
+    });
+
     it.each([false, true])(
       "should preserve deprecation through discovery and calls (extension: %s)",
       async (isExtension) => {
