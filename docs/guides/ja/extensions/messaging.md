@@ -41,9 +41,12 @@ err := app.Use(messaging.Extension().
 - `inbox.getWritingTypes` の input には `user` と `contacts` が含まれることがあります。key がない場合は
   提供されていないので、自分で取得します。空の `contacts` 配列は user に contact がないことを意味します。
   一つの app の複数の連携の contact が混ざることがあるため、選ぶ前に chat の連携で絞り込みます。
-- `message.errorCode` は数値で、error のない message では `0` です。
+- `onMediumMessageCreated` と `getMediumMessageErrorReason` が受け取る chat message の
+  `message.errorCode` は数値で、error がなければ `0` です。`prebuilt` Function の `message` のように
+  作成中の message には `errorCode` がありません。
 - `campaign` と `oneTimeMsg` では `mediumTopicBuildKey` がない、または `null` の場合があります。
   `prebuilt.validateEntity` は `oneTimeMsg`、`campaign`、`campaignMsg` の snapshot も受け取ります。
+  snapshot で消したフィールドも、統計の `0` のような既定値で残ることがあります。
 
 詳しくは [contract details](../../../reference/typescript/extensions/messaging.md#contract-details) を
 確認してください。

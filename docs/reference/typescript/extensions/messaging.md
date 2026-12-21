@@ -111,8 +111,11 @@ belong to it.
 
 ### Message error codes
 
-`message.errorCode` is a signed 32-bit JSON number. Every message input carries it, and the value
-is `0` when the message has no error. `getMediumMessageErrorReason` receives the stored code.
+`message.errorCode` is a signed 32-bit JSON number. It comes with chat messages, the `message` of
+`inbox.onMediumMessageCreated` and `inbox.getMediumMessageErrorReason`. Each of them carries it,
+and the value is `0` when the message has no error. `getMediumMessageErrorReason` receives the
+stored code. A message that is still being written has no `errorCode`: this is the `message` of
+`inbox.getCustomEditorWam` and of the `prebuilt` Functions.
 
 ### Prebuilt topic keys and entity snapshots
 
@@ -122,8 +125,12 @@ entities it can be absent or `null`, and the SDK turns both into `undefined`. Th
 
 `prebuilt.validateEntity` also receives the entity as it will be published, with the draft
 already applied. A one-time message comes as `oneTimeMsg`. A campaign comes as `campaign`, and
-each call carries one `campaignMsg`. Snapshots leave out draft and statistics fields. A key is
-absent when Channel does not provide that snapshot, so skip the related checks in that case.
+each call carries one `campaignMsg`. Channel clears draft and statistics fields before sending a
+snapshot, but the payload keeps proto default values. Cleared numbers such as `sent`, `view`,
+`goal`, and `click` still appear as `0`, and other empty fields can appear as `""`, `[]`, or `{}`.
+Do not read a key's presence or a default value as real data. The `oneTimeMsg`, `campaign`, and
+`campaignMsg` keys are absent when Channel does not provide that snapshot, so skip the related
+checks in that case.
 
 ## Registration and permissions
 

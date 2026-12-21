@@ -67,8 +67,9 @@ const JsonObjectSchema = z.object({}).loose();
 const MessagingNonNegativeInt64StringSchema = z.string().regex(/^\d+$/);
 // Protobuf JSON serializes int32 values as JSON numbers.
 const MessagingInt32Schema = z.number().int().min(-2_147_483_648).max(2_147_483_647);
-// Campaign and oneTimeMsg calls can omit mediumTopicBuildKey or send null.
-// Normalize both to undefined so handlers check a single empty value.
+// Channel always sends mediumTopicBuildKey for workflow; campaign and oneTimeMsg may omit it or
+// send null. This schema does not check by entityType: it accepts a string, absence, or null, and
+// turns null into undefined. ProtoExtensionSchemas keep the proto shape and reject null.
 const MessagingOptionalMediumTopicBuildKeySchema = z
   .string()
   .nullish()

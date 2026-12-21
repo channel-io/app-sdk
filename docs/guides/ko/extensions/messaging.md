@@ -41,9 +41,12 @@ err := app.Use(messaging.Extension().
 - `inbox.getWritingTypes` 입력에는 `user`와 `contacts`가 올 수 있습니다. key가 없으면 제공되지 않은
   것이므로 직접 조회합니다. 빈 `contacts` 배열은 user에게 contact가 없다는 뜻입니다. 한 앱의 여러
   연동 contact가 섞여 올 수 있으므로, 하나를 고르기 전에 상담의 연동으로 거릅니다.
-- `message.errorCode`는 숫자이며, 오류가 없는 message에서는 `0`입니다.
+- `onMediumMessageCreated`와 `getMediumMessageErrorReason`이 받는 상담 message의 `message.errorCode`는
+  숫자이며, 오류가 없으면 `0`입니다. `prebuilt` Function의 `message`처럼 작성 중인 message에는
+  `errorCode`가 없습니다.
 - `campaign`과 `oneTimeMsg`에서는 `mediumTopicBuildKey`가 없거나 `null`일 수 있습니다.
   `prebuilt.validateEntity`는 `oneTimeMsg`, `campaign`, `campaignMsg` snapshot도 받습니다.
+  snapshot에서 비운 필드도 통계의 `0` 같은 기본값으로 남아 있을 수 있습니다.
 
 자세한 내용은 [contract details](../../../reference/typescript/extensions/messaging.md#contract-details)를
 확인하세요.
