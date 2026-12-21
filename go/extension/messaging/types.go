@@ -66,6 +66,7 @@ const (
 	MessageOptionPrivate          = sdkv1.MessageOption_MESSAGE_OPTION_PRIVATE
 	MessageOptionSilentToManager  = sdkv1.MessageOption_MESSAGE_OPTION_SILENT_TO_MANAGER
 	MessageOptionSilentToUser     = sdkv1.MessageOption_MESSAGE_OPTION_SILENT_TO_USER
+	MessageOptionDoNotTriggerAlf  = sdkv1.MessageOption_MESSAGE_OPTION_DO_NOT_TRIGGER_ALF
 
 	MessageAlertLevelUnspecified = sdkv1.MessageAlertLevel_MESSAGE_ALERT_LEVEL_UNSPECIFIED
 	MessageAlertLevelAlert       = sdkv1.MessageAlertLevel_MESSAGE_ALERT_LEVEL_ALERT

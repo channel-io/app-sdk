@@ -143,6 +143,7 @@ export const MessagingMessageOptionSchema = z.enum([
   "MESSAGE_OPTION_PRIVATE",
   "MESSAGE_OPTION_SILENT_TO_MANAGER",
   "MESSAGE_OPTION_SILENT_TO_USER",
+  "MESSAGE_OPTION_DO_NOT_TRIGGER_ALF",
 ]);
 export type MessagingMessageOption = ProtoBacked<
   z.infer<typeof MessagingMessageOptionSchema>,
