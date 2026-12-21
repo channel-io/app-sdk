@@ -339,17 +339,70 @@ func TestUpdateInputAndWire(t *testing.T) {
 	}
 }
 
+func TestSearchIssuesValidatesFiltersBeforeCallingHandler(t *testing.T) {
+	app := appsdk.New(appsdk.Options{AppID: "test"})
+	var got *issue.SearchIssuesRequest
+	if err := app.Use(issue.Extension().SearchIssues(func(_ context.Context, _ appsdk.Context, in *issue.SearchIssuesRequest) (*issue.SearchIssuesResponse, error) {
+		got = in
+		return &issue.SearchIssuesResponse{}, nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	for _, params := range []string{
+		`{"states":[]}`, `{"states":null}`, `{"states":["unknown"]}`, `{"states":["open","open"]}`,
+		`{"assigneeIds":[]}`, `{"assigneeIds":null}`, `{"assigneeIds":[" "]}`, `{"assigneeIds":[null]}`,
+		`{"tagIds":[]}`, `{"tagIds":null}`, `{"tagIds":["a","a"]}`, `{"tagIds":"a"}`,
+		`{"tagIds":["0","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20"]}`,
+	} {
+		res := app.HandleRequest(context.Background(), appsdk.FunctionRequest{Method: issue.FunctionSearchIssues, Params: json.RawMessage(params)})
+		if got != nil || res.Error == nil || res.Error.Type != "invalidInput" {
+			t.Fatalf("filter should have been rejected before dispatch: %s, response=%+v", params, res)
+		}
+	}
+	res := app.HandleRequest(context.Background(), appsdk.FunctionRequest{
+		Method: issue.FunctionSearchIssues,
+		Params: json.RawMessage(`{"query":"abc","states":["open","started"],"assigneeIds":["u"],"tagIds":["t"],"ignored":true}`),
+	})
+	if res.Error != nil || got.GetQuery() != "abc" || strings.Join(got.GetStates(), ",") != "open,started" ||
+		strings.Join(got.GetAssigneeIds(), ",") != "u" || strings.Join(got.GetTagIds(), ",") != "t" {
+		t.Fatalf("lost search parameters: %+v, response=%+v", got, res)
+	}
+	got = nil
+	res = app.HandleRequest(context.Background(), appsdk.FunctionRequest{
+		Method: issue.FunctionSearchIssues,
+		Params: json.RawMessage(`{"assignee_ids":["u"],"tag_ids":["t"]}`),
+	})
+	if res.Error != nil || got == nil || len(got.AssigneeIds) != 0 || len(got.TagIds) != 0 {
+		t.Fatalf("unknown filter aliases must be ignored: %+v, response=%+v", got, res)
+	}
+	got = nil
+	res = app.HandleRequest(context.Background(), appsdk.FunctionRequest{Method: issue.FunctionSearchIssues, Params: json.RawMessage(`null`)})
+	if res.Error != nil || got == nil || !proto.Equal(got, &issue.SearchIssuesRequest{}) {
+		t.Fatalf("top-level null should still request an unfiltered search: %+v", res)
+	}
+}
+
 func TestGetUpdateSchemaResponseValidationAndNilOutputs(t *testing.T) {
 	account := "channel:1:teamMember:10"
 	token := "state-v1"
 	reason := "Provider requires web UI"
 	extURL := "https://example.com/issues/1/edit"
+	available := func(fields ...*issue.UpdateFormField) *issue.GetUpdateSchemaResponse {
+		return &issue.GetUpdateSchemaResponse{Availability: "available", AccountRef: &account, StateToken: &token, Fields: fields}
+	}
 
 	for _, tc := range []struct {
 		name string
 		resp *issue.GetUpdateSchemaResponse
 	}{
 		{"nil response", nil},
+		{"missing key", available(&issue.UpdateFormField{Type: "text", Label: "Field"})},
+		{"reserved key", available(&issue.UpdateFormField{Key: "state", Type: "text", Label: "State"})},
+		{"duplicate keys", available(
+			&issue.UpdateFormField{Key: "title", Type: "text", Label: "Title"},
+			&issue.UpdateFormField{Key: "title", Type: "text", Label: "Title"},
+		)},
+		{"patch on text", available(&issue.UpdateFormField{Key: "title", Type: "text", Label: "Title", SupportsPatch: proto.Bool(true)})},
 		{"empty availability", &issue.GetUpdateSchemaResponse{}},
 		{"available with reason", &issue.GetUpdateSchemaResponse{Availability: "available", AccountRef: &account, StateToken: &token, Reason: &reason}},
 		{"available with externalUrl", &issue.GetUpdateSchemaResponse{Availability: "available", AccountRef: &account, StateToken: &token, ExternalUrl: &extURL}},

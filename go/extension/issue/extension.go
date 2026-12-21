@@ -31,7 +31,7 @@ type SearchIssuesRequest = sdkv1.IssueSearchIssuesInput
 type SearchIssuesResponse = sdkv1.IssueSearchIssuesOutput
 
 func (b *ExtensionBuilder) SearchIssues(handler appsdk.TypedHandlerFunc[SearchIssuesRequest, SearchIssuesResponse]) *ExtensionBuilder {
-	b.base.Func(FunctionSearchIssues, schemaregistry.Append(FunctionSearchIssues, handleIssue(handler))...)
+	b.base.Func(FunctionSearchIssues, schemaregistry.Append(FunctionSearchIssues, handleSearch(handler))...)
 	return b
 }
 
@@ -160,8 +160,17 @@ func (r *issueResult) MarshalSDKResult() (json.RawMessage, error) {
 			if _, ok := value["fields"]; !ok {
 				value["fields"] = []any{}
 			}
+			seen := make(map[string]bool)
 			for _, entry := range value["fields"].([]any) {
 				field := entry.(map[string]any)
+				key, _ := field["key"].(string)
+				if key == "" || key == "state" || seen[key] {
+					return nil, errors.New("update fields require unique, non-empty keys other than state")
+				}
+				seen[key] = true
+				if field["supportsPatch"] == true && field["type"] != "multiselect" {
+					return nil, errors.New("supportsPatch is only valid for multiselect fields")
+				}
 				if field["type"] == "select" || field["type"] == "multiselect" {
 					if _, ok := field["choices"]; !ok {
 						field["choices"] = []any{}
