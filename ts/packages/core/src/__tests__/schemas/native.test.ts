@@ -24,6 +24,7 @@ import type {
   NativeListActiveOAuthManagerTargetsResult,
   NativeGetWebhookBodyParams,
   NativeGetWebhookBodyResult,
+  NativeUserChatReplyMode,
 } from "../../types/native.js";
 
 describe("native function schemas", () => {
@@ -166,6 +167,29 @@ describe("native function schemas", () => {
     expectTypeOf<
       NativeFunctionResult<"getWebhookBody">
     >().toEqualTypeOf<NativeGetWebhookBodyResult>();
+  });
+});
+
+describe("user chat reply mode", () => {
+  it("lets findOrCreateUserChatByMedium set replyMode and keeps the deprecated name", () => {
+    type Params = NativeFunctionParams<"findOrCreateUserChatByMedium">;
+    expectTypeOf<NativeUserChatReplyMode>().toEqualTypeOf<
+      | "USER_CHAT_REPLY_MODE_UNSPECIFIED"
+      | "USER_CHAT_REPLY_MODE_SINGLE"
+      | "USER_CHAT_REPLY_MODE_MULTIPLE"
+    >();
+    expectTypeOf<Params["replyMode"]>().toEqualTypeOf<NativeUserChatReplyMode | undefined>();
+
+    const base = { channelId: "channel-1", userId: "user-1", mediumType: "app" };
+    const withReplyMode: Params = { ...base, replyMode: "USER_CHAT_REPLY_MODE_SINGLE" };
+    const withDeprecatedName: Params = {
+      ...base,
+      desiredAlfTurnMode: "USER_CHAT_DESIRED_ALF_TURN_MODE_SINGLE",
+    };
+    // @ts-expect-error replyMode takes USER_CHAT_REPLY_MODE_* values only.
+    const wrongValue: Params = { ...base, replyMode: "USER_CHAT_DESIRED_ALF_TURN_MODE_SINGLE" };
+
+    expect([withReplyMode, withDeprecatedName, wrongValue]).toHaveLength(3);
   });
 });
 
