@@ -5,6 +5,10 @@ import {
   IssueGetCreateSchemaOutputSchema,
   IssueCreateIssueInputSchema,
   IssueCreateIssueOutputSchema,
+  IssueGetUpdateSchemaInputSchema,
+  IssueGetUpdateSchemaOutputSchema,
+  IssueUpdateIssueInputSchema,
+  IssueUpdateIssueOutputSchema,
   IssueSubscriptionStartInputSchema,
   IssueSubscriptionStartOutputSchema,
   IssueSubscriptionStopInputSchema,
@@ -523,9 +527,19 @@ export const extensionFunctionSchemaDefinitions: FunctionSchemaDefinition[] = [
     output: IssueGetIssuesOutputSchema,
   },
   {
+    name: "extension.issue.core.getUpdateSchema",
+    input: IssueGetUpdateSchemaInputSchema,
+    output: IssueGetUpdateSchemaOutputSchema,
+  },
+  {
     name: "extension.issue.core.searchIssues",
     input: IssueSearchIssuesInputSchema,
     output: IssueSearchIssuesOutputSchema,
+  },
+  {
+    name: "extension.issue.core.updateIssue",
+    input: IssueUpdateIssueInputSchema,
+    output: IssueUpdateIssueOutputSchema,
   },
   {
     name: "extension.issue.subscription.start",
@@ -804,28 +818,63 @@ export const extensionFunctionSchemaDefinitions: FunctionSchemaDefinition[] = [
   },
 ] satisfies FunctionSchemaDefinition[];
 
-export function getExtensionFunctionSchemas(): FunctionSchema[] {
-  return extensionFunctionSchemaDefinitions.map((definition) => {
-    const schema: FunctionSchema = {
-      name: definition.name,
-      inputSchema: zodToJsonSchema(definition.input),
-      outputSchema: zodToJsonSchema(definition.output),
-    };
-    if (definition.name.startsWith("extension.issue.core.")) {
-      // Accept unknown wire input fields, but strip them in the runtime Zod parser.
-      const input = schema.inputSchema;
-      input["additionalProperties"] = true;
-      if (definition.name.endsWith(".getIssue")) {
-        input["oneOf"] = [{ required: ["issueId"] }, { required: ["url"] }];
-      }
-      if (definition.name.endsWith(".getIssues")) {
-        const properties = input["properties"] as Record<string, Record<string, unknown>>;
-        const ids = properties["issueIds"];
-        if (ids) ids["uniqueItems"] = true;
-      }
+/** Include Issue input refinements that Zod cannot express in JSON Schema. */
+export function getExtensionInputJsonSchema(
+  name: string,
+  schema: z.ZodType
+): Record<string, unknown> {
+  const input = zodToJsonSchema(schema);
+  if (!name.startsWith("extension.issue.core.")) return input;
+
+  const properties = input["properties"] as Record<string, Record<string, unknown>> | undefined;
+  // Accept unknown wire input fields, but strip them in the runtime Zod parser.
+  input["additionalProperties"] = true;
+  if (name === "extension.issue.core.getIssue") {
+    input["oneOf"] = [{ required: ["issueId"] }, { required: ["url"] }];
+  }
+  if (name === "extension.issue.core.getIssues") {
+    const ids = properties?.["issueIds"];
+    if (ids) ids["uniqueItems"] = true;
+  }
+  if (name === "extension.issue.core.searchIssues") {
+    for (const key of ["assigneeIds", "states", "tagIds"]) {
+      const field = properties?.[key];
+      if (field) field["uniqueItems"] = true;
     }
-    return schema;
-  });
+  }
+  if (name === "extension.issue.core.updateIssue") {
+    const fields = properties?.["fields"];
+    const items = fields?.["items"] as Record<string, unknown> | undefined;
+    if (items) {
+      items["oneOf"] = [
+        {
+          required: ["value"],
+          not: {
+            anyOf: [{ required: ["clear"] }, { required: ["add"] }, { required: ["remove"] }],
+          },
+        },
+        {
+          required: ["clear"],
+          not: {
+            anyOf: [{ required: ["value"] }, { required: ["add"] }, { required: ["remove"] }],
+          },
+        },
+        {
+          anyOf: [{ required: ["add"] }, { required: ["remove"] }],
+          not: { anyOf: [{ required: ["value"] }, { required: ["clear"] }] },
+        },
+      ];
+    }
+  }
+  return input;
+}
+
+export function getExtensionFunctionSchemas(): FunctionSchema[] {
+  return extensionFunctionSchemaDefinitions.map(({ name, input, output }) => ({
+    name,
+    inputSchema: getExtensionInputJsonSchema(name, input),
+    outputSchema: zodToJsonSchema(output),
+  }));
 }
 
 export function getExtensionFunctionSchemasByExtension(): Record<string, FunctionSchema[]> {

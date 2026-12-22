@@ -725,6 +725,7 @@ export {
 // Canonical extension function schema registry
 export {
   extensionFunctionSchemaDefinitions,
+  getExtensionInputJsonSchema,
   getExtensionFunctionSchemas,
 } from "./function-schemas.js";
 

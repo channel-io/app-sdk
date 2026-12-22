@@ -11,6 +11,15 @@ import {
   IssueGetCreateSchemaOutputSchema,
   IssueCreateIssueInputSchema,
   IssueCreateIssueOutputSchema,
+  IssueUpdateFormFieldSchema,
+  IssueUpdateFieldPatchSchema,
+  IssueGetUpdateSchemaInputSchema,
+  IssueGetUpdateSchemaOutputSchema,
+  IssueUpdateIssueInputSchema,
+  IssueUpdateIssueOutputSchema,
+  IssueActorSchema,
+  IssueTagSchema,
+  IssuePrioritySchema,
   IssueFieldErrorSchema,
   IssueRecoverySchema,
   IssueSubscriptionStartInputSchema,
@@ -340,6 +349,9 @@ const contracts: Contract[] = [
     "IssueSubscriptionStopOutput"
   ),
   contract("ExternalIssue", ExternalIssueSchema, "extension", "ExternalIssue"),
+  contract("IssueActor", IssueActorSchema, "extension", "IssueActor"),
+  contract("IssueTag", IssueTagSchema, "extension", "IssueTag"),
+  contract("IssuePriority", IssuePrioritySchema, "extension", "IssuePriority"),
   contract("IssueProviderState", IssueProviderStateSchema, "extension", "IssueProviderState"),
   contract("IssueError", IssueErrorSchema, "extension", "IssueError"),
   contract(
@@ -398,6 +410,37 @@ const contracts: Contract[] = [
     IssueCreateIssueOutputSchema,
     "extension",
     "IssueCreateIssueOutput"
+  ),
+  contract("IssueUpdateFormField", IssueUpdateFormFieldSchema, "extension", "IssueUpdateFormField"),
+  contract(
+    "IssueUpdateFieldPatch",
+    IssueUpdateFieldPatchSchema,
+    "extension",
+    "IssueUpdateFieldPatch"
+  ),
+  contract(
+    "IssueGetUpdateSchemaInput",
+    IssueGetUpdateSchemaInputSchema,
+    "extension",
+    "IssueGetUpdateSchemaInput"
+  ),
+  contract(
+    "IssueGetUpdateSchemaOutput",
+    IssueGetUpdateSchemaOutputSchema,
+    "extension",
+    "IssueGetUpdateSchemaOutput"
+  ),
+  contract(
+    "IssueUpdateIssueInput",
+    IssueUpdateIssueInputSchema,
+    "extension",
+    "IssueUpdateIssueInput"
+  ),
+  contract(
+    "IssueUpdateIssueOutput",
+    IssueUpdateIssueOutputSchema,
+    "extension",
+    "IssueUpdateIssueOutput"
   ),
   contract("IssueFieldError", IssueFieldErrorSchema, "extension", "IssueFieldError"),
   contract("IssueRecovery", IssueRecoverySchema, "extension", "IssueRecovery"),

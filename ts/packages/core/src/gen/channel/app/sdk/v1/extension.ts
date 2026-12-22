@@ -2985,6 +2985,17 @@ export interface IssueActor {
   type?: string | undefined;
 }
 
+export interface IssueTag {
+  id?: string | undefined;
+  name?: string | undefined;
+}
+
+export interface IssuePriority {
+  name?: string | undefined;
+  id?: string | undefined;
+  value?: number | undefined;
+}
+
 export interface ExternalIssue {
   issueId?: string | undefined;
   identifier?: string | undefined;
@@ -2998,6 +3009,9 @@ export interface ExternalIssue {
   updatedAt?: string | undefined;
   closedAt?: string | undefined;
   closedBy?: IssueActor | undefined;
+  assignees?: IssueActor[] | undefined;
+  tags?: IssueTag[] | undefined;
+  priority?: IssuePriority | undefined;
 }
 
 export interface IssueError {
@@ -3055,6 +3069,9 @@ export interface IssueSearchIssuesInput {
   limit?: number | undefined;
   orderBy?: string | undefined;
   orderDirection?: string | undefined;
+  assigneeIds?: string[] | undefined;
+  states?: string[] | undefined;
+  tagIds?: string[] | undefined;
 }
 
 export interface IssueSearchIssuesOutput {
@@ -3174,6 +3191,61 @@ export interface IssueCreateCommentInput {
 export interface IssueCreateCommentOutput {
   commentId?: string | undefined;
   url?: string | undefined;
+}
+
+/** Optional Issue update group; getUpdateSchema and updateIssue are registered together. */
+export interface IssueUpdateFormField {
+  key?: string | undefined;
+  label?: string | undefined;
+  required?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  currentValue?: any | undefined;
+  description?: string | undefined;
+  type?: string | undefined;
+  choices?: IssueCreateChoice[] | undefined;
+  min?: number | undefined;
+  max?: number | undefined;
+  maxLength?: number | undefined;
+  maxItems?: number | undefined;
+  next?: string | undefined;
+  supportsPatch?: boolean | undefined;
+}
+
+export interface IssueUpdateFieldPatch {
+  key?: string | undefined;
+  value?: any | undefined;
+  clear?: boolean | undefined;
+  add?: any[] | undefined;
+  remove?: any[] | undefined;
+}
+
+export interface IssueGetUpdateSchemaInput {
+  issueId?: string | undefined;
+  page?: IssueCreateSchemaPage | undefined;
+}
+
+export interface IssueGetUpdateSchemaOutput {
+  availability?: string | undefined;
+  accountRef?: string | undefined;
+  stateToken?: string | undefined;
+  fields?: IssueUpdateFormField[] | undefined;
+  reason?: string | undefined;
+  externalUrl?: string | undefined;
+}
+
+export interface IssueUpdateIssueInput {
+  issueId?: string | undefined;
+  accountRef?: string | undefined;
+  stateToken?: string | undefined;
+  requestId?: string | undefined;
+  recoveryOnly?: boolean | undefined;
+  title?: string | undefined;
+  description?: string | undefined;
+  fields?: IssueUpdateFieldPatch[] | undefined;
+}
+
+export interface IssueUpdateIssueOutput {
+  issue?: ExternalIssue | undefined;
 }
 
 export interface IssueGetIssueTransitionsInput {
