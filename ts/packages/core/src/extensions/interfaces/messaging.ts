@@ -6,6 +6,9 @@ import type {
   InboxGetMediumMessageErrorReasonOutput,
   InboxGetMediumTopicSelectorWamInput,
   InboxGetMediumTopicSelectorWamOutput,
+  InboxGetReplyModeInput,
+  InboxGetReplyModeOutput,
+  MessagingAppContext,
   InboxGetWritingTypesInput,
   InboxGetWritingTypesOutput,
   InboxOnMediumUserChatClosedInput,
@@ -34,6 +37,7 @@ export const MessagingFunctionNames = {
     getCustomEditorWam: "inbox.getCustomEditorWam",
     getMediumTopicSelectorWam: "inbox.getMediumTopicSelectorWam",
     getMediumMessageErrorReason: "inbox.getMediumMessageErrorReason",
+    getReplyMode: "inbox.getReplyMode",
   },
   prebuilt: {
     getWritingTypes: "prebuilt.getWritingTypes",
@@ -75,6 +79,12 @@ export interface MessagingInboxExtensionInterface {
     ctx: Context,
     params: InboxGetMediumMessageErrorReasonInput
   ): Promise<InboxGetMediumMessageErrorReasonOutput>;
+
+  /** Called without a channel: `ctx.channel` is absent, so answer for the whole app. */
+  getReplyMode?(
+    ctx: MessagingAppContext,
+    params: InboxGetReplyModeInput
+  ): Promise<InboxGetReplyModeOutput>;
 }
 
 export interface MessagingPrebuiltExtensionInterface {

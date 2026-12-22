@@ -16,6 +16,7 @@ const (
 	FunctionInboxGetCustomEditorWAM          = "extension.messaging.inbox.getCustomEditorWam"
 	FunctionInboxGetMediumTopicSelectorWAM   = "extension.messaging.inbox.getMediumTopicSelectorWam"
 	FunctionInboxGetMediumMessageErrorReason = "extension.messaging.inbox.getMediumMessageErrorReason"
+	FunctionInboxGetReplyMode                = "extension.messaging.inbox.getReplyMode"
 	FunctionPrebuiltGetWritingTypes          = "extension.messaging.prebuilt.getWritingTypes"
 	FunctionPrebuiltValidateEntity           = "extension.messaging.prebuilt.validateEntity"
 	FunctionPrebuiltGetCustomEditorWAM       = "extension.messaging.prebuilt.getCustomEditorWam"
@@ -59,6 +60,13 @@ func (b *ExtensionBuilder) InboxGetMediumTopicSelectorWAM(handler appsdk.TypedHa
 
 func (b *ExtensionBuilder) InboxGetMediumMessageErrorReason(handler appsdk.TypedHandlerFunc[InboxGetMediumMessageErrorReasonInput, InboxGetMediumMessageErrorReasonOutput]) *ExtensionBuilder {
 	b.base.Func(FunctionInboxGetMediumMessageErrorReason, schemaregistry.Append(FunctionInboxGetMediumMessageErrorReason, appsdk.HandleProto(handler))...)
+	return b
+}
+
+// InboxGetReplyMode registers the app-level reply mode query. Channel calls it
+// without a channel, so appsdk.Context carries no channel ID.
+func (b *ExtensionBuilder) InboxGetReplyMode(handler appsdk.TypedHandlerFunc[InboxGetReplyModeInput, InboxGetReplyModeOutput]) *ExtensionBuilder {
+	b.base.Func(FunctionInboxGetReplyMode, schemaregistry.Append(FunctionInboxGetReplyMode, appsdk.HandleProto(handler))...)
 	return b
 }
 

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type {
   Alf as ProtoMessagingAlf,
   AlfMessageType as ProtoMessagingAlfMessageType,
+  ChannelContact as ProtoMessagingContact,
   ChannelMessage as ProtoMessagingMessage,
   ChannelUser as ProtoMessagingUser,
   ChannelUserChat as ProtoMessagingUserChat,
@@ -34,6 +35,8 @@ import type {
   MessagingInboxGetMediumMessageErrorReasonInput as ProtoInboxGetMediumMessageErrorReasonInput,
   MessagingInboxGetMediumMessageErrorReasonOutput as ProtoInboxGetMediumMessageErrorReasonOutput,
   MessagingInboxGetMediumTopicSelectorWamInput as ProtoInboxGetMediumTopicSelectorWamInput,
+  MessagingInboxGetReplyModeInput as ProtoInboxGetReplyModeInput,
+  MessagingInboxGetReplyModeOutput as ProtoInboxGetReplyModeOutput,
   MessagingInboxGetWritingTypesInput as ProtoInboxGetWritingTypesInput,
   MessagingInboxGetWritingTypesOutput as ProtoInboxGetWritingTypesOutput,
   MessagingInboxOnMediumUserChatClosedInput as ProtoInboxOnMediumUserChatClosedInput,
@@ -62,6 +65,15 @@ const JsonObjectSchema = z.object({}).loose();
 // loss in JavaScript. These messaging counters/versions are non-negative in
 // practice, so keep them as non-negative decimal strings instead of numbers.
 const MessagingNonNegativeInt64StringSchema = z.string().regex(/^\d+$/);
+// Protobuf JSON serializes int32 values as JSON numbers.
+const MessagingInt32Schema = z.number().int().min(-2_147_483_648).max(2_147_483_647);
+// Channel always sends mediumTopicBuildKey for workflow; campaign and oneTimeMsg may omit it or
+// send null. This schema does not check by entityType: it accepts a string, absence, or null, and
+// turns null into undefined. ProtoExtensionSchemas keep the proto shape and reject null.
+const MessagingOptionalMediumTopicBuildKeySchema = z
+  .string()
+  .nullish()
+  .transform((value) => value ?? undefined);
 
 export const MessagingAlfMessageTypeSchema = z.enum([
   "ALF_MESSAGE_TYPE_UNSPECIFIED",
@@ -243,6 +255,13 @@ export type MessagingWritingTypeAvailabilityState = z.infer<
 export const MessagingPrebuiltEntityTypeSchema = z.enum(["oneTimeMsg", "campaign", "workflow"]);
 export type MessagingPrebuiltEntityType = z.infer<typeof MessagingPrebuiltEntityTypeSchema>;
 
+/**
+ * How many replies Channel can send in a chat the app creates.
+ * `single` is board-style (one reply per chat); `multiple` is chat-style.
+ */
+export const MessagingReplyModeSchema = z.enum(["single", "multiple"]);
+export type MessagingReplyMode = z.infer<typeof MessagingReplyModeSchema>;
+
 export const MessagingAlfSchema = z
   .object({
     type: MessagingAlfMessageTypeSchema.optional(),
@@ -353,6 +372,7 @@ const MessagingMessageShape = {
   writingType: MessagingWritingTypeSchema.optional(),
   customPayload: MessagingCustomPayloadSchema.optional(),
   inboundEmailId: z.string().optional(),
+  errorCode: MessagingInt32Schema.optional(),
 };
 
 export const MessagingMessageSchema = z.object(MessagingMessageShape).loose();
@@ -367,22 +387,25 @@ export type MessagingPartialMessage = ProtoBacked<
   Partial<ProtoMessagingMessage>
 >;
 
+// Prebuilt Functions receive a message that is still being written: Channel sends only its content
+// (blocks, buttons, files, customPayload). The chat metadata fields stay for compatibility, but
+// Channel does not send them, so they are optional.
 const MessagingPrebuiltMessageShape = {
-  id: z.string(),
+  id: z.string().optional(),
   files: z.array(MessagingPartialMessageFileSchema).optional(),
   blocks: z.array(JsonObjectSchema).optional(),
-  chatId: z.string(),
+  chatId: z.string().optional(),
   buttons: z.array(JsonObjectSchema).optional(),
   version: MessagingNonNegativeInt64StringSchema.optional(),
-  chatType: z.string(),
-  language: z.string(),
-  personId: z.string(),
-  channelId: z.string(),
-  createdAt: z.string(),
+  chatType: z.string().optional(),
+  language: z.string().optional(),
+  personId: z.string().optional(),
+  channelId: z.string().optional(),
+  createdAt: z.string().optional(),
   plainText: z.string().optional(),
   requestId: z.string().optional(),
   updatedAt: z.string().optional(),
-  personType: z.string(),
+  personType: z.string().optional(),
   writingType: MessagingWritingTypeSchema.optional(),
   customPayload: MessagingCustomPayloadSchema.optional(),
 };
@@ -508,6 +531,27 @@ export const MessagingUserSchema = z
   .loose();
 export type MessagingUser = ProtoBacked<z.infer<typeof MessagingUserSchema>, ProtoMessagingUser>;
 
+export const MessagingContactSchema = z
+  .object({
+    id: z.string(),
+    channelId: z.string(),
+    userId: z.string(),
+    userType: z.string().optional(),
+    mediumType: z.string(),
+    mediumId: z.string().optional(),
+    address: z.string(),
+    lastSeenAt: z.string().optional(),
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
+    userVersion: MessagingNonNegativeInt64StringSchema.optional(),
+    version: MessagingNonNegativeInt64StringSchema.optional(),
+  })
+  .loose();
+export type MessagingContact = ProtoBacked<
+  z.infer<typeof MessagingContactSchema>,
+  ProtoMessagingContact
+>;
+
 export const MessagingWamResultSchema = z
   .object({
     type: z.literal("wam"),
@@ -588,7 +632,7 @@ export const OnMediumMessageCreatedOutputSchema = z
       .object({
         sendState: z.string(),
         message: z.string().optional(),
-        errorCode: z.number().int().min(-2_147_483_648).max(2_147_483_647).optional(),
+        errorCode: MessagingInt32Schema.optional(),
       })
       .loose(),
   })
@@ -617,6 +661,11 @@ export type InboxOnMediumUserChatClosedOutput = ProtoBacked<
 export const InboxGetWritingTypesInputSchema = z
   .object({
     userChat: MessagingUserChatSchema,
+    // Absent: not provided, look it up yourself.
+    user: MessagingUserSchema.optional(),
+    // Absent: not provided. Empty array: the user has no contact on this app.
+    // Ordered by lastSeenAt descending; contacts without lastSeenAt come last.
+    contacts: z.array(MessagingContactSchema).optional(),
   })
   .loose();
 export type InboxGetWritingTypesInput = ProtoBacked<
@@ -676,7 +725,7 @@ export type InboxGetMediumTopicSelectorWamOutput = ProtoBacked<
 export const InboxGetMediumMessageErrorReasonInputSchema = z
   .object({
     userChat: MessagingUserChatSchema,
-    message: MessagingMessageSchema.extend({ errorCode: z.string() }),
+    message: MessagingMessageSchema.extend({ errorCode: MessagingInt32Schema }),
   })
   .loose();
 export type InboxGetMediumMessageErrorReasonInput = ProtoBacked<
@@ -692,6 +741,22 @@ export const InboxGetMediumMessageErrorReasonOutputSchema = z
 export type InboxGetMediumMessageErrorReasonOutput = ProtoBacked<
   z.infer<typeof InboxGetMediumMessageErrorReasonOutputSchema>,
   ProtoInboxGetMediumMessageErrorReasonOutput
+>;
+
+export const InboxGetReplyModeInputSchema = z.object({}).loose();
+export type InboxGetReplyModeInput = ProtoBacked<
+  z.infer<typeof InboxGetReplyModeInputSchema>,
+  ProtoInboxGetReplyModeInput
+>;
+
+export const InboxGetReplyModeOutputSchema = z
+  .object({
+    replyMode: MessagingReplyModeSchema,
+  })
+  .loose();
+export type InboxGetReplyModeOutput = ProtoBacked<
+  z.infer<typeof InboxGetReplyModeOutputSchema>,
+  ProtoInboxGetReplyModeOutput
 >;
 
 export const PrebuiltGetWritingTypesInputSchema = z.object({}).loose();
@@ -715,8 +780,13 @@ export const PrebuiltValidateEntityInputSchema = z
     message: MessagingPrebuiltMessageSchema,
     entityType: MessagingPrebuiltEntityTypeSchema,
     entityId: z.string(),
-    mediumTopicBuildKey: z.string(),
+    mediumTopicBuildKey: MessagingOptionalMediumTopicBuildKeySchema,
     mediumTopicBuildLabels: z.array(z.string()).optional(),
+    // Entity snapshots as they will be published (draft merged, statistics
+    // removed). Each key is omitted when it is not provided.
+    oneTimeMsg: JsonObjectSchema.optional(),
+    campaign: JsonObjectSchema.optional(),
+    campaignMsg: JsonObjectSchema.optional(),
   })
   .loose();
 export type PrebuiltValidateEntityInput = ProtoBacked<
@@ -740,7 +810,7 @@ export const PrebuiltGetCustomEditorWamInputSchema = z
   .object({
     entityType: MessagingPrebuiltEntityTypeSchema,
     entityId: z.string(),
-    mediumTopicBuildKey: z.string(),
+    mediumTopicBuildKey: MessagingOptionalMediumTopicBuildKeySchema,
     mediumTopicBuildLabels: z.array(z.string()).optional(),
     message: MessagingPrebuiltPartialMessageSchema.optional(),
     triggerEventName: z.string().optional(),
@@ -821,10 +891,18 @@ export type PrebuiltGetDefaultOptionsOutput = ProtoBacked<
   ProtoPrebuiltGetDefaultOptionsOutput
 >;
 
-export type MessagingHandler<TInput, TOutput> = (
-  ctx: Context,
+export type MessagingHandler<TInput, TOutput, TContext = Context> = (
+  ctx: TContext,
   input: TInput
 ) => TOutput | Promise<TOutput>;
+
+/**
+ * Context of app-level messaging Functions such as `inbox.getReplyMode`.
+ * Channel calls them without a channel, so `ctx.channel` is always undefined.
+ */
+export type MessagingAppContext = {
+  [K in keyof Context as K extends "channel" ? never : K]: Context[K];
+} & { channel?: undefined };
 
 export interface MessagingInboxProvider {
   onMediumMessageCreated: MessagingHandler<
@@ -847,6 +925,11 @@ export interface MessagingInboxProvider {
   getMediumMessageErrorReason?: MessagingHandler<
     InboxGetMediumMessageErrorReasonInput,
     InboxGetMediumMessageErrorReasonOutput
+  >;
+  getReplyMode?: MessagingHandler<
+    InboxGetReplyModeInput,
+    InboxGetReplyModeOutput,
+    MessagingAppContext
   >;
 }
 
@@ -948,6 +1031,15 @@ export function createMessagingExtension(
                     ),
                   }
                 : {}),
+              ...(inbox.getReplyMode
+                ? {
+                    getReplyMode: messagingAppFunction(
+                      InboxGetReplyModeInputSchema,
+                      InboxGetReplyModeOutputSchema,
+                      inbox.getReplyMode
+                    ),
+                  }
+                : {}),
             },
           }
         : {}),
@@ -1024,5 +1116,21 @@ function messagingFunction<TInput, TOutput>(
     input,
     output,
     handler: async (ctx, value) => output.parse(await handler(ctx, input.parse(value))),
+  };
+}
+
+function messagingAppFunction<TInput, TOutput>(
+  input: z.ZodType<TInput>,
+  output: z.ZodType<TOutput>,
+  handler: MessagingHandler<TInput, TOutput, MessagingAppContext>
+): FunctionDefinition<z.ZodType<TInput>, z.ZodType<TOutput>> {
+  return {
+    input,
+    output,
+    handler: async (ctx, value) => {
+      // The call carries no channel; drop the key so the handler sees what its type says.
+      const { channel: _channel, ...appContext } = ctx;
+      return output.parse(await handler(appContext, input.parse(value)));
+    },
   };
 }
