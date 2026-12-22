@@ -32,7 +32,14 @@ idempotency records for at least 24 hours per key, 24 hours and past the token's
 confirmation token, and 10 minutes per content regardless of the key. `duplicate` is `true` both for
 a replay of the same key or token, which returns the original `order`, and when the same content
 already produced an order, which is answered as `DUPLICATE_ORDER` (`success: false`,
-`retryable: false`) without the original `order`; callers do not call again after it.
+`retryable: false`) without the original `order`; callers do not call again after it. The content
+record may treat calls that differ only in `orderer.name`, `receiver.name`, `shippingMessage`, or
+`payment.depositorName` as the same content, so a call resent with a corrected name does not become a
+second order; these fields still count when comparing calls with the same key or token. On a call
+that needs confirmation the token takes the place of the key: no record is created under the key,
+which is returned in the output whoever the caller is. The token record also keeps the caller and
+conversation the token was issued to, compared before the app answers from the record; a call from
+any other gets `CONFIRMATION_INVALID` without the original `order`.
 
 `retryable` and `duplicate` are optional in the schema. The Go builder fills them with `false` when
 a handler leaves them unset (`duplicate: true` for `DUPLICATE_ORDER`), forces `retryable: false` on

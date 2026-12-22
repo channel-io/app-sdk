@@ -475,9 +475,14 @@ export const CommerceCreateOrderInputSchema = z.object({
   // 기록을 없을 때만 원자적으로 만들고, 있으면 그 기록대로 답한다. 같은 내용 기록에 막혀 IN_PROGRESS·AMBIGUOUS·
   // DUPLICATE_ORDER 로 답한 호출도 자기 키(확인 단계는 토큰)에 같은 답을 남긴다. 잠금이 끝난 처리 중 기록은 AMBIGUOUS.
   // 보관 하한은 키 24시간, 같은 내용 10분. 같은 키·다른 내용은 IDEMPOTENCY_KEY_REUSED. ASCII 로 전달한다.
+  // 같은 내용 기록은 orderer.name·receiver.name·shippingMessage·payment.depositorName 만 다른 호출도 같은 내용으로 볼 수
+  // 있고(의무는 아니다), 이미 만든 주문이 있으면 DUPLICATE_ORDER 로 답한다. 같은 키·토큰끼리 비교할 때는 이 칸도 빼지
+  // 않는다. 확인이 필요한 호출에서는 토큰이 키를 대신하므로 이 키로 기록을 만들지 않고, 누가 불렀든 응답에 되돌린다.
   idempotencyKey: z.string().max(128).optional(),
   // 확인 2단계의 제출 토큰. 앞선 응답의 confirmationToken 을 그대로 넘긴다. 확인 단계는 이 토큰이 멱등 단위다 — 기록은
   // 24시간이면서 토큰 만료 이후까지 남기고, 만료·무효 검사보다 먼저 조회한다. 같은 토큰·다른 내용은 CONFIRMATION_INVALID.
+  // 기록에는 토큰을 발급받은 호출 주체(호출자와 상담 대화)를 함께 남기고, 기록대로 답하기 전에 먼저 대조한다 — 다르면 원래
+  // 주문을 싣지 않고 CONFIRMATION_INVALID.
   confirmationToken: z.string().max(128).optional(),
 });
 export type CommerceCreateOrderInput = ProtoBacked<

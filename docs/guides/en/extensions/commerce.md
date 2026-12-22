@@ -55,11 +55,12 @@ because languages count the 128 characters differently.
 
 The Go builder rejects structural input errors — no items, an empty `items[].productId`, a quantity
 below 1 or above the int32 maximum, a missing orderer, receiver, or `payment.method` field, or a key
-or token over 128 characters — with `invalidParams` before your handler runs; a TypeScript server rejects the same input
-as a schema validation error. Unknown fields are dropped without an error. Mall limits (number of
-`items` entries, field length) and unsupported combinations are the app's: check them in the first
-step, before any token is issued, and reject the whole request with `success: false`,
-`INVALID_REQUEST`, and `retryable: false`. Never truncate a value or order only some of the items.
+or token over 128 characters — with `invalidParams` before your handler runs; a TypeScript server
+rejects the same input as a schema validation error. Unknown fields are dropped without an error.
+Mall limits (number of `items` entries, field length) and unsupported combinations are the app's:
+check them in the first step, before any token is issued, and reject the whole request with
+`success: false`, `INVALID_REQUEST`, and `retryable: false`. Never truncate a value or order only
+some of the items.
 
 `order.id` is the same value as `orders[].id` from `getOrders` and the `orderId` of the order mutation
 functions. `order.payment.methods` holds the standard values advertised in `createOrderOptions`
@@ -88,6 +89,18 @@ expiry included; an answer given because a record blocked the call (`IN_PROGRESS
 unknown-outcome, or created record. Records last at least 24 hours for a key, at least 24 hours and
 past the token's expiry for a token, and at least 10 minutes for content; in-progress and
 unknown-outcome records block for that whole time, however soon the in-progress lock expires.
+
+On a call that needs confirmation, the token takes the place of the key: the app creates no record
+under `idempotencyKey`, and returns the key from the input in its response, whoever the caller is.
+The token record also keeps who the token was issued to — the caller and the conversation — and the
+app compares them with the current call before it answers from the record. When they differ, it
+returns `CONFIRMATION_INVALID` without the original `order`.
+
+For the content record, which is independent of the key, the app may treat calls that differ only in
+`orderer.name`, `receiver.name`, `shippingMessage`, or `payment.depositorName` as the same content.
+This is allowed, not required: it keeps a call resent with a corrected name from becoming a second
+order, and when an order already exists the answer is `DUPLICATE_ORDER`. When comparing content under
+the same key or the same token, these fields still count.
 
 Only a call with the same key or the same token as a created order gets a replay: `success: true`,
 `duplicate: true`, and the original `order`. A call with another key or token whose content matches
