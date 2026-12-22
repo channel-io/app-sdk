@@ -5,7 +5,7 @@
 Add `extension.commerce.order.createOrder` to the commerce extension so an app can create a new
 unpaid order — today a bank-transfer guest order — through the same contract as the other order
 functions. The input carries `items` (`productId` and `variantId` as returned by `getProducts`,
-`quantity` of at least 1), `orderer`, `receiver`, an optional `shippingMessage`, `payment`
+`quantity` from 1 to the int32 maximum), `orderer`, `receiver`, an optional `shippingMessage`, `payment`
 (`method` plus an optional `depositorName`), and optional `identifier`, `idempotencyKey`, and
 `confirmationToken` (at most 128 characters each). The output keeps the shared
 `result: { success, errorMessage }` envelope and adds `reasonCode`, `retryable`, `duplicate`, the

@@ -48,19 +48,20 @@ func setCreateOrderField(group, key string, value any) func(map[string]any) {
 
 func TestCreateOrderRejectsStructuralErrorsBeforeHandler(t *testing.T) {
 	cases := map[string]func(map[string]any){
-		"items[].productId": setCreateOrderField("items", "productId", ""),
-		"items[].quantity":  setCreateOrderField("items", "quantity", 0),
-		"orderer.name":      setCreateOrderField("orderer", "name", ""),
-		"orderer.phone":     setCreateOrderField("orderer", "phone", ""),
-		"receiver.name":     setCreateOrderField("receiver", "name", ""),
-		"receiver.phone":    setCreateOrderField("receiver", "phone", ""),
-		"receiver.zipcode":  setCreateOrderField("receiver", "zipcode", ""),
-		"receiver.address1": setCreateOrderField("receiver", "address1", ""),
-		"payment.method":    setCreateOrderField("payment", "method", ""),
-		"no items":          func(p map[string]any) { p["items"] = []any{} },
-		"no orderer":        func(p map[string]any) { delete(p, "orderer") },
-		"long token":        func(p map[string]any) { p["confirmationToken"] = strings.Repeat("가", 129) },
-		"long key":          func(p map[string]any) { p["idempotencyKey"] = strings.Repeat("k", 129) },
+		"items[].productId":   setCreateOrderField("items", "productId", ""),
+		"items[].quantity":    setCreateOrderField("items", "quantity", 0),
+		"quantity over int32": setCreateOrderField("items", "quantity", 2147483648),
+		"orderer.name":        setCreateOrderField("orderer", "name", ""),
+		"orderer.phone":       setCreateOrderField("orderer", "phone", ""),
+		"receiver.name":       setCreateOrderField("receiver", "name", ""),
+		"receiver.phone":      setCreateOrderField("receiver", "phone", ""),
+		"receiver.zipcode":    setCreateOrderField("receiver", "zipcode", ""),
+		"receiver.address1":   setCreateOrderField("receiver", "address1", ""),
+		"payment.method":      setCreateOrderField("payment", "method", ""),
+		"no items":            func(p map[string]any) { p["items"] = []any{} },
+		"no orderer":          func(p map[string]any) { delete(p, "orderer") },
+		"long token":          func(p map[string]any) { p["confirmationToken"] = strings.Repeat("가", 129) },
+		"long key":            func(p map[string]any) { p["idempotencyKey"] = strings.Repeat("k", 129) },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {

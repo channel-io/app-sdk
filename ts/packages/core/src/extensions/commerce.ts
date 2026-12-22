@@ -424,7 +424,7 @@ export const CommerceCreateOrderItemSchema = z.object({
   // getProducts 의 products[].id·variants[].id 와 같은 값이다.
   productId: z.string().min(1),
   variantId: z.string().optional(),
-  quantity: z.number().int().min(1),
+  quantity: z.number().int().min(1).max(2147483647),
 });
 export type CommerceCreateOrderItem = ProtoBacked<
   z.infer<typeof CommerceCreateOrderItemSchema>,

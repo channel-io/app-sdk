@@ -54,8 +54,8 @@ send the same input with the token — that call is not a retry. Issue and pass 
 because languages count the 128 characters differently.
 
 The Go builder rejects structural input errors — no items, an empty `items[].productId`, a quantity
-below 1, a missing orderer, receiver, or `payment.method` field, or a key or token over 128
-characters — with `invalidParams` before your handler runs; a TypeScript server rejects the same input
+below 1 or above the int32 maximum, a missing orderer, receiver, or `payment.method` field, or a key
+or token over 128 characters — with `invalidParams` before your handler runs; a TypeScript server rejects the same input
 as a schema validation error. Unknown fields are dropped without an error. Mall limits (number of
 `items` entries, field length) and unsupported combinations are the app's: check them in the first
 step, before any token is issued, and reject the whole request with `success: false`,

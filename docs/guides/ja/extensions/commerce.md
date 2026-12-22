@@ -53,7 +53,7 @@ err := app.Use(commerce.Extension().
 この呼び出しは再試行ではありません。128 文字の数え方は言語によって異なるため、トークン・キーは ASCII
 で発行・受け渡しします。
 
-Go ビルダーは構造エラー（items なし、空の `items[].productId`、数量 1 未満、
+Go ビルダーは構造エラー（items なし、空の `items[].productId`、1 未満または int32 の範囲を超える数量、
 注文者・受取人・`payment.method` の必須欄の欠落、128 文字を超えるキー・トークン）を handler の前に
 `invalidParams` で拒否し、TypeScript サーバーは同じ入力をスキーマ検証エラーとして拒否します。
 未知の欄はエラーなしで捨てられます。モールの上限（`items` の要素数・欄の長さ）と未対応の組み合わせは

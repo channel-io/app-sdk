@@ -18,6 +18,17 @@ describe("commerce createOrder schemas", () => {
     expect(() => CommerceCreateOrderInputSchema.parse({ ...validInput, items: [] })).toThrow();
   });
 
+  it("limits quantity to the int32 range of the proto field", () => {
+    const withQuantity = (quantity: number) => ({
+      ...validInput,
+      items: [{ productId: "p1", quantity }],
+    });
+    expect(CommerceCreateOrderInputSchema.parse(withQuantity(2147483647)).items[0]?.quantity).toBe(
+      2147483647
+    );
+    expect(() => CommerceCreateOrderInputSchema.parse(withQuantity(2147483648))).toThrow();
+  });
+
   it.each([
     ["items", "productId", ""],
     ["items", "quantity", 0],
