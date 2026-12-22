@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type {
   Alf as ProtoMessagingAlf,
   AlfMessageType as ProtoMessagingAlfMessageType,
+  ChannelContact as ProtoMessagingContact,
   ChannelMessage as ProtoMessagingMessage,
   ChannelUser as ProtoMessagingUser,
   ChannelUserChat as ProtoMessagingUserChat,
@@ -96,6 +97,8 @@ import type {
   MessagingInboxGetMediumMessageErrorReasonInput as ProtoInboxGetMediumMessageErrorReasonInput,
   MessagingInboxGetMediumMessageErrorReasonOutput as ProtoInboxGetMediumMessageErrorReasonOutput,
   MessagingInboxGetMediumTopicSelectorWamInput as ProtoInboxGetMediumTopicSelectorWamInput,
+  MessagingInboxGetReplyModeInput as ProtoInboxGetReplyModeInput,
+  MessagingInboxGetReplyModeOutput as ProtoInboxGetReplyModeOutput,
   MessagingInboxGetWritingTypesInput as ProtoInboxGetWritingTypesInput,
   MessagingInboxGetWritingTypesOutput as ProtoInboxGetWritingTypesOutput,
   MessagingInboxOnMediumUserChatClosedInput as ProtoInboxOnMediumUserChatClosedInput,
@@ -670,6 +673,9 @@ export type ExtensionProtoSchemaContracts = [
   >,
   Expect<SchemaOutputExtendsProto<typeof MessagingSchemas.MessagingUserSchema, ProtoMessagingUser>>,
   Expect<
+    SchemaOutputExtendsProto<typeof MessagingSchemas.MessagingContactSchema, ProtoMessagingContact>
+  >,
+  Expect<
     SchemaOutputExtendsProto<
       typeof MessagingSchemas.MessagingWamResultSchema,
       ProtoMessagingWamResult
@@ -757,6 +763,18 @@ export type ExtensionProtoSchemaContracts = [
     SchemaOutputExtendsProto<
       typeof MessagingSchemas.InboxGetMediumMessageErrorReasonOutputSchema,
       ProtoInboxGetMediumMessageErrorReasonOutput
+    >
+  >,
+  Expect<
+    SchemaOutputExtendsProto<
+      typeof MessagingSchemas.InboxGetReplyModeInputSchema,
+      ProtoInboxGetReplyModeInput
+    >
+  >,
+  Expect<
+    SchemaOutputExtendsProto<
+      typeof MessagingSchemas.InboxGetReplyModeOutputSchema,
+      ProtoInboxGetReplyModeOutput
     >
   >,
   Expect<

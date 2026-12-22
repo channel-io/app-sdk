@@ -2573,6 +2573,9 @@
                     },
                     "productCode": {
                       "type": "string"
+                    },
+                    "discountAmount": {
+                      "type": "number"
                     }
                   },
                   "required": [
@@ -22183,6 +22186,11 @@
             },
             "inboundEmailId": {
               "type": "string"
+            },
+            "errorCode": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
             }
           },
           "additionalProperties": {}
@@ -22815,7 +22823,9 @@
               "type": "string"
             },
             "errorCode": {
-              "type": "string"
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
             }
           },
           "required": [
@@ -23033,6 +23043,32 @@
       "required": [
         "type",
         "attributes"
+      ],
+      "additionalProperties": {}
+    }
+  },
+  {
+    "name": "extension.messaging.inbox.getReplyMode",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": {}
+    },
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "replyMode": {
+          "type": "string",
+          "enum": [
+            "single",
+            "multiple"
+          ]
+        }
+      },
+      "required": [
+        "replyMode"
       ],
       "additionalProperties": {}
     }
@@ -23296,6 +23332,195 @@
             "mediumTopicKey"
           ],
           "additionalProperties": {}
+        },
+        "user": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "web": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": {}
+            },
+            "city": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "USER_TYPE_UNSPECIFIED",
+                "USER_TYPE_MEMBER",
+                "USER_TYPE_LEAD",
+                "USER_TYPE_UNIFIED"
+              ]
+            },
+            "alert": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "mobile": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": {}
+            },
+            "unread": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "veilId": {
+              "type": "string"
+            },
+            "blocked": {
+              "type": "boolean"
+            },
+            "country": {
+              "type": "string"
+            },
+            "hasChat": {
+              "type": "boolean"
+            },
+            "profile": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": {}
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^\\d+$"
+            },
+            "language": {
+              "type": "string"
+            },
+            "latitude": {
+              "type": "number"
+            },
+            "memberId": {
+              "type": "string"
+            },
+            "province": {
+              "type": "string"
+            },
+            "timeZone": {
+              "type": "string"
+            },
+            "channelId": {
+              "type": "string"
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "longitude": {
+              "type": "number"
+            },
+            "unifiedId": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            },
+            "lastSeenAt": {
+              "type": "string"
+            },
+            "mainChatId": {
+              "type": "string"
+            },
+            "popUpChatId": {
+              "type": "string"
+            },
+            "hasPushToken": {
+              "type": "boolean"
+            },
+            "sessionsCount": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "emailQualified": {
+              "type": "boolean"
+            },
+            "unsubscribeEmail": {
+              "type": "boolean"
+            },
+            "unsubscribeTexting": {
+              "type": "boolean"
+            },
+            "mobileNumberQualified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "channelId",
+            "createdAt"
+          ],
+          "additionalProperties": {}
+        },
+        "contacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "channelId": {
+                "type": "string"
+              },
+              "userId": {
+                "type": "string"
+              },
+              "userType": {
+                "type": "string"
+              },
+              "mediumType": {
+                "type": "string"
+              },
+              "mediumId": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              },
+              "lastSeenAt": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              },
+              "userVersion": {
+                "type": "string",
+                "pattern": "^\\d+$"
+              },
+              "version": {
+                "type": "string",
+                "pattern": "^\\d+$"
+              }
+            },
+            "required": [
+              "id",
+              "channelId",
+              "userId",
+              "mediumType",
+              "address"
+            ],
+            "additionalProperties": {}
+          }
         }
       },
       "required": [
@@ -23971,6 +24196,11 @@
             },
             "inboundEmailId": {
               "type": "string"
+            },
+            "errorCode": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
             }
           },
           "required": [
@@ -24511,7 +24741,10 @@
           "type": "string"
         },
         "mediumTopicBuildKey": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "mediumTopicBuildLabels": {
           "type": "array",
@@ -24632,8 +24865,7 @@
       },
       "required": [
         "entityType",
-        "entityId",
-        "mediumTopicBuildKey"
+        "entityId"
       ],
       "additionalProperties": {}
     },
@@ -24975,16 +25207,6 @@
               "additionalProperties": {}
             }
           },
-          "required": [
-            "id",
-            "chatId",
-            "chatType",
-            "language",
-            "personId",
-            "channelId",
-            "createdAt",
-            "personType"
-          ],
           "additionalProperties": {}
         },
         "entityType": {
@@ -24999,20 +25221,37 @@
           "type": "string"
         },
         "mediumTopicBuildKey": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "mediumTopicBuildLabels": {
           "type": "array",
           "items": {
             "type": "string"
           }
+        },
+        "oneTimeMsg": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {}
+        },
+        "campaign": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {}
+        },
+        "campaignMsg": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {}
         }
       },
       "required": [
         "message",
         "entityType",
-        "entityId",
-        "mediumTopicBuildKey"
+        "entityId"
       ],
       "additionalProperties": {}
     },

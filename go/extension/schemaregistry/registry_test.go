@@ -100,6 +100,7 @@ func TestRegisteredExtensionSchemasMatchCanonicalRegistry(t *testing.T) {
 		InboxGetCustomEditorWAM(zero[messaging.InboxGetCustomEditorWAMInput, messaging.WAMResult]()).
 		InboxGetMediumMessageErrorReason(zero[messaging.InboxGetMediumMessageErrorReasonInput, messaging.InboxGetMediumMessageErrorReasonOutput]()).
 		InboxGetMediumTopicSelectorWAM(zero[messaging.InboxGetMediumTopicSelectorWAMInput, messaging.WAMResult]()).
+		InboxGetReplyMode(zero[messaging.InboxGetReplyModeInput, messaging.InboxGetReplyModeOutput]()).
 		InboxGetWritingTypes(zero[messaging.InboxGetWritingTypesInput, messaging.InboxGetWritingTypesOutput]()).
 		InboxOnMediumMessageCreated(zero[messaging.OnMediumMessageCreatedInput, messaging.OnMediumMessageCreatedOutput]()).
 		InboxOnMediumUserChatClosed(zero[messaging.InboxOnMediumUserChatClosedInput, messaging.InboxOnMediumUserChatClosedOutput]()).
@@ -168,8 +169,8 @@ func TestRegisteredExtensionSchemasMatchCanonicalRegistry(t *testing.T) {
 	got := app.Schemas()
 	want := schemaregistry.Schemas()
 
-	if len(got) != 94 {
-		t.Fatalf("expected 94 registered extension function schemas, got %d", len(got))
+	if len(got) != 95 {
+		t.Fatalf("expected 95 registered extension function schemas, got %d", len(got))
 	}
 	if !reflect.DeepEqual(got, want) {
 		for i := range got {

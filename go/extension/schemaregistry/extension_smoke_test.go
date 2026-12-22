@@ -213,6 +213,7 @@ var extensionSmokeSpecs = []extensionSmokeSpec{
 			messaging.FunctionInboxGetCustomEditorWAM,
 			messaging.FunctionInboxGetMediumMessageErrorReason,
 			messaging.FunctionInboxGetMediumTopicSelectorWAM,
+			messaging.FunctionInboxGetReplyMode,
 			messaging.FunctionInboxGetWritingTypes,
 			messaging.FunctionInboxOnMediumMessageCreated,
 			messaging.FunctionInboxOnMediumUserChatClosed,
@@ -228,6 +229,7 @@ var extensionSmokeSpecs = []extensionSmokeSpec{
 				InboxGetCustomEditorWAM(smokeZero[messaging.InboxGetCustomEditorWAMInput, messaging.WAMResult]()).
 				InboxGetMediumMessageErrorReason(smokeZero[messaging.InboxGetMediumMessageErrorReasonInput, messaging.InboxGetMediumMessageErrorReasonOutput]()).
 				InboxGetMediumTopicSelectorWAM(smokeZero[messaging.InboxGetMediumTopicSelectorWAMInput, messaging.WAMResult]()).
+				InboxGetReplyMode(smokeZero[messaging.InboxGetReplyModeInput, messaging.InboxGetReplyModeOutput]()).
 				InboxGetWritingTypes(smokeZero[messaging.InboxGetWritingTypesInput, messaging.InboxGetWritingTypesOutput]()).
 				InboxOnMediumMessageCreated(smokeZero[messaging.OnMediumMessageCreatedInput, messaging.OnMediumMessageCreatedOutput]()).
 				InboxOnMediumUserChatClosed(smokeZero[messaging.InboxOnMediumUserChatClosedInput, messaging.InboxOnMediumUserChatClosedOutput]()).

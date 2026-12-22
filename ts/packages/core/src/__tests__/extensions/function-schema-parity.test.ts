@@ -67,7 +67,7 @@ describe("extension function schema parity fixture", () => {
     const names = extensionFunctionSchemaDefinitions.map((definition) => definition.name);
     const uniqueNames = new Set(names);
 
-    expect(names).toHaveLength(94);
+    expect(names).toHaveLength(95);
     expect(uniqueNames.size).toBe(names.length);
     expect([...names].sort()).toEqual(names);
   });
@@ -90,7 +90,7 @@ describe("extension function schema parity fixture", () => {
       hook: 1,
       issue: 10,
       mailRelay: 1,
-      messaging: 12,
+      messaging: 13,
       notebook: 1,
       oauth: 3,
       order: 7,

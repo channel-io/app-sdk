@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import type * as pb from "./extension.js";
-import { ChannelMessageProtoSchema, ChannelUserChatProtoSchema, ChannelUserProtoSchema, MediumProfileProtoSchema, PrebuiltMessageProtoSchema, UnavailableReasonProtoSchema, WritingTypeMapProtoSchema } from "./common.zod.js";
+import { ChannelContactProtoSchema, ChannelMessageProtoSchema, ChannelUserChatProtoSchema, ChannelUserProtoSchema, MediumProfileProtoSchema, PrebuiltMessageProtoSchema, UnavailableReasonProtoSchema, WritingTypeMapProtoSchema } from "./common.zod.js";
 
 export const ExtensionEmptyInputProtoSchema = z.object({}) satisfies z.ZodType<pb.ExtensionEmptyInput>;
 export type ExtensionEmptyInputProto = z.infer<typeof ExtensionEmptyInputProtoSchema>;
@@ -1424,6 +1424,7 @@ export const CommerceOrderItemProtoSchema = z.object({
   trackingCompanyName: z.string().optional(),
   shippingCode: z.string().optional(),
   productCode: z.string().optional(),
+  discountAmount: z.number().optional(),
 }) satisfies z.ZodType<pb.CommerceOrderItem>;
 export type CommerceOrderItemProto = z.infer<typeof CommerceOrderItemProtoSchema>;
 
@@ -2138,6 +2139,8 @@ export type MessagingInboxOnMediumUserChatClosedOutputProto = z.infer<typeof Mes
 
 export const MessagingInboxGetWritingTypesInputProtoSchema = z.object({
   userChat: ChannelUserChatProtoSchema.optional(),
+  user: ChannelUserProtoSchema.optional(),
+  contacts: z.array(ChannelContactProtoSchema).optional(),
 }) satisfies z.ZodType<pb.MessagingInboxGetWritingTypesInput>;
 export type MessagingInboxGetWritingTypesInputProto = z.infer<typeof MessagingInboxGetWritingTypesInputProtoSchema>;
 
@@ -2172,6 +2175,14 @@ export const MessagingInboxGetMediumMessageErrorReasonOutputProtoSchema = z.obje
 }) satisfies z.ZodType<pb.MessagingInboxGetMediumMessageErrorReasonOutput>;
 export type MessagingInboxGetMediumMessageErrorReasonOutputProto = z.infer<typeof MessagingInboxGetMediumMessageErrorReasonOutputProtoSchema>;
 
+export const MessagingInboxGetReplyModeInputProtoSchema = z.object({}) satisfies z.ZodType<pb.MessagingInboxGetReplyModeInput>;
+export type MessagingInboxGetReplyModeInputProto = z.infer<typeof MessagingInboxGetReplyModeInputProtoSchema>;
+
+export const MessagingInboxGetReplyModeOutputProtoSchema = z.object({
+  replyMode: z.string().optional(),
+}) satisfies z.ZodType<pb.MessagingInboxGetReplyModeOutput>;
+export type MessagingInboxGetReplyModeOutputProto = z.infer<typeof MessagingInboxGetReplyModeOutputProtoSchema>;
+
 export const MessagingPrebuiltGetWritingTypesInputProtoSchema = z.object({}) satisfies z.ZodType<pb.MessagingPrebuiltGetWritingTypesInput>;
 export type MessagingPrebuiltGetWritingTypesInputProto = z.infer<typeof MessagingPrebuiltGetWritingTypesInputProtoSchema>;
 
@@ -2186,6 +2197,9 @@ export const MessagingPrebuiltValidateEntityInputProtoSchema = z.object({
   entityId: z.string().optional(),
   mediumTopicBuildKey: z.string().optional(),
   mediumTopicBuildLabels: z.array(z.string()).optional(),
+  oneTimeMsg: z.record(z.string(), z.any()).optional(),
+  campaign: z.record(z.string(), z.any()).optional(),
+  campaignMsg: z.record(z.string(), z.any()).optional(),
 }) satisfies z.ZodType<pb.MessagingPrebuiltValidateEntityInput>;
 export type MessagingPrebuiltValidateEntityInputProto = z.infer<typeof MessagingPrebuiltValidateEntityInputProtoSchema>;
 

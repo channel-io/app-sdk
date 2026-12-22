@@ -34,6 +34,23 @@ err := app.Use(messaging.Extension().
 Add only the builder methods required by the selected flow. See the
 [Go Extension reference](../../../reference/go/EXTENSIONS.md#builder-packages).
 
+## Contract notes
+
+- `inbox.getReplyMode` tells Channel whether it can reply once (`"single"`, board-style) or many
+  times (`"multiple"`) in a chat the app creates. Channel calls it without a channel. Apps that
+  do not implement it are treated as `"multiple"`.
+- The `inbox.getWritingTypes` input can carry `user` and `contacts`. An absent key means "not
+  provided, look it up yourself". An empty `contacts` array means the user has no contact. The
+  list can hold contacts from several integrations of the app, so filter it before choosing one.
+- `message.errorCode` is a number on the chat message of `onMediumMessageCreated` and
+  `getMediumMessageErrorReason`, and it is `0` when the message has no error. A message that is
+  still being written, such as the `message` of `prebuilt` Functions, has no `errorCode`.
+- `mediumTopicBuildKey` can be absent or `null` for `campaign` and `oneTimeMsg`.
+  `prebuilt.validateEntity` also receives `oneTimeMsg`, `campaign`, and `campaignMsg` snapshots.
+  Cleared fields in a snapshot can still appear with default values, such as `0` for statistics.
+
+See [contract details](../../../reference/typescript/extensions/messaging.md#contract-details).
+
 ## Registration and security
 
 SDK auto-registration publishes the `messaging:v1` Extension and its Function schemas. Additional
