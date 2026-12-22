@@ -1945,32 +1945,24 @@
           "type": "object",
           "properties": {
             "name": {
-              "type": "string",
-              "minLength": 1
+              "type": "string"
             },
             "phone": {
-              "type": "string",
-              "minLength": 1
+              "type": "string"
             },
             "email": {
               "type": "string"
             }
-          },
-          "required": [
-            "name",
-            "phone"
-          ]
+          }
         },
         "receiver": {
           "type": "object",
           "properties": {
             "name": {
-              "type": "string",
-              "minLength": 1
+              "type": "string"
             },
             "phone": {
-              "type": "string",
-              "minLength": 1
+              "type": "string"
             },
             "zipcode": {
               "type": "string",
@@ -1985,8 +1977,6 @@
             }
           },
           "required": [
-            "name",
-            "phone",
             "zipcode",
             "address1"
           ]
@@ -2020,7 +2010,6 @@
       },
       "required": [
         "items",
-        "orderer",
         "receiver",
         "payment"
       ]

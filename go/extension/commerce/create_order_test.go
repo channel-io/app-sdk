@@ -51,15 +51,11 @@ func TestCreateOrderRejectsStructuralErrorsBeforeHandler(t *testing.T) {
 		"items[].productId":   setCreateOrderField("items", "productId", ""),
 		"items[].quantity":    setCreateOrderField("items", "quantity", 0),
 		"quantity over int32": setCreateOrderField("items", "quantity", 2147483648),
-		"orderer.name":        setCreateOrderField("orderer", "name", ""),
-		"orderer.phone":       setCreateOrderField("orderer", "phone", ""),
-		"receiver.name":       setCreateOrderField("receiver", "name", ""),
-		"receiver.phone":      setCreateOrderField("receiver", "phone", ""),
 		"receiver.zipcode":    setCreateOrderField("receiver", "zipcode", ""),
 		"receiver.address1":   setCreateOrderField("receiver", "address1", ""),
 		"payment.method":      setCreateOrderField("payment", "method", ""),
+		"no receiver":         func(p map[string]any) { delete(p, "receiver") },
 		"no items":            func(p map[string]any) { p["items"] = []any{} },
-		"no orderer":          func(p map[string]any) { delete(p, "orderer") },
 		"long token":          func(p map[string]any) { p["confirmationToken"] = strings.Repeat("가", 129) },
 		"long key":            func(p map[string]any) { p["idempotencyKey"] = strings.Repeat("k", 129) },
 	}
@@ -68,6 +64,28 @@ func TestCreateOrderRejectsStructuralErrorsBeforeHandler(t *testing.T) {
 			response, called := callCreateOrder(t, createOrderParams(mutate), &commerce.CreateOrderOutput{})
 			if response.Error == nil || response.Error.Code != appsdk.CodeBadRequest || response.Error.Type != "invalidParams" || called {
 				t.Fatalf("expected invalidParams before handler, got %+v (called=%v)", response.Error, called)
+			}
+		})
+	}
+}
+
+func TestCreateOrderPassesBlankContactsToHandler(t *testing.T) {
+	cases := map[string]func(map[string]any){
+		"no orderer":    func(p map[string]any) { delete(p, "orderer") },
+		"empty orderer": func(p map[string]any) { p["orderer"] = map[string]any{} },
+		"empty name":    setCreateOrderField("orderer", "name", ""),
+		"empty phone":   setCreateOrderField("orderer", "phone", ""),
+		"no receiver name and phone": func(p map[string]any) {
+			p["receiver"] = map[string]any{"zipcode": "06236", "address1": "street"}
+		},
+		"empty receiver name":  setCreateOrderField("receiver", "name", ""),
+		"empty receiver phone": setCreateOrderField("receiver", "phone", ""),
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			response, called := callCreateOrder(t, createOrderParams(mutate), &commerce.CreateOrderOutput{})
+			if response.Error != nil || !called {
+				t.Fatalf("expected handler to run, got %+v (called=%v)", response.Error, called)
 			}
 		})
 	}

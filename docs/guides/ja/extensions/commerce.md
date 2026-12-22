@@ -53,9 +53,32 @@ err := app.Use(commerce.Extension().
 この呼び出しは再試行ではありません。128 文字の数え方は言語によって異なるため、トークン・キーは ASCII
 で発行・受け渡しします。
 
+`orderer` とその中の `name`・`phone` は任意です。値が来た欄はその値を使い、
+空の欄（欄がない、空文字列、空白だけの値）だけを app が埋めます。顧客の呼び出しでは呼び出しコンテキスト
+（`context.user`）の顧客プロフィールで、担当者の呼び出しでは `identifier` が会員
+ID（`membership`）なら会員照会で埋めます。入力に書かれた ID で顧客プロフィールを照会してはいけません。
+埋めた後も名前か電話番号が空なら注文せずに `INVALID_REQUEST` で答え、`result.errorMessage`
+に足りない欄の名前（`orderer.name`・`orderer.phone`）を書きます。
+プロフィール・会員の照会そのものが失敗したら、空の欄とはみなさずに
+`UNREACHABLE`（`retryable: true`）で答えます。
+
+`receiver` とその中の `zipcode`・`address1` は必須で、`name`・`phone` は任意です。app は先に
+`orderer` を埋め、次に `receiver` の空の名前・電話番号を注文者の名前・電話番号で埋めます。
+`payment.depositorName` が空なら、埋めた後の注文者名を使います。埋めた注文者と受取人は `summaryText`
+に表示し、トークンをその値に結び付けます。確認段階では、どちらの空の欄も埋め直さずに
+トークンに結び付いた値を使い、違う値が来たら `CONFIRMATION_INVALID` です。
+
+app が `createOrder` を `userAuthorization` の保護対象に入れ（path は
+`identifier.type`・`identifier.value`）、チャネルがこの保護をオンにすると、ALF Task
+の顧客の呼び出しでは `identifier.type`・`identifier.value` が必須です。ないか不正なら `-32602`、
+本人確認ができなければ `-32801` で、app が呼ばれる前に拒否されます。会員 ID は `identifier.type` に
+`membership` をそのまま入れます。AppStore は下のガイドの `memberId` と同じように確認します。
+標準入力では `identifier` は任意のままです。詳しくは
+[`userAuthorization` ガイド](user-authorization.md)を参照してください。
+
 Go ビルダーは構造エラー（items なし、空の `items[].productId`、1 未満または int32 の範囲を超える数量、
-注文者・受取人・`payment.method` の必須欄の欠落、128 文字を超えるキー・トークン）を handler の前に
-`invalidParams` で拒否し、TypeScript サーバーは同じ入力をスキーマ検証エラーとして拒否します。
+`receiver.zipcode`・`receiver.address1`・`payment.method` の欠落、128 文字を超えるキー・トークン）を
+handler の前に `invalidParams` で拒否し、TypeScript サーバーは同じ入力をスキーマ検証エラーとして拒否します。
 未知の欄はエラーなしで捨てられます。モールの上限（`items` の要素数・欄の長さ）と未対応の組み合わせは
 app の責任です。トークンを発行する前の最初の段階で検査し、
 `success: false`・`INVALID_REQUEST`・`retryable: false` でリクエスト全体を拒否します。
@@ -69,7 +92,8 @@ app の責任です。トークンを発行する前の最初の段階で検査�
 冪等性は app が担い、範囲はチャネル（app のインストール）単位です。app
 はキー・トークンの検査を通過した後、モールへの送信を始めるときに記録を作ります。
 記録の単位は同じキー（確認段階では同じトークン）と、キーに関係ない同じ内容で、同じ内容とは入力から
-`idempotencyKey`・`confirmationToken` を除いた残りです。記録はないときだけアトミックに作り、
+`idempotencyKey`・`confirmationToken` を除いた残りです。
+`orderer` と `receiver` の空の欄は埋めた後の値で比べます。記録はないときだけアトミックに作り、
 キー（確認段階ではトークン）の記録を内容の記録より先に作ります。
 記録がすでにあればその記録どおりに答えます。記録が次の呼び出しに返すのは、注文ができた、
 またはできた可能性がある状態だけです: 処理中 → `IN_PROGRESS`、結果不明 → `AMBIGUOUS`、注文作成 →
@@ -92,11 +116,16 @@ app の責任です。トークンを発行する前の最初の段階で検査�
 トークンの記録にはトークンの発行を受けた呼び出し主体（呼び出し元と、顧客とのチャットの会話）も残し、
 記録どおりに答える前に照合します。異なれば元の `order` を載せずに `CONFIRMATION_INVALID` で答えます。
 
+同じキーの記録は `orderer`・`receiver` を埋める前に照会します。
+同じキーで再び来た呼び出しの空の欄は、埋めずに比較からも除きます。
+その間にプロフィールが変わったり照会に失敗したりしても、
+同じ入力で問い合わせ直した呼び出しが元の答えを受け取れるようにするためです。
+
 キーに関係ない同じ内容の記録では、`orderer.name`・`receiver.name`・`shippingMessage`・
 `payment.depositorName` だけが異なる呼び出しも同じ内容とみなせます。義務ではありません。
 名前を直して送り直した呼び出しが二つ目の注文にならないようにするためで、
 すでに作った注文があれば `DUPLICATE_ORDER` で答えます。
-同じキーまたは同じトークンどうしで内容を比べるときは、これらの欄も比較の対象に含めます。
+同じキーまたは同じトークンどうしで内容を比べるときは、値が来た欄なら比較の対象に含めます。
 
 注文を作ったキー・トークンと同じキー・同じトークンで来た呼び出しにだけ、
 再送の応答（`success: true`・`duplicate: true`・元の `order`）を返します。
@@ -113,7 +142,10 @@ app の責任です。トークンを発行する前の最初の段階で検査�
 失敗・タイムアウトはエラーを返さず、`AMBIGUOUS` の出力（`retryable: false`）を返します。
 注文番号を読めなかった場合も同じです。handler の前に起きる入力の拒否（Go ビルダーの
 `invalidParams`、TypeScript サーバーのスキーマ検証エラー）は注文を試みていないので、
-`INVALID_REQUEST` と同じく入力を直して再度呼び出します。それ以外の `createOrder`
+`INVALID_REQUEST` と同じく入力を直して再度呼び出します。app
+が呼ばれる前の本人確認による拒否（`-32602`・`-32801`）も同じで、
+入力を直すか本人確認を終えてから再度呼び出します。ただし `IN_PROGRESS`
+やタイムアウトの後に問い合わせた答えなら、先の呼び出しの結果は不明のままです。それ以外の `createOrder`
 のエラー応答・タイムアウトは `AMBIGUOUS` と同様に扱い、`retryable` 欄がなければ `false` と読みます。
 `IN_PROGRESS` やタイムアウトの後は、
 同じキー（確認段階では同じトークン）があるときだけ少し後に再度問い合わせます。

@@ -13959,6 +13959,10 @@ func (x *CommerceCreateOrderItem) GetQuantity() int32 {
 	return 0
 }
 
+// 값이 온 칸은 그 값을 쓰고, 빈 칸(없음·빈 문자열·공백뿐)만 앱이 채운다. 고객 호출은 호출 맥락의 고객 프로필로, 상담원
+// 호출은 identifier 가 회원 ID 면 회원 조회로 채운다. 입력에 적힌 ID 로 고객 프로필을 조회하지 않는다. 채운 뒤에도
+// 이름이나 전화가 비면 주문하지 않고 INVALID_REQUEST 와 빠진 칸 이름(orderer.name·orderer.phone)으로 답한다.
+// 조회 자체가 실패하면 빈 칸으로 보지 않고 UNREACHABLE(retryable true)로 답한다.
 type CommerceCreateOrderOrderer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -14019,6 +14023,7 @@ func (x *CommerceCreateOrderOrderer) GetEmail() string {
 	return ""
 }
 
+// zipcode·address1 은 필수다. name·phone 이 비면 앱이 (채운 뒤의) 주문자 이름·전화로 채운다.
 type CommerceCreateOrderReceiver struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -14099,7 +14104,7 @@ type CommerceCreateOrderPayment struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// create_order_options.field_configs["payment.method"] 가 알린 표준 값 중 하나(지금은 bankTransfer).
 	Method string `protobuf:"bytes,1,opt,name=method,proto3" json:"method,omitempty"`
-	// 비우면 주문자 이름으로 입금받는다.
+	// 비우면 (채운 뒤의) 주문자 이름으로 입금받는다.
 	DepositorName string `protobuf:"bytes,2,opt,name=depositor_name,json=depositorName,proto3" json:"depositor_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -14151,9 +14156,11 @@ func (x *CommerceCreateOrderPayment) GetDepositorName() string {
 
 type CommerceCreateOrderInput struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 다른 주문 함수와 같은 1번 필드. 비회원 주문은 비워도 된다.
-	Identifier      *CommerceIdentifier          `protobuf:"bytes,1,opt,name=identifier,proto3" json:"identifier,omitempty"`
-	Items           []*CommerceCreateOrderItem   `protobuf:"bytes,2,rep,name=items,proto3" json:"items,omitempty"`
+	// 다른 주문 함수와 같은 1번 필드. 비회원 주문은 비워도 된다. 앱이 이 함수를 userAuthorization 보호 목록에 넣고
+	// 채널이 켜면 ALF 고객 호출에는 필수다.
+	Identifier *CommerceIdentifier        `protobuf:"bytes,1,opt,name=identifier,proto3" json:"identifier,omitempty"`
+	Items      []*CommerceCreateOrderItem `protobuf:"bytes,2,rep,name=items,proto3" json:"items,omitempty"`
+	// 선택. orderer 를 먼저 채우고 receiver 를 채운다. 채운 값은 summary_text 에 보이고 확인 토큰은 그 값에 묶인다.
 	Orderer         *CommerceCreateOrderOrderer  `protobuf:"bytes,3,opt,name=orderer,proto3" json:"orderer,omitempty"`
 	Receiver        *CommerceCreateOrderReceiver `protobuf:"bytes,4,opt,name=receiver,proto3" json:"receiver,omitempty"`
 	ShippingMessage string                       `protobuf:"bytes,5,opt,name=shipping_message,json=shippingMessage,proto3" json:"shipping_message,omitempty"`
@@ -14164,13 +14171,16 @@ type CommerceCreateOrderInput struct {
 	// (확인 단계는 토큰)에 같은 답을 남긴다. 잠금이 끝난 처리 중 기록은 AMBIGUOUS 다. 보관 하한은 키 24시간, 같은
 	// 내용 10분이다. 같은 키·다른 내용은 IDEMPOTENCY_KEY_REUSED 다. 같은 내용 기록은 orderer.name·receiver.name·
 	// shipping_message·payment.depositor_name 만 다른 호출도 같은 내용으로 볼 수 있고(의무는 아니다), 이미 만든
-	// 주문이 있으면 DUPLICATE_ORDER 로 답한다. 같은 키·토큰끼리 비교할 때는 이 칸도 빼지 않는다. 확인이 필요한
+	// 주문이 있으면 DUPLICATE_ORDER 로 답한다. 같은 키·토큰끼리 비교할 때는 값이 온 칸이면 빼지 않는다. 확인이 필요한
 	// 호출에서는 토큰이 키를 대신하므로 이 키로 기록을 만들지 않고, 누가 불렀든 응답에 되돌린다.
+	// 같은 내용은 orderer·receiver 를 채운 뒤의 값으로 비교한다. 같은 키의 기록은 채우기 전에 조회하고, 같은 키로
+	// 다시 온 호출의 빈 칸은 채우지 않고 비교에서도 뺀다.
 	IdempotencyKey string `protobuf:"bytes,7,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	// 확인 2단계의 제출 토큰. 앞선 응답의 confirmation_token 을 그대로 넘긴다(ASCII 128자 이하). 확인 단계는 이
 	// 토큰이 멱등 단위다 — 기록은 24시간이면서 토큰 만료 이후까지 남기고, 만료·무효 검사보다 먼저 조회한다. 같은
 	// 토큰·다른 내용은 CONFIRMATION_INVALID 다. 기록에는 토큰을 발급받은 호출 주체(호출자와 상담 대화)를 함께 남기고,
 	// 기록대로 답하기 전에 먼저 대조한다 — 다르면 원래 주문을 싣지 않고 CONFIRMATION_INVALID 다.
+	// orderer·receiver 의 빈 칸은 다시 채우지 않고 토큰에 묶인 값을 쓴다.
 	ConfirmationToken string `protobuf:"bytes,8,opt,name=confirmation_token,json=confirmationToken,proto3" json:"confirmation_token,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache

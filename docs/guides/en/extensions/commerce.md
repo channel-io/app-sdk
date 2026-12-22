@@ -53,14 +53,38 @@ from the response rather than the capabilities, and before `retryable`; once the
 send the same input with the token — that call is not a retry. Issue and pass tokens and keys as ASCII,
 because languages count the 128 characters differently.
 
+`orderer` and its `name` and `phone` are optional. The app uses each value it receives and fills
+only the blank ones: absent, empty, or whitespace only. For a customer call it reads the profile of
+the customer in the call context (`context.user`); for an agent call it looks up the member when
+`identifier` is a member ID (`membership`). It never looks up a customer profile by an ID written in
+the input. If the name or phone is still blank, the app does not order: it returns `INVALID_REQUEST`
+and names the missing field (`orderer.name`, `orderer.phone`) in `result.errorMessage`. When the
+profile or member lookup itself fails, the app does not treat the field as blank: it returns
+`UNREACHABLE` with `retryable: true`.
+
+`receiver` and its `zipcode` and `address1` are required; its `name` and `phone` are optional. The
+app fills `orderer` first, then fills a blank receiver name or phone from the orderer. A blank
+`payment.depositorName` means the orderer name after filling. The filled orderer and receiver appear
+in `summaryText`, and the token is bound to them. In the confirmation step, blank fields in either
+one are not filled again but take the values bound to the token, and a different value gets
+`CONFIRMATION_INVALID`.
+
+When the app lists `createOrder` among the Functions protected by `userAuthorization` (paths
+`identifier.type` and `identifier.value`) and the channel turns that protection on, both fields are
+required on ALF Task calls made for a customer. The call is rejected before it reaches the app: with
+`-32602` when they are missing or invalid, and with `-32801` when the customer is not verified. For
+a member ID, send `membership` as `identifier.type` as usual; AppStore checks it the same way as
+`memberId` in the guide below. `identifier` stays optional in the standard input. See the
+[`userAuthorization` guide](user-authorization.md).
+
 The Go builder rejects structural input errors — no items, an empty `items[].productId`, a quantity
-below 1 or above the int32 maximum, a missing orderer, receiver, or `payment.method` field, or a key
-or token over 128 characters — with `invalidParams` before your handler runs; a TypeScript server
-rejects the same input as a schema validation error. Unknown fields are dropped without an error.
-Mall limits (number of `items` entries, field length) and unsupported combinations are the app's:
-check them in the first step, before any token is issued, and reject the whole request with
-`success: false`, `INVALID_REQUEST`, and `retryable: false`. Never truncate a value or order only
-some of the items.
+below 1 or above the int32 maximum, a missing `receiver.zipcode`, `receiver.address1`, or
+`payment.method`, or a key or token over 128 characters — with `invalidParams` before your handler
+runs; a TypeScript server rejects the same input as a schema validation error. Unknown fields are
+dropped without an error. Mall limits (number of `items` entries, field length) and unsupported
+combinations are the app's: check them in the first step, before any token is issued, and reject the
+whole request with `success: false`, `INVALID_REQUEST`, and `retryable: false`. Never truncate a
+value or order only some of the items.
 
 `order.id` is the same value as `orders[].id` from `getOrders` and the `orderId` of the order mutation
 functions. `order.payment.methods` holds the standard values advertised in `createOrderOptions`
@@ -71,24 +95,25 @@ omit `order.payment` rather than invent one; when any field of the bank account 
 The app owns idempotency, scoped to one channel (app installation). When it starts submitting to the
 mall — after the key and token checks pass — the app creates records under the key (the token in the
 confirmation step) and under the content regardless of the key, where content is the input minus
-`idempotencyKey` and `confirmationToken`. It creates each record atomically and only when none
-exists, the key record (the token record in the confirmation step) before the content record; when
-one exists, it answers from that record. A record only answers with a state in which an order exists
-or may exist: in progress → `IN_PROGRESS`, unknown outcome → `AMBIGUOUS`, order created → a replay,
-or `DUPLICATE_ORDER` for the same content under another key or token. An in-progress record whose
-lock has expired (the app crashed while submitting, for example) counts as an unknown outcome and
-answers `AMBIGUOUS`; the app sets that lock longer than its own timeout for the mall call. A call
-answered `IN_PROGRESS`, `AMBIGUOUS`, or `DUPLICATE_ORDER` because of a content record also leaves
-that answer under its own key (its token in the confirmation step), and the answer stays until its
-own key record (token record in the confirmation step) ends whatever the original call's outcome, so
-the call may go to a person without an order. The app looks records up before checking whether a
-token has expired or is invalid. If an attempt fails for certain before anything reaches the mall,
-the app deletes only the records that call created, so the next call is judged from scratch, token
-expiry included; an answer given because a record blocked the call (`IN_PROGRESS`, `AMBIGUOUS`,
-`DUPLICATE_ORDER`) is not such a failure. No other failure overwrites an in-progress,
-unknown-outcome, or created record. Records last at least 24 hours for a key, at least 24 hours and
-past the token's expiry for a token, and at least 10 minutes for content; in-progress and
-unknown-outcome records block for that whole time, however soon the in-progress lock expires.
+`idempotencyKey` and `confirmationToken`, compared after blank `orderer` and `receiver` fields are
+filled. It creates each record atomically and only when none exists, the key record (the token
+record in the confirmation step) before the content record; when one exists, it answers from that
+record. A record only answers with a state in which an order exists or may exist: in progress →
+`IN_PROGRESS`, unknown outcome → `AMBIGUOUS`, order created → a replay, or `DUPLICATE_ORDER` for the
+same content under another key or token. An in-progress record whose lock has expired (the app
+crashed while submitting, for example) counts as an unknown outcome and answers `AMBIGUOUS`; the app
+sets that lock longer than its own timeout for the mall call. A call answered `IN_PROGRESS`,
+`AMBIGUOUS`, or `DUPLICATE_ORDER` because of a content record also leaves that answer under its own
+key (its token in the confirmation step), and the answer stays until its own key record (token
+record in the confirmation step) ends whatever the original call's outcome, so the call may go to a
+person without an order. The app looks records up before checking whether a token has expired or is
+invalid. If an attempt fails for certain before anything reaches the mall, the app deletes only the
+records that call created, so the next call is judged from scratch, token expiry included; an answer
+given because a record blocked the call (`IN_PROGRESS`, `AMBIGUOUS`, `DUPLICATE_ORDER`) is not such
+a failure. No other failure overwrites an in-progress, unknown-outcome, or created record. Records
+last at least 24 hours for a key, at least 24 hours and past the token's expiry for a token, and at
+least 10 minutes for content; in-progress and unknown-outcome records block for that whole time,
+however soon the in-progress lock expires.
 
 On a call that needs confirmation, the token takes the place of the key: the app creates no record
 under `idempotencyKey`, and returns the key from the input in its response, whoever the caller is.
@@ -96,11 +121,15 @@ The token record also keeps who the token was issued to — the caller and the c
 app compares them with the current call before it answers from the record. When they differ, it
 returns `CONFIRMATION_INVALID` without the original `order`.
 
+The app looks up the key record before it fills `orderer` and `receiver`. When a call comes back
+with the same key, its blank fields are neither filled nor compared, so a call that asks again with
+the same input gets the original answer even if the profile has changed or can no longer be read.
+
 For the content record, which is independent of the key, the app may treat calls that differ only in
 `orderer.name`, `receiver.name`, `shippingMessage`, or `payment.depositorName` as the same content.
 This is allowed, not required: it keeps a call resent with a corrected name from becoming a second
 order, and when an order already exists the answer is `DUPLICATE_ORDER`. When comparing content under
-the same key or the same token, these fields still count.
+the same key or the same token, these fields still count when they carry a value.
 
 Only a call with the same key or the same token as a created order gets a replay: `success: true`,
 `duplicate: true`, and the original `order`. A call with another key or token whose content matches
@@ -116,7 +145,10 @@ When the mall creates the order, the app returns `success: true` and the `order`
 submitted the order, a failure or timeout is not returned as an error: the app returns `AMBIGUOUS`
 output with `retryable: false`, including when the order id cannot be read. An input rejection
 before the handler (`invalidParams` from the Go builder, a schema validation error from a TypeScript
-server) means no order was attempted: fix the input and call again, as with `INVALID_REQUEST`.
+server) means no order was attempted: fix the input and call again, as with `INVALID_REQUEST`. The
+same goes for an identity check that rejects the call before it reaches the app (`-32602`,
+`-32801`): fix the input or finish verification, then call again. When such a rejection answers a
+question asked after `IN_PROGRESS` or a timeout, the outcome of the earlier call is still unknown.
 Callers treat any other error response or a timeout from `createOrder` like `AMBIGUOUS`, and read a
 missing `retryable` field as `false`. After `IN_PROGRESS` or a timeout, ask again later only with
 the same key (the same token in the confirmation step); the answer is a replay, `IN_PROGRESS`,

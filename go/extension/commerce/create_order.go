@@ -50,13 +50,10 @@ func validateCreateOrderInput(input *CreateOrderInput) string {
 			return "items[].quantity must be at least 1"
 		}
 	}
-	orderer := input.GetOrderer()
-	if orderer.GetName() == "" || orderer.GetPhone() == "" {
-		return "orderer.name and orderer.phone are required"
-	}
+	// orderer 와 receiver.name·phone 은 검사하지 않는다 — 빈 칸은 앱이 채우고, 채운 뒤에도 비면 앱이 INVALID_REQUEST 로 답한다.
 	receiver := input.GetReceiver()
-	if receiver.GetName() == "" || receiver.GetPhone() == "" || receiver.GetZipcode() == "" || receiver.GetAddress1() == "" {
-		return "receiver.name, receiver.phone, receiver.zipcode and receiver.address1 are required"
+	if receiver.GetZipcode() == "" || receiver.GetAddress1() == "" {
+		return "receiver.zipcode and receiver.address1 are required"
 	}
 	if input.GetPayment().GetMethod() == "" {
 		return "payment.method is required"

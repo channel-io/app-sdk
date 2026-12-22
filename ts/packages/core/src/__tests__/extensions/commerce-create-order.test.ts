@@ -32,10 +32,6 @@ describe("commerce createOrder schemas", () => {
   it.each([
     ["items", "productId", ""],
     ["items", "quantity", 0],
-    ["orderer", "name", ""],
-    ["orderer", "phone", ""],
-    ["receiver", "name", ""],
-    ["receiver", "phone", ""],
     ["receiver", "zipcode", ""],
     ["receiver", "address1", ""],
     ["payment", "method", ""],
@@ -44,6 +40,31 @@ describe("commerce createOrder schemas", () => {
     const target = group === "items" ? (input.items as object[])[0] : input[group];
     Object.assign(target as object, { [key]: value });
     expect(() => CommerceCreateOrderInputSchema.parse(input)).toThrow();
+  });
+
+  it.each([undefined, {}, { name: "", phone: "01000000000" }, { name: "buyer", phone: "" }])(
+    "leaves a blank orderer %j to the app",
+    (orderer) => {
+      expect(CommerceCreateOrderInputSchema.parse({ ...validInput, orderer }).orderer).toEqual(
+        orderer
+      );
+    }
+  );
+
+  it.each([{}, { name: "" }, { phone: "" }])(
+    "leaves a blank receiver name or phone %j to the app",
+    (contact) => {
+      const receiver = { ...contact, zipcode: "06236", address1: "street" };
+      expect(CommerceCreateOrderInputSchema.parse({ ...validInput, receiver }).receiver).toEqual(
+        receiver
+      );
+    }
+  );
+
+  it("requires a receiver", () => {
+    expect(() =>
+      CommerceCreateOrderInputSchema.parse({ ...validInput, receiver: undefined })
+    ).toThrow();
   });
 
   it("keeps output with an unknown reasonCode or only a result envelope", () => {

@@ -41,7 +41,7 @@ type GetProductsInput = sdkv1.CommerceGetProductsInput
 type GetProductsOutput = sdkv1.CommerceGetProductsOutput
 type ResultBody = sdkv1.CommerceResultBody
 
-// 주문 생성. 주문자·수령인은 필수 칸을 못 박으려고 Buyer·Address 와 따로 둔다.
+// 주문 생성. 주문자·수령인은 필수 칸과 빈 칸을 채우는 규칙이 달라 Buyer·Address 와 따로 둔다.
 type CreateOrderInput = sdkv1.CommerceCreateOrderInput
 type CreateOrderOutput = sdkv1.CommerceCreateOrderOutput
 type CreateOrderItem = sdkv1.CommerceCreateOrderItem

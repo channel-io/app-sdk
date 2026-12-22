@@ -51,12 +51,32 @@ err := app.Use(commerce.Extension().
 먼저 봅니다. 고객이 동의하면 같은 입력에 토큰을 넣어 다시 부르며, 이 호출은 재시도가 아닙니다.
 128자를 세는 단위가 언어마다 다르므로 토큰·키는 ASCII로 발급·전달합니다.
 
+`orderer`와 그 안의 `name`·`phone`은 선택입니다. 값이 온 칸은 그 값을 쓰고, 빈 칸(칸이 없거나 빈
+문자열이거나 공백뿐인 값)만 앱이 채웁니다. 고객 호출은 호출 맥락(`context.user`)의 고객 프로필로,
+상담원 호출은 `identifier`가 회원 ID(`membership`)면 회원 조회로 채웁니다. 입력에 적힌 ID로 고객
+프로필을 조회하지 않습니다. 채운 뒤에도 이름이나 전화가 비면 주문하지 않고 `INVALID_REQUEST`로
+답하며 `result.errorMessage`에 빠진 칸 이름(`orderer.name`·`orderer.phone`)을 적습니다. 프로필·회원
+조회 자체가 실패하면 빈 칸으로 보지 않고 `UNREACHABLE`(`retryable: true`)로 답합니다.
+
+`receiver`와 그 안의 `zipcode`·`address1`은 필수이고 `name`·`phone`은 선택입니다. 앱은 `orderer`를
+먼저 채운 뒤, `receiver`의 빈 이름·전화를 주문자 이름·전화로 채웁니다. `payment.depositorName`이
+비면 채운 뒤의 주문자 이름을 씁니다. 채운 주문자와 수령인은 `summaryText`에 보여 주고 토큰을 그 값에
+묶습니다. 확인 단계에서 두 곳의 빈 칸은 다시 채우지 않고 토큰에 묶인 값을 쓰며, 다른 값이 오면
+`CONFIRMATION_INVALID`입니다.
+
+앱이 `createOrder`를 `userAuthorization` 보호 목록에 넣고(경로 `identifier.type`·`identifier.value`)
+채널이 이 보호를 켜면, ALF Task의 고객 호출에는 `identifier.type`·`identifier.value`가 필수입니다.
+없거나 잘못되면 `-32602`, 본인 확인이 안 되면 `-32801`로 앱이 불리기 전에 거절됩니다. 회원 ID는
+`identifier.type`에 `membership`을 그대로 넣으며, AppStore가 아래 가이드의 `memberId`와 같게
+확인합니다. 표준 입력에서 `identifier`는 선택 그대로입니다. 자세한 내용은 [`userAuthorization`
+가이드](user-authorization.md)를 봅니다.
+
 Go 빌더는 구조 오류 — items 없음, 빈 `items[].productId`, 1 미만이거나 int32 범위를 넘는 수량,
-주문자·수령인·`payment.method` 필수 칸 누락, 128자를 넘는 키·토큰 — 를 핸들러 전에 `invalidParams`로
-거절하고, TypeScript 서버는 같은 입력을 스키마 검증 오류로 거절합니다. 모르는 칸은 오류 없이
-버려집니다. 몰 상한(`items` 원소 수·칸 길이)과 지원하지 않는 조합은 앱 몫입니다. 토큰을 발급하기 전
-첫 단계에서 검사하고 `success: false`·`INVALID_REQUEST`·`retryable: false`로 요청 전체를 거절합니다.
-값을 자르거나 일부 상품만 주문하지 않습니다.
+`receiver.zipcode`·`receiver.address1`·`payment.method` 누락, 128자를 넘는 키·토큰 — 를 핸들러 전에
+`invalidParams`로 거절하고, TypeScript 서버는 같은 입력을 스키마 검증 오류로 거절합니다. 모르는 칸은
+오류 없이 버려집니다. 몰 상한(`items` 원소 수·칸 길이)과 지원하지 않는 조합은 앱 몫입니다. 토큰을
+발급하기 전 첫 단계에서 검사하고 `success: false`·`INVALID_REQUEST`·`retryable: false`로 요청 전체를
+거절합니다. 값을 자르거나 일부 상품만 주문하지 않습니다.
 
 `order.id`는 `getOrders`의 `orders[].id`, 주문 변경 함수의 `orderId`와 같은 값입니다.
 `order.payment.methods`에는 `createOrderOptions`가 알린 표준 값(`bankTransfer`)을 실으며,
@@ -65,14 +85,15 @@ Go 빌더는 구조 오류 — items 없음, 빈 `items[].productId`, 1 미만�
 
 멱등은 앱이 책임지며 범위는 채널(앱 설치) 단위입니다. 앱은 키·토큰 검사를 통과한 뒤 몰에 제출을
 시작할 때 기록을 만듭니다. 기록 단위는 같은 키(확인 단계는 같은 토큰), 그리고 키와 상관없는 같은
-내용이며, 같은 내용은 입력에서 `idempotencyKey`·`confirmationToken`을 뺀 나머지입니다. 기록은 없을
-때만 원자적으로 만들되 키(확인 단계는 토큰) 기록을 내용 기록보다 먼저 만들고, 이미 있으면 그
-기록대로 답합니다. 기록이 다음 호출에 돌려주는 것은 주문이 생겼거나 생겼을 수 있는 상태뿐입니다:
-처리 중 → `IN_PROGRESS`, 결과 미상 → `AMBIGUOUS`, 주문 생성 → 재전송 응답, 키·토큰이 다른 같은
-내용의 주문 → `DUPLICATE_ORDER`. 처리 중 잠금이 끝난 처리 중 기록(제출 중 앱이 죽은 경우 등)은 결과
-미상으로 보고 `AMBIGUOUS`로 답하며, 이 잠금은 앱의 몰 호출 제한 시간보다 길게 잡습니다. 같은 내용
-기록 때문에 `IN_PROGRESS`·`AMBIGUOUS`·`DUPLICATE_ORDER`를 준 호출도 자기 키(확인 단계는 토큰)로 같은
-답을 남기고, 이 답은 원래 호출의 결과와 상관없이 자기 키(확인 단계는 토큰) 기록이 끝날 때까지
+내용이며, 같은 내용은 입력에서 `idempotencyKey`·`confirmationToken`을 뺀 나머지입니다. `orderer`와
+`receiver`의 빈 칸은 채운 뒤의 값으로 비교합니다. 기록은 없을 때만 원자적으로 만들되 키(확인 단계는
+토큰) 기록을 내용 기록보다 먼저 만들고, 이미 있으면 그 기록대로 답합니다. 기록이 다음 호출에
+돌려주는 것은 주문이 생겼거나 생겼을 수 있는 상태뿐입니다: 처리 중 → `IN_PROGRESS`, 결과 미상 →
+`AMBIGUOUS`, 주문 생성 → 재전송 응답, 키·토큰이 다른 같은 내용의 주문 → `DUPLICATE_ORDER`. 처리 중
+잠금이 끝난 처리 중 기록(제출 중 앱이 죽은 경우 등)은 결과 미상으로 보고 `AMBIGUOUS`로 답하며, 이
+잠금은 앱의 몰 호출 제한 시간보다 길게 잡습니다. 같은 내용 기록 때문에
+`IN_PROGRESS`·`AMBIGUOUS`·`DUPLICATE_ORDER`를 준 호출도 자기 키(확인 단계는 토큰)로 같은 답을
+남기고, 이 답은 원래 호출의 결과와 상관없이 자기 키(확인 단계는 토큰) 기록이 끝날 때까지
 유지됩니다(주문 없이 사람에게 넘어갈 수 있습니다). 이 조회는 토큰의 만료·무효 검사보다 먼저 합니다.
 몰에 보내기 전에 확실히 실패하면 그 호출이 만든 기록만 지워, 다음 호출을 토큰 만료 검사까지 포함해
 처음부터 다시 판정합니다. 기록에 막혀 낸 답(`IN_PROGRESS`·`AMBIGUOUS`·`DUPLICATE_ORDER`)은 이 실패에
@@ -85,10 +106,14 @@ Go 빌더는 구조 오류 — items 없음, 빈 `items[].productId`, 1 미만�
 함께 남기고, 기록대로 답하기 전에 먼저 대조합니다. 다르면 원래 `order`를 싣지 않고
 `CONFIRMATION_INVALID`로 답합니다.
 
+같은 키의 기록은 `orderer`·`receiver`를 채우기 전에 조회합니다. 같은 키로 다시 온 호출의 빈 칸은
+채우지 않고 비교에서도 뺍니다. 그 사이 프로필이 바뀌었거나 조회가 실패해도, 같은 입력으로 다시 물은
+호출이 원래 답을 받게 하려는 것입니다.
+
 키와 상관없는 같은 내용 기록에서는 `orderer.name`·`receiver.name`·`shippingMessage`·
 `payment.depositorName`만 다른 호출도 같은 내용으로 볼 수 있습니다. 의무는 아닙니다. 이름을 고쳐 다시
 보낸 호출이 두 번째 주문이 되지 않게 하려는 것이며, 이미 만든 주문이 있으면 `DUPLICATE_ORDER`로
-답합니다. 같은 키나 같은 토큰끼리 내용을 비교할 때는 이 칸도 빼지 않습니다.
+답합니다. 같은 키나 같은 토큰끼리 내용을 비교할 때는 값이 온 칸이면 빼지 않습니다.
 
 주문을 만든 키·토큰과 같은 키·같은 토큰으로 온 호출에만 재전송
 응답(`success: true`·`duplicate: true`·원래 `order`)을 돌려줍니다. 키·토큰이 다른 호출이 같은
@@ -100,19 +125,20 @@ Go 빌더는 구조 오류 — items 없음, 빈 `items[].productId`, 1 미만�
 `retryable: false`라 호출자는 자동 재시도하지 않습니다.
 
 몰이 주문을 만들면 앱은 `success: true`와 `order`를 돌려줍니다. 몰에 제출한 뒤의 실패·타임아웃은
-오류로 반환하지 않고 `AMBIGUOUS` 출력(`retryable: false`)으로 내립니다. 주문번호를 읽지 못한
-경우도 같습니다. 핸들러 전에 나는 입력 거절(Go 빌더의
-`invalidParams`, TypeScript 서버의 스키마 검증 오류)은 주문을 시도하지 않은 것이라
-`INVALID_REQUEST`처럼 입력을 고쳐 다시 부릅니다. 그 밖의 `createOrder` 오류 응답·타임아웃은
-`AMBIGUOUS`처럼 다루고, `retryable` 칸이 없으면 `false`로 읽습니다. `IN_PROGRESS`나 타임아웃 뒤에는
-같은 키(확인 단계는 같은 토큰)가 있을 때만 잠시 뒤 다시 묻습니다. 기록이 남아 있는 동안은 재전송
-응답·`IN_PROGRESS`·`AMBIGUOUS`·`DUPLICATE_ORDER`가 오고, 첫 시도가 몰에 닿기 전에 실패했다면
-처음부터 다시 판정됩니다. 키도 토큰도 없으면 다시 묻지 않고 `AMBIGUOUS`처럼 몰 관리자 화면에서
-확인합니다. 그렇게 다시 물었는데 `CONFIRMATION_EXPIRED`·`CONFIRMATION_INVALID`가 오거나, 몇 번 다시
-물어도 `IN_PROGRESS`가 같으면 `AMBIGUOUS`처럼 다룹니다. Go 빌더는 핸들러가 비워 둔
-`retryable`·`duplicate`를 `false`로 채우고(`DUPLICATE_ORDER`면 `duplicate: true`),
-`AMBIGUOUS`·`IN_PROGRESS`면 `retryable`을 `false`로 덮어씁니다. TypeScript 앱에는 이 보정이 없으므로
-핸들러가 직접 둡니다.
+오류로 반환하지 않고 `AMBIGUOUS` 출력(`retryable: false`)으로 내립니다. 주문번호를 읽지 못한 경우도
+같습니다. 핸들러 전에 나는 입력 거절(Go 빌더의 `invalidParams`, TypeScript 서버의 스키마 검증
+오류)은 주문을 시도하지 않은 것이라 `INVALID_REQUEST`처럼 입력을 고쳐 다시 부릅니다. 앱이 불리기
+전의 본인 확인 거절(`-32602`·`-32801`)도 같아, 입력을 고치거나 본인 확인을 마친 뒤 다시 부릅니다.
+단, `IN_PROGRESS`나 타임아웃 뒤에 다시 물은 답이면 앞선 호출의 결과는 여전히 알 수 없습니다. 그 밖의
+`createOrder` 오류 응답·타임아웃은 `AMBIGUOUS`처럼 다루고, `retryable` 칸이 없으면 `false`로
+읽습니다. `IN_PROGRESS`나 타임아웃 뒤에는 같은 키(확인 단계는 같은 토큰)가 있을 때만 잠시 뒤 다시
+묻습니다. 기록이 남아 있는 동안은 재전송 응답·`IN_PROGRESS`·`AMBIGUOUS`·`DUPLICATE_ORDER`가 오고, 첫
+시도가 몰에 닿기 전에 실패했다면 처음부터 다시 판정됩니다. 키도 토큰도 없으면 다시 묻지 않고
+`AMBIGUOUS`처럼 몰 관리자 화면에서 확인합니다. 그렇게 다시 물었는데
+`CONFIRMATION_EXPIRED`·`CONFIRMATION_INVALID`가 오거나, 몇 번 다시 물어도 `IN_PROGRESS`가 같으면
+`AMBIGUOUS`처럼 다룹니다. Go 빌더는 핸들러가 비워 둔 `retryable`·`duplicate`를 `false`로
+채우고(`DUPLICATE_ORDER`면 `duplicate: true`), `AMBIGUOUS`·`IN_PROGRESS`면 `retryable`을 `false`로
+덮어씁니다. TypeScript 앱에는 이 보정이 없으므로 핸들러가 직접 둡니다.
 
 `reasonCode`는 공용 목록에서 고르는 열린 문자열이며, 몰 고유 사정은 `result.errorMessage`에 씁니다.
 묶음별로 호출자가 할 일은 다음과 같습니다.
