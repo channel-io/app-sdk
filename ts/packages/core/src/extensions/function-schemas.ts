@@ -56,6 +56,8 @@ import {
   InboxGetMediumMessageErrorReasonOutputSchema,
   InboxGetMediumTopicSelectorWamInputSchema,
   InboxGetMediumTopicSelectorWamOutputSchema,
+  InboxGetReplyModeInputSchema,
+  InboxGetReplyModeOutputSchema,
   InboxGetWritingTypesInputSchema,
   InboxGetWritingTypesOutputSchema,
   InboxOnMediumUserChatClosedInputSchema,
@@ -561,6 +563,11 @@ export const extensionFunctionSchemaDefinitions: FunctionSchemaDefinition[] = [
     name: "extension.messaging.inbox.getMediumTopicSelectorWam",
     input: InboxGetMediumTopicSelectorWamInputSchema,
     output: InboxGetMediumTopicSelectorWamOutputSchema,
+  },
+  {
+    name: "extension.messaging.inbox.getReplyMode",
+    input: InboxGetReplyModeInputSchema,
+    output: InboxGetReplyModeOutputSchema,
   },
   {
     name: "extension.messaging.inbox.getWritingTypes",

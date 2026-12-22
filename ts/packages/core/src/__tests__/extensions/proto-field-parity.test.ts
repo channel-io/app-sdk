@@ -144,6 +144,8 @@ import {
   InboxGetMediumMessageErrorReasonInputSchema,
   InboxGetMediumMessageErrorReasonOutputSchema,
   InboxGetMediumTopicSelectorWamInputSchema,
+  InboxGetReplyModeInputSchema,
+  InboxGetReplyModeOutputSchema,
   InboxGetWritingTypesInputSchema,
   InboxGetWritingTypesOutputSchema,
   InboxOnMediumUserChatClosedInputSchema,
@@ -160,6 +162,7 @@ import {
   MailRelayReceiptSchema,
   MemoryDefinitionSchema,
   MessagingAlfSchema,
+  MessagingContactSchema,
   MessagingCustomPayloadSchema,
   MessagingMediumProfileSchema,
   MessagingMeetSchema,
@@ -1151,10 +1154,11 @@ const contracts: Contract[] = [
   contract("MessagingMessageThread", MessagingMessageThreadSchema, "common", "MessageThread"),
   contract("MessagingMessageButton", MessagingMessageButtonSchema, "common", "MessageButton"),
   contract("MessagingCustomPayload", MessagingCustomPayloadSchema, "common", "CustomPayload"),
-  contract("MessagingMessage", MessagingMessageSchema, "common", "ChannelMessage", ["errorCode"]),
+  contract("MessagingMessage", MessagingMessageSchema, "common", "ChannelMessage"),
   contract("MessagingPrebuiltMessage", MessagingPrebuiltMessageSchema, "common", "PrebuiltMessage"),
   contract("MessagingUserChat", MessagingUserChatSchema, "common", "ChannelUserChat"),
   contract("MessagingUser", MessagingUserSchema, "common", "ChannelUser"),
+  contract("MessagingContact", MessagingContactSchema, "common", "ChannelContact"),
   contract("MessagingWamResult", MessagingWamResultSchema, "common", "WamResult"),
   contract(
     "MessagingUnavailableReason",
@@ -1229,6 +1233,18 @@ const contracts: Contract[] = [
     InboxGetMediumMessageErrorReasonOutputSchema,
     "extension",
     "MessagingInboxGetMediumMessageErrorReasonOutput"
+  ),
+  contract(
+    "InboxGetReplyModeInput",
+    InboxGetReplyModeInputSchema,
+    "extension",
+    "MessagingInboxGetReplyModeInput"
+  ),
+  contract(
+    "InboxGetReplyModeOutput",
+    InboxGetReplyModeOutputSchema,
+    "extension",
+    "MessagingInboxGetReplyModeOutput"
   ),
   contract(
     "PrebuiltGetWritingTypesInput",

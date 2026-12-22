@@ -122,7 +122,7 @@ export const ChannelMessageProtoSchema = z.object({
   writingType: WritingTypeProtoSchema.optional(),
   customPayload: z.lazy(() => CustomPayloadProtoSchema).optional(),
   inboundEmailId: z.string().optional(),
-  errorCode: z.string().optional(),
+  errorCode: z.number().int().optional(),
 }) satisfies z.ZodType<pb.ChannelMessage>;
 export type ChannelMessageProto = z.infer<typeof ChannelMessageProtoSchema>;
 
@@ -248,6 +248,22 @@ export const ChannelUserProtoSchema = z.object({
   mobileNumberQualified: z.boolean().optional(),
 }) satisfies z.ZodType<pb.ChannelUser>;
 export type ChannelUserProto = z.infer<typeof ChannelUserProtoSchema>;
+
+export const ChannelContactProtoSchema = z.object({
+  id: z.string().optional(),
+  channelId: z.string().optional(),
+  userId: z.string().optional(),
+  userType: z.string().optional(),
+  mediumType: z.string().optional(),
+  mediumId: z.string().optional(),
+  address: z.string().optional(),
+  lastSeenAt: z.string().optional(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
+  userVersion: z.string().optional(),
+  version: z.string().optional(),
+}) satisfies z.ZodType<pb.ChannelContact>;
+export type ChannelContactProto = z.infer<typeof ChannelContactProtoSchema>;
 
 export const WamAttributesProtoSchema = z.object({
   appId: z.string().optional(),
