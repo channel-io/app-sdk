@@ -445,10 +445,21 @@ export interface ChannelMessage {
   supportBot?: { [key: string]: any } | undefined;
   writingType?: WritingType | undefined;
   customPayload?: CustomPayload | undefined;
-  inboundEmailId?: string | undefined;
-  errorCode?: string | undefined;
+  inboundEmailId?:
+    | string
+    | undefined;
+  /**
+   * Delivery error code stored on the message. Channel sends it as a JSON
+   * number and 0 when the message has no error.
+   */
+  errorCode?: number | undefined;
 }
 
+/**
+ * A message that is still being written, as prebuilt Functions receive it. Channel
+ * sends only its content (blocks, buttons, files, custom_payload). The chat metadata
+ * fields stay for compatibility, but Channel does not send them, so they are empty.
+ */
 export interface PrebuiltMessage {
   id?: string | undefined;
   files?: MessageFile[] | undefined;
@@ -567,6 +578,25 @@ export interface ChannelUser {
   unsubscribeEmail?: boolean | undefined;
   unsubscribeTexting?: boolean | undefined;
   mobileNumberQualified?: boolean | undefined;
+}
+
+/**
+ * A user's contact on a medium. The address identifies the user inside that
+ * medium; one user can have several contacts on the same medium.
+ */
+export interface ChannelContact {
+  id?: string | undefined;
+  channelId?: string | undefined;
+  userId?: string | undefined;
+  userType?: string | undefined;
+  mediumType?: string | undefined;
+  mediumId?: string | undefined;
+  address?: string | undefined;
+  lastSeenAt?: string | undefined;
+  createdAt?: string | undefined;
+  updatedAt?: string | undefined;
+  userVersion?: string | undefined;
+  version?: string | undefined;
 }
 
 export interface WamAttributes {

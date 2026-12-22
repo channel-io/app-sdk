@@ -1302,9 +1302,11 @@ type ChannelMessage struct {
 	WritingType    WritingType            `protobuf:"varint,28,opt,name=writing_type,json=writingType,proto3,enum=channel.app.sdk.v1.WritingType" json:"writing_type,omitempty"`
 	CustomPayload  *CustomPayload         `protobuf:"bytes,29,opt,name=custom_payload,json=customPayload,proto3" json:"custom_payload,omitempty"`
 	InboundEmailId string                 `protobuf:"bytes,30,opt,name=inbound_email_id,json=inboundEmailId,proto3" json:"inbound_email_id,omitempty"`
-	ErrorCode      string                 `protobuf:"bytes,31,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Delivery error code stored on the message. Channel sends it as a JSON
+	// number and 0 when the message has no error.
+	ErrorCode     int32 `protobuf:"varint,31,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ChannelMessage) Reset() {
@@ -1547,13 +1549,16 @@ func (x *ChannelMessage) GetInboundEmailId() string {
 	return ""
 }
 
-func (x *ChannelMessage) GetErrorCode() string {
+func (x *ChannelMessage) GetErrorCode() int32 {
 	if x != nil {
 		return x.ErrorCode
 	}
-	return ""
+	return 0
 }
 
+// A message that is still being written, as prebuilt Functions receive it. Channel
+// sends only its content (blocks, buttons, files, custom_payload). The chat metadata
+// fields stay for compatibility, but Channel does not send them, so they are empty.
 type PrebuiltMessage struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -2550,6 +2555,140 @@ func (x *ChannelUser) GetMobileNumberQualified() bool {
 	return false
 }
 
+// A user's contact on a medium. The address identifies the user inside that
+// medium; one user can have several contacts on the same medium.
+type ChannelContact struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	ChannelId     string                 `protobuf:"bytes,2,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	UserType      string                 `protobuf:"bytes,4,opt,name=user_type,json=userType,proto3" json:"user_type,omitempty"`
+	MediumType    string                 `protobuf:"bytes,5,opt,name=medium_type,json=mediumType,proto3" json:"medium_type,omitempty"`
+	MediumId      string                 `protobuf:"bytes,6,opt,name=medium_id,json=mediumId,proto3" json:"medium_id,omitempty"`
+	Address       string                 `protobuf:"bytes,7,opt,name=address,proto3" json:"address,omitempty"`
+	LastSeenAt    string                 `protobuf:"bytes,8,opt,name=last_seen_at,json=lastSeenAt,proto3" json:"last_seen_at,omitempty"`
+	CreatedAt     string                 `protobuf:"bytes,9,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt     string                 `protobuf:"bytes,10,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	UserVersion   uint64                 `protobuf:"varint,11,opt,name=user_version,json=userVersion,proto3" json:"user_version,omitempty"`
+	Version       uint64                 `protobuf:"varint,12,opt,name=version,proto3" json:"version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChannelContact) Reset() {
+	*x = ChannelContact{}
+	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChannelContact) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChannelContact) ProtoMessage() {}
+
+func (x *ChannelContact) ProtoReflect() protoreflect.Message {
+	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChannelContact.ProtoReflect.Descriptor instead.
+func (*ChannelContact) Descriptor() ([]byte, []int) {
+	return file_channel_app_sdk_v1_common_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ChannelContact) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ChannelContact) GetChannelId() string {
+	if x != nil {
+		return x.ChannelId
+	}
+	return ""
+}
+
+func (x *ChannelContact) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *ChannelContact) GetUserType() string {
+	if x != nil {
+		return x.UserType
+	}
+	return ""
+}
+
+func (x *ChannelContact) GetMediumType() string {
+	if x != nil {
+		return x.MediumType
+	}
+	return ""
+}
+
+func (x *ChannelContact) GetMediumId() string {
+	if x != nil {
+		return x.MediumId
+	}
+	return ""
+}
+
+func (x *ChannelContact) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *ChannelContact) GetLastSeenAt() string {
+	if x != nil {
+		return x.LastSeenAt
+	}
+	return ""
+}
+
+func (x *ChannelContact) GetCreatedAt() string {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return ""
+}
+
+func (x *ChannelContact) GetUpdatedAt() string {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return ""
+}
+
+func (x *ChannelContact) GetUserVersion() uint64 {
+	if x != nil {
+		return x.UserVersion
+	}
+	return 0
+}
+
+func (x *ChannelContact) GetVersion() uint64 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
 type WamAttributes struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AppId         string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
@@ -2561,7 +2700,7 @@ type WamAttributes struct {
 
 func (x *WamAttributes) Reset() {
 	*x = WamAttributes{}
-	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[10]
+	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2573,7 +2712,7 @@ func (x *WamAttributes) String() string {
 func (*WamAttributes) ProtoMessage() {}
 
 func (x *WamAttributes) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[10]
+	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2586,7 +2725,7 @@ func (x *WamAttributes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WamAttributes.ProtoReflect.Descriptor instead.
 func (*WamAttributes) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_common_proto_rawDescGZIP(), []int{10}
+	return file_channel_app_sdk_v1_common_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *WamAttributes) GetAppId() string {
@@ -2620,7 +2759,7 @@ type WamResult struct {
 
 func (x *WamResult) Reset() {
 	*x = WamResult{}
-	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[11]
+	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2632,7 +2771,7 @@ func (x *WamResult) String() string {
 func (*WamResult) ProtoMessage() {}
 
 func (x *WamResult) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[11]
+	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2645,7 +2784,7 @@ func (x *WamResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WamResult.ProtoReflect.Descriptor instead.
 func (*WamResult) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_common_proto_rawDescGZIP(), []int{11}
+	return file_channel_app_sdk_v1_common_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *WamResult) GetType() string {
@@ -2673,7 +2812,7 @@ type UnavailableReason struct {
 
 func (x *UnavailableReason) Reset() {
 	*x = UnavailableReason{}
-	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[12]
+	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2685,7 +2824,7 @@ func (x *UnavailableReason) String() string {
 func (*UnavailableReason) ProtoMessage() {}
 
 func (x *UnavailableReason) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[12]
+	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2698,7 +2837,7 @@ func (x *UnavailableReason) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnavailableReason.ProtoReflect.Descriptor instead.
 func (*UnavailableReason) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_common_proto_rawDescGZIP(), []int{12}
+	return file_channel_app_sdk_v1_common_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *UnavailableReason) GetMsg() string {
@@ -2732,7 +2871,7 @@ type WritingTypeState struct {
 
 func (x *WritingTypeState) Reset() {
 	*x = WritingTypeState{}
-	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[13]
+	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2744,7 +2883,7 @@ func (x *WritingTypeState) String() string {
 func (*WritingTypeState) ProtoMessage() {}
 
 func (x *WritingTypeState) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[13]
+	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2757,7 +2896,7 @@ func (x *WritingTypeState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WritingTypeState.ProtoReflect.Descriptor instead.
 func (*WritingTypeState) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_common_proto_rawDescGZIP(), []int{13}
+	return file_channel_app_sdk_v1_common_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *WritingTypeState) GetState() string {
@@ -2784,7 +2923,7 @@ type WritingTypeMap struct {
 
 func (x *WritingTypeMap) Reset() {
 	*x = WritingTypeMap{}
-	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[14]
+	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2796,7 +2935,7 @@ func (x *WritingTypeMap) String() string {
 func (*WritingTypeMap) ProtoMessage() {}
 
 func (x *WritingTypeMap) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[14]
+	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2809,7 +2948,7 @@ func (x *WritingTypeMap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WritingTypeMap.ProtoReflect.Descriptor instead.
 func (*WritingTypeMap) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_common_proto_rawDescGZIP(), []int{14}
+	return file_channel_app_sdk_v1_common_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *WritingTypeMap) GetCustom() *WritingTypeState {
@@ -2837,7 +2976,7 @@ type MediumProfile struct {
 
 func (x *MediumProfile) Reset() {
 	*x = MediumProfile{}
-	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[15]
+	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2849,7 +2988,7 @@ func (x *MediumProfile) String() string {
 func (*MediumProfile) ProtoMessage() {}
 
 func (x *MediumProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[15]
+	mi := &file_channel_app_sdk_v1_common_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2862,7 +3001,7 @@ func (x *MediumProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MediumProfile.ProtoReflect.Descriptor instead.
 func (*MediumProfile) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_common_proto_rawDescGZIP(), []int{15}
+	return file_channel_app_sdk_v1_common_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *MediumProfile) GetMediumName() string {
@@ -2970,7 +3109,7 @@ const file_channel_app_sdk_v1_common_proto_rawDesc = "" +
 	"\x0ecustom_payload\x18\x1d \x01(\v2!.channel.app.sdk.v1.CustomPayloadR\rcustomPayload\x12(\n" +
 	"\x10inbound_email_id\x18\x1e \x01(\tR\x0einboundEmailId\x12\x1d\n" +
 	"\n" +
-	"error_code\x18\x1f \x01(\tR\terrorCode\"\x8f\x05\n" +
+	"error_code\x18\x1f \x01(\x05R\terrorCode\"\x8f\x05\n" +
 	"\x0fPrebuiltMessage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x125\n" +
 	"\x05files\x18\x02 \x03(\v2\x1f.channel.app.sdk.v1.MessageFileR\x05files\x12/\n" +
@@ -3111,7 +3250,26 @@ const file_channel_app_sdk_v1_common_proto_rawDesc = "" +
 	"\x0femail_qualified\x18\x1f \x01(\bR\x0eemailQualified\x12+\n" +
 	"\x11unsubscribe_email\x18  \x01(\bR\x10unsubscribeEmail\x12/\n" +
 	"\x13unsubscribe_texting\x18! \x01(\bR\x12unsubscribeTexting\x126\n" +
-	"\x17mobile_number_qualified\x18\" \x01(\bR\x15mobileNumberQualified\"n\n" +
+	"\x17mobile_number_qualified\x18\" \x01(\bR\x15mobileNumberQualified\"\xea\x02\n" +
+	"\x0eChannelContact\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
+	"\n" +
+	"channel_id\x18\x02 \x01(\tR\tchannelId\x12\x17\n" +
+	"\auser_id\x18\x03 \x01(\tR\x06userId\x12\x1b\n" +
+	"\tuser_type\x18\x04 \x01(\tR\buserType\x12\x1f\n" +
+	"\vmedium_type\x18\x05 \x01(\tR\n" +
+	"mediumType\x12\x1b\n" +
+	"\tmedium_id\x18\x06 \x01(\tR\bmediumId\x12\x18\n" +
+	"\aaddress\x18\a \x01(\tR\aaddress\x12 \n" +
+	"\flast_seen_at\x18\b \x01(\tR\n" +
+	"lastSeenAt\x12\x1d\n" +
+	"\n" +
+	"created_at\x18\t \x01(\tR\tcreatedAt\x12\x1d\n" +
+	"\n" +
+	"updated_at\x18\n" +
+	" \x01(\tR\tupdatedAt\x12!\n" +
+	"\fuser_version\x18\v \x01(\x04R\vuserVersion\x12\x18\n" +
+	"\aversion\x18\f \x01(\x04R\aversion\"n\n" +
 	"\rWamAttributes\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x122\n" +
@@ -3243,7 +3401,7 @@ func file_channel_app_sdk_v1_common_proto_rawDescGZIP() []byte {
 }
 
 var file_channel_app_sdk_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 13)
-var file_channel_app_sdk_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_channel_app_sdk_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_channel_app_sdk_v1_common_proto_goTypes = []any{
 	(AlfMessageType)(0),             // 0: channel.app.sdk.v1.AlfMessageType
 	(MeetMode)(0),                   // 1: channel.app.sdk.v1.MeetMode
@@ -3268,65 +3426,66 @@ var file_channel_app_sdk_v1_common_proto_goTypes = []any{
 	(*PrebuiltMessage)(nil),         // 20: channel.app.sdk.v1.PrebuiltMessage
 	(*ChannelUserChat)(nil),         // 21: channel.app.sdk.v1.ChannelUserChat
 	(*ChannelUser)(nil),             // 22: channel.app.sdk.v1.ChannelUser
-	(*WamAttributes)(nil),           // 23: channel.app.sdk.v1.WamAttributes
-	(*WamResult)(nil),               // 24: channel.app.sdk.v1.WamResult
-	(*UnavailableReason)(nil),       // 25: channel.app.sdk.v1.UnavailableReason
-	(*WritingTypeState)(nil),        // 26: channel.app.sdk.v1.WritingTypeState
-	(*WritingTypeMap)(nil),          // 27: channel.app.sdk.v1.WritingTypeMap
-	(*MediumProfile)(nil),           // 28: channel.app.sdk.v1.MediumProfile
-	(*structpb.Struct)(nil),         // 29: google.protobuf.Struct
+	(*ChannelContact)(nil),          // 23: channel.app.sdk.v1.ChannelContact
+	(*WamAttributes)(nil),           // 24: channel.app.sdk.v1.WamAttributes
+	(*WamResult)(nil),               // 25: channel.app.sdk.v1.WamResult
+	(*UnavailableReason)(nil),       // 26: channel.app.sdk.v1.UnavailableReason
+	(*WritingTypeState)(nil),        // 27: channel.app.sdk.v1.WritingTypeState
+	(*WritingTypeMap)(nil),          // 28: channel.app.sdk.v1.WritingTypeMap
+	(*MediumProfile)(nil),           // 29: channel.app.sdk.v1.MediumProfile
+	(*structpb.Struct)(nil),         // 30: google.protobuf.Struct
 }
 var file_channel_app_sdk_v1_common_proto_depIdxs = []int32{
 	0,  // 0: channel.app.sdk.v1.Alf.type:type_name -> channel.app.sdk.v1.AlfMessageType
-	29, // 1: channel.app.sdk.v1.Alf.references:type_name -> google.protobuf.Struct
-	29, // 2: channel.app.sdk.v1.Meet.call:type_name -> google.protobuf.Struct
+	30, // 1: channel.app.sdk.v1.Alf.references:type_name -> google.protobuf.Struct
+	30, // 2: channel.app.sdk.v1.Meet.call:type_name -> google.protobuf.Struct
 	1,  // 3: channel.app.sdk.v1.Meet.mode:type_name -> channel.app.sdk.v1.MeetMode
 	2,  // 4: channel.app.sdk.v1.Meet.state:type_name -> channel.app.sdk.v1.MessageMeetState
-	29, // 5: channel.app.sdk.v1.Meet.recording:type_name -> google.protobuf.Struct
-	29, // 6: channel.app.sdk.v1.MessageButton.action:type_name -> google.protobuf.Struct
+	30, // 5: channel.app.sdk.v1.Meet.recording:type_name -> google.protobuf.Struct
+	30, // 6: channel.app.sdk.v1.MessageButton.action:type_name -> google.protobuf.Struct
 	4,  // 7: channel.app.sdk.v1.MessageButton.color_variant:type_name -> channel.app.sdk.v1.MessageColorVariant
-	29, // 8: channel.app.sdk.v1.CustomPayload.data:type_name -> google.protobuf.Struct
-	29, // 9: channel.app.sdk.v1.CustomPayload.param_mapper:type_name -> google.protobuf.Struct
+	30, // 8: channel.app.sdk.v1.CustomPayload.data:type_name -> google.protobuf.Struct
+	30, // 9: channel.app.sdk.v1.CustomPayload.param_mapper:type_name -> google.protobuf.Struct
 	13, // 10: channel.app.sdk.v1.ChannelMessage.alf:type_name -> channel.app.sdk.v1.Alf
-	29, // 11: channel.app.sdk.v1.ChannelMessage.log:type_name -> google.protobuf.Struct
-	29, // 12: channel.app.sdk.v1.ChannelMessage.form:type_name -> google.protobuf.Struct
+	30, // 11: channel.app.sdk.v1.ChannelMessage.log:type_name -> google.protobuf.Struct
+	30, // 12: channel.app.sdk.v1.ChannelMessage.form:type_name -> google.protobuf.Struct
 	14, // 13: channel.app.sdk.v1.ChannelMessage.meet:type_name -> channel.app.sdk.v1.Meet
 	15, // 14: channel.app.sdk.v1.ChannelMessage.files:type_name -> channel.app.sdk.v1.MessageFile
 	3,  // 15: channel.app.sdk.v1.ChannelMessage.state:type_name -> channel.app.sdk.v1.MessageState
-	29, // 16: channel.app.sdk.v1.ChannelMessage.blocks:type_name -> google.protobuf.Struct
+	30, // 16: channel.app.sdk.v1.ChannelMessage.blocks:type_name -> google.protobuf.Struct
 	16, // 17: channel.app.sdk.v1.ChannelMessage.thread:type_name -> channel.app.sdk.v1.MessageThread
 	17, // 18: channel.app.sdk.v1.ChannelMessage.buttons:type_name -> channel.app.sdk.v1.MessageButton
 	5,  // 19: channel.app.sdk.v1.ChannelMessage.options:type_name -> channel.app.sdk.v1.MessageOption
-	29, // 20: channel.app.sdk.v1.ChannelMessage.web_page:type_name -> google.protobuf.Struct
-	29, // 21: channel.app.sdk.v1.ChannelMessage.marketing:type_name -> google.protobuf.Struct
-	29, // 22: channel.app.sdk.v1.ChannelMessage.reactions:type_name -> google.protobuf.Struct
+	30, // 20: channel.app.sdk.v1.ChannelMessage.web_page:type_name -> google.protobuf.Struct
+	30, // 21: channel.app.sdk.v1.ChannelMessage.marketing:type_name -> google.protobuf.Struct
+	30, // 22: channel.app.sdk.v1.ChannelMessage.reactions:type_name -> google.protobuf.Struct
 	6,  // 23: channel.app.sdk.v1.ChannelMessage.alert_level:type_name -> channel.app.sdk.v1.MessageAlertLevel
-	29, // 24: channel.app.sdk.v1.ChannelMessage.support_bot:type_name -> google.protobuf.Struct
+	30, // 24: channel.app.sdk.v1.ChannelMessage.support_bot:type_name -> google.protobuf.Struct
 	7,  // 25: channel.app.sdk.v1.ChannelMessage.writing_type:type_name -> channel.app.sdk.v1.WritingType
 	18, // 26: channel.app.sdk.v1.ChannelMessage.custom_payload:type_name -> channel.app.sdk.v1.CustomPayload
 	15, // 27: channel.app.sdk.v1.PrebuiltMessage.files:type_name -> channel.app.sdk.v1.MessageFile
-	29, // 28: channel.app.sdk.v1.PrebuiltMessage.blocks:type_name -> google.protobuf.Struct
-	29, // 29: channel.app.sdk.v1.PrebuiltMessage.buttons:type_name -> google.protobuf.Struct
+	30, // 28: channel.app.sdk.v1.PrebuiltMessage.blocks:type_name -> google.protobuf.Struct
+	30, // 29: channel.app.sdk.v1.PrebuiltMessage.buttons:type_name -> google.protobuf.Struct
 	7,  // 30: channel.app.sdk.v1.PrebuiltMessage.writing_type:type_name -> channel.app.sdk.v1.WritingType
 	18, // 31: channel.app.sdk.v1.PrebuiltMessage.custom_payload:type_name -> channel.app.sdk.v1.CustomPayload
 	8,  // 32: channel.app.sdk.v1.ChannelUserChat.state:type_name -> channel.app.sdk.v1.ChannelUserChatState
-	29, // 33: channel.app.sdk.v1.ChannelUserChat.source:type_name -> google.protobuf.Struct
-	29, // 34: channel.app.sdk.v1.ChannelUserChat.profile:type_name -> google.protobuf.Struct
-	29, // 35: channel.app.sdk.v1.ChannelUserChat.handling:type_name -> google.protobuf.Struct
+	30, // 33: channel.app.sdk.v1.ChannelUserChat.source:type_name -> google.protobuf.Struct
+	30, // 34: channel.app.sdk.v1.ChannelUserChat.profile:type_name -> google.protobuf.Struct
+	30, // 35: channel.app.sdk.v1.ChannelUserChat.handling:type_name -> google.protobuf.Struct
 	9,  // 36: channel.app.sdk.v1.ChannelUserChat.goal_state:type_name -> channel.app.sdk.v1.ChannelUserChatGoalState
 	10, // 37: channel.app.sdk.v1.ChannelUserChat.subtext_type:type_name -> channel.app.sdk.v1.ChannelUserChatSubtextType
 	11, // 38: channel.app.sdk.v1.ChannelUserChat.missed_reason:type_name -> channel.app.sdk.v1.MissedReason
-	29, // 39: channel.app.sdk.v1.ChannelUserChat.medium_profile:type_name -> google.protobuf.Struct
-	29, // 40: channel.app.sdk.v1.ChannelUserChat.goal_event_query:type_name -> google.protobuf.Struct
-	29, // 41: channel.app.sdk.v1.ChannelUser.web:type_name -> google.protobuf.Struct
+	30, // 39: channel.app.sdk.v1.ChannelUserChat.medium_profile:type_name -> google.protobuf.Struct
+	30, // 40: channel.app.sdk.v1.ChannelUserChat.goal_event_query:type_name -> google.protobuf.Struct
+	30, // 41: channel.app.sdk.v1.ChannelUser.web:type_name -> google.protobuf.Struct
 	12, // 42: channel.app.sdk.v1.ChannelUser.type:type_name -> channel.app.sdk.v1.ChannelUserType
-	29, // 43: channel.app.sdk.v1.ChannelUser.mobile:type_name -> google.protobuf.Struct
-	29, // 44: channel.app.sdk.v1.ChannelUser.profile:type_name -> google.protobuf.Struct
-	29, // 45: channel.app.sdk.v1.WamAttributes.wam_args:type_name -> google.protobuf.Struct
-	23, // 46: channel.app.sdk.v1.WamResult.attributes:type_name -> channel.app.sdk.v1.WamAttributes
-	25, // 47: channel.app.sdk.v1.WritingTypeState.unavailable_reasons:type_name -> channel.app.sdk.v1.UnavailableReason
-	26, // 48: channel.app.sdk.v1.WritingTypeMap.custom:type_name -> channel.app.sdk.v1.WritingTypeState
-	26, // 49: channel.app.sdk.v1.WritingTypeMap.standard:type_name -> channel.app.sdk.v1.WritingTypeState
+	30, // 43: channel.app.sdk.v1.ChannelUser.mobile:type_name -> google.protobuf.Struct
+	30, // 44: channel.app.sdk.v1.ChannelUser.profile:type_name -> google.protobuf.Struct
+	30, // 45: channel.app.sdk.v1.WamAttributes.wam_args:type_name -> google.protobuf.Struct
+	24, // 46: channel.app.sdk.v1.WamResult.attributes:type_name -> channel.app.sdk.v1.WamAttributes
+	26, // 47: channel.app.sdk.v1.WritingTypeState.unavailable_reasons:type_name -> channel.app.sdk.v1.UnavailableReason
+	27, // 48: channel.app.sdk.v1.WritingTypeMap.custom:type_name -> channel.app.sdk.v1.WritingTypeState
+	27, // 49: channel.app.sdk.v1.WritingTypeMap.standard:type_name -> channel.app.sdk.v1.WritingTypeState
 	50, // [50:50] is the sub-list for method output_type
 	50, // [50:50] is the sub-list for method input_type
 	50, // [50:50] is the sub-list for extension type_name
@@ -3345,7 +3504,7 @@ func file_channel_app_sdk_v1_common_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_channel_app_sdk_v1_common_proto_rawDesc), len(file_channel_app_sdk_v1_common_proto_rawDesc)),
 			NumEnums:      13,
-			NumMessages:   16,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -109,6 +109,12 @@ const (
 	UserTypeUnified     = sdkv1.ChannelUserType_USER_TYPE_UNIFIED
 )
 
+// Reply mode values returned by InboxGetReplyMode.
+const (
+	ReplyModeSingle   = "single"
+	ReplyModeMultiple = "multiple"
+)
+
 type Alf = sdkv1.Alf
 type Meet = sdkv1.Meet
 type MessageFile = sdkv1.MessageFile
@@ -119,6 +125,7 @@ type Message = sdkv1.ChannelMessage
 type PrebuiltMessage = sdkv1.PrebuiltMessage
 type UserChat = sdkv1.ChannelUserChat
 type User = sdkv1.ChannelUser
+type Contact = sdkv1.ChannelContact
 type WAMAttributes = sdkv1.WamAttributes
 type WAMResult = sdkv1.WamResult
 type UnavailableReason = sdkv1.UnavailableReason
@@ -136,6 +143,8 @@ type InboxGetCustomEditorWAMInput = sdkv1.MessagingInboxGetCustomEditorWamInput
 type InboxGetMediumTopicSelectorWAMInput = sdkv1.MessagingInboxGetMediumTopicSelectorWamInput
 type InboxGetMediumMessageErrorReasonInput = sdkv1.MessagingInboxGetMediumMessageErrorReasonInput
 type InboxGetMediumMessageErrorReasonOutput = sdkv1.MessagingInboxGetMediumMessageErrorReasonOutput
+type InboxGetReplyModeInput = sdkv1.MessagingInboxGetReplyModeInput
+type InboxGetReplyModeOutput = sdkv1.MessagingInboxGetReplyModeOutput
 type PrebuiltGetWritingTypesInput = sdkv1.MessagingPrebuiltGetWritingTypesInput
 type PrebuiltGetWritingTypesOutput = sdkv1.MessagingPrebuiltGetWritingTypesOutput
 type PrebuiltValidateEntityInput = sdkv1.MessagingPrebuiltValidateEntityInput
