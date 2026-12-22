@@ -162,3 +162,17 @@ externalUrl}`. `updateIssue` accepts `issueId`, `accountRef`, `stateToken`, lowe
 `requestId`, optional `recoveryOnly`, top-level `title`/`description`, and `fields` patches where
 each key specifies exactly one of `value`, `clear: true`, or non-overlapping `add`/`remove`. State
 transitions remain exclusive to `getIssueTransitions` and `executeIssueTransition`.
+
+### Handling update requests
+
+Both SDKs pass recovery requests and ordinary updates to the same handler. Verify the caller's
+access and `accountRef` before handling either kind of request.
+
+- **Recovery** (`recoveryOnly: true`). Return the recorded result for the original `requestId`
+  on this account and issue. Never apply changes, even if the request includes the original
+  `title`, `description`, or `fields`. If you cannot confirm the result, return `outcomeUnknown`
+  without writing to the provider.
+- **Ordinary update** (`recoveryOnly` omitted or `false`). Require at least one change. Apply it
+  only if the `stateToken` from `getUpdateSchema` still matches the issue at write time. If the
+  issue has changed, reject the update with `conflict`. The caller must call `getUpdateSchema`
+  again and review the changes against the latest values before retrying.

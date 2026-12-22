@@ -450,6 +450,11 @@ definition before invocation.
 `extension.issue.core.getUpdateSchema` and `extension.issue.core.updateIssue` form an optional pair
 on the Issue builder (`GetUpdateSchema` / `UpdateIssue`). `ExternalIssue` additionally supports
 optional `Assignees`, `Tags`, and `Priority`, and `SearchIssuesRequest` supports optional
-`AssigneeIds`, `States`, and `TagIds` filters. See the
-[Issue extension reference](../typescript/extensions/issue.md) for field validation, patch, and
-concurrency semantics.
+`AssigneeIds`, `States`, and `TagIds` filters.
+
+In the `UpdateIssue` handler, check `req.GetRecoveryOnly()` before applying any changes. If true,
+return the recorded result for the original request or `outcomeUnknown` without writing, even
+when the request includes changes. For ordinary updates, reject a stale `StateToken` with
+`conflict`. The caller must call `getUpdateSchema` again before retrying. See the
+[Issue extension reference](../typescript/extensions/issue.md#handling-update-requests)
+for the full handling rules.
