@@ -54,13 +54,16 @@ send the same input with the token — that call is not a retry. Issue and pass 
 because languages count the 128 characters differently.
 
 `orderer` and its `name` and `phone` are optional. The app uses each value it receives and fills
-only the blank ones: absent, empty, or whitespace only. For a customer call it reads the profile of
-the customer in the call context (`context.user`); for an agent call it looks up the member when
-`identifier` is a member ID (`membership`). It never looks up a customer profile by an ID written in
-the input. If the name or phone is still blank, the app does not order: it returns `INVALID_REQUEST`
-and names the missing field (`orderer.name`, `orderer.phone`) in `result.errorMessage`. When the
-profile or member lookup itself fails, the app does not treat the field as blank: it returns
-`UNREACHABLE` with `retryable: true`.
+only the blank ones: absent, empty, or whitespace only. What it fills them from depends on
+`caller.type`. For `user`, it reads the profile of the customer in the call context
+(`context.user`). For `manager`, it looks up the member when `identifier` is a member ID
+(`membership`). For any other caller, such as `system` or `app`, it does not fill the orderer. Do
+not treat every caller that is not `user` as a `manager`: a call with no verified customer could
+then order with the name and phone of whichever member the input names. The app never looks up a
+customer profile by an ID written in the input. If the name or phone is still blank, the app does
+not order: it returns `INVALID_REQUEST` and names the missing field (`orderer.name`,
+`orderer.phone`) in `result.errorMessage`. When the profile or member lookup itself fails, the app
+does not treat the field as blank: it returns `UNREACHABLE` with `retryable: true`.
 
 `receiver` and its `zipcode` and `address1` are required; its `name` and `phone` are optional. The
 app fills `orderer` first, then fills a blank receiver name or phone from the orderer. A blank
@@ -117,9 +120,11 @@ however soon the in-progress lock expires.
 
 On a call that needs confirmation, the token takes the place of the key: the app creates no record
 under `idempotencyKey`, and returns the key from the input in its response, whoever the caller is.
-The token record also keeps who the token was issued to — the caller and the conversation — and the
-app compares them with the current call before it answers from the record. When they differ, it
-returns `CONFIRMATION_INVALID` without the original `order`.
+The token is bound to whom it was issued to — the caller and the conversation — and the token record
+keeps them too. On every call in the confirmation step, including the first submission when no
+record exists yet, the app compares them with the current call before it uses the values bound to
+the token or answers from the record. When they differ, it does not order and returns
+`CONFIRMATION_INVALID` without the original `order`.
 
 The app looks up the key record before it fills `orderer` and `receiver`. When a call comes back
 with the same key, its blank fields are neither filled nor compared, so a call that asks again with

@@ -431,10 +431,11 @@ export type CommerceCreateOrderItem = ProtoBacked<
   ProtoCommerceCreateOrderItem
 >;
 
-// 값이 온 칸은 그 값을 쓰고, 빈 칸(없음·빈 문자열·공백뿐)만 앱이 채운다. 고객 호출은 호출 맥락의 고객 프로필로, 상담원 호출은
-// identifier 가 회원 ID 면 회원 조회로 채운다. 입력에 적힌 ID 로 고객 프로필을 조회하지 않는다. 채운 뒤에도 이름이나 전화가
-// 비면 주문하지 않고 INVALID_REQUEST 와 빠진 칸 이름으로 답한다. 조회 자체가 실패하면 빈 칸으로 보지 않고 UNREACHABLE
-// (retryable true)로 답한다.
+// 값이 온 칸은 그 값을 쓰고, 빈 칸(없음·빈 문자열·공백뿐)만 앱이 채운다. 무엇으로 채울지는 caller.type 으로 정한다.
+// user 는 호출 맥락의 고객 프로필로, manager 는 identifier 가 회원 ID 면 회원 조회로 채운다. 그 밖의 호출(system·app 등)은
+// 채우지 않는다 — user 가 아니라고 manager 로 보지 않는다. 입력에 적힌 ID 로 고객 프로필을 조회하지 않는다. 그래도 이름이나
+// 전화가 비면 주문하지 않고 INVALID_REQUEST 와 빠진 칸 이름으로 답한다. 조회 자체가 실패하면 빈 칸으로 보지 않고
+// UNREACHABLE(retryable true)로 답한다.
 export const CommerceCreateOrderOrdererSchema = z.object({
   name: z.string().optional(),
   phone: z.string().optional(),
@@ -490,9 +491,9 @@ export const CommerceCreateOrderInputSchema = z.object({
   idempotencyKey: z.string().max(128).optional(),
   // 확인 2단계의 제출 토큰. 앞선 응답의 confirmationToken 을 그대로 넘긴다. 확인 단계는 이 토큰이 멱등 단위다 — 기록은
   // 24시간이면서 토큰 만료 이후까지 남기고, 만료·무효 검사보다 먼저 조회한다. 같은 토큰·다른 내용은 CONFIRMATION_INVALID.
-  // 기록에는 토큰을 발급받은 호출 주체(호출자와 상담 대화)를 함께 남기고, 기록대로 답하기 전에 먼저 대조한다 — 다르면 원래
-  // 주문을 싣지 않고 CONFIRMATION_INVALID. orderer·receiver 의 빈 칸은 다시 채우지
-  // 않고 토큰에 묶인 값을 쓴다.
+  // 토큰은 발급받은 호출 주체(호출자와 상담 대화)에 묶고 기록에도 함께 남긴다. 기록이 없는 첫 제출도 포함해, 묶인 값을
+  // 쓰거나 기록대로 답하기 전에 먼저 대조한다 — 다르면 주문하지 않고 원래 주문도 싣지 않고 CONFIRMATION_INVALID.
+  // orderer·receiver 의 빈 칸은 다시 채우지 않고 토큰에 묶인 값을 쓴다.
   confirmationToken: z.string().max(128).optional(),
 });
 export type CommerceCreateOrderInput = ProtoBacked<

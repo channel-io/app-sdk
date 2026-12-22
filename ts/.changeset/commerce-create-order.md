@@ -37,13 +37,15 @@ record may treat calls that differ only in `orderer.name`, `receiver.name`, `shi
 `payment.depositorName` as the same content, so a call resent with a corrected name does not become
 a second order; these fields still count, when sent, in comparing calls with the same key or token.
 On a call that needs confirmation the token takes the place of the key: no record is created under
-the key, which is returned in the output whoever the caller is. The token record also keeps the
-caller and conversation the token was issued to, compared before the app answers from the record; a
-call from any other gets `CONFIRMATION_INVALID` without the original `order`.
+the key, which is returned in the output whoever the caller is. The token is bound to the caller and
+conversation it was issued to, compared on every call in the confirmation step, the first submission
+included; a call from any other does not order and gets `CONFIRMATION_INVALID` without the original
+`order`.
 
 `orderer` and its `name` and `phone` are optional: the app fills blank fields from the calling
-customer's profile or, on an agent call whose `identifier` is a member ID, from a member lookup. It
-answers `INVALID_REQUEST` when one is still blank, or `UNREACHABLE` when the lookup itself fails. In
+customer's profile when `caller.type` is `user`, or from a member lookup when it is `manager` and
+`identifier` is a member ID; it does not fill the orderer for any other caller. It answers
+`INVALID_REQUEST` when one is still blank, or `UNREACHABLE` when the lookup itself fails. In
 `receiver`, only `zipcode` and `address1` are required: a blank `name` or `phone` is filled from the
 orderer. The token is bound to the filled values and the content record compares them. Blank fields
 take the values bound to the token in the confirmation step, and are neither filled nor compared

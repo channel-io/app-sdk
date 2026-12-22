@@ -52,11 +52,14 @@ err := app.Use(commerce.Extension().
 128자를 세는 단위가 언어마다 다르므로 토큰·키는 ASCII로 발급·전달합니다.
 
 `orderer`와 그 안의 `name`·`phone`은 선택입니다. 값이 온 칸은 그 값을 쓰고, 빈 칸(칸이 없거나 빈
-문자열이거나 공백뿐인 값)만 앱이 채웁니다. 고객 호출은 호출 맥락(`context.user`)의 고객 프로필로,
-상담원 호출은 `identifier`가 회원 ID(`membership`)면 회원 조회로 채웁니다. 입력에 적힌 ID로 고객
-프로필을 조회하지 않습니다. 채운 뒤에도 이름이나 전화가 비면 주문하지 않고 `INVALID_REQUEST`로
-답하며 `result.errorMessage`에 빠진 칸 이름(`orderer.name`·`orderer.phone`)을 적습니다. 프로필·회원
-조회 자체가 실패하면 빈 칸으로 보지 않고 `UNREACHABLE`(`retryable: true`)로 답합니다.
+문자열이거나 공백뿐인 값)만 앱이 채웁니다. 무엇으로 채울지는 `caller.type`으로 정합니다. `user`는
+호출 맥락(`context.user`)의 고객 프로필로, `manager`는 `identifier`가 회원 ID(`membership`)면 회원
+조회로 채웁니다. 그 밖의 호출(`system`·`app` 등)은 주문자를 채우지 않습니다. `user`가 아니라고
+`manager`로 보면, 고객이 확인되지 않은 호출이 입력에 적힌 회원의 이름·전화로 주문할 수 있습니다.
+입력에 적힌 ID로 고객 프로필을 조회하지 않습니다. 그래도 이름이나 전화가 비면 주문하지 않고
+`INVALID_REQUEST`로 답하며 `result.errorMessage`에 빠진 칸 이름(`orderer.name`·`orderer.phone`)을
+적습니다. 프로필·회원 조회 자체가 실패하면 빈 칸으로 보지 않고 `UNREACHABLE`(`retryable: true`)로
+답합니다.
 
 `receiver`와 그 안의 `zipcode`·`address1`은 필수이고 `name`·`phone`은 선택입니다. 앱은 `orderer`를
 먼저 채운 뒤, `receiver`의 빈 이름·전화를 주문자 이름·전화로 채웁니다. `payment.depositorName`이
@@ -102,8 +105,9 @@ Go 빌더는 구조 오류 — items 없음, 빈 `items[].productId`, 1 미만�
 처리 중 잠금 만료와 상관없이 이 기간 동안 막습니다.
 
 확인이 필요한 호출에서는 토큰이 키를 대신합니다. 앱은 `idempotencyKey`로 기록을 만들지 않으며, 누가
-불렀든 입력에 온 키를 응답에 되돌립니다. 토큰 기록에는 토큰을 발급받은 호출 주체(호출자와 상담 대화)를
-함께 남기고, 기록대로 답하기 전에 먼저 대조합니다. 다르면 원래 `order`를 싣지 않고
+불렀든 입력에 온 키를 응답에 되돌립니다. 토큰은 발급받은 호출 주체(호출자와 상담 대화)에 묶고, 토큰
+기록에도 함께 남깁니다. 기록이 없는 첫 제출을 포함해 확인 단계의 모든 호출에서, 토큰에 묶인 값을
+쓰거나 기록대로 답하기 전에 먼저 대조합니다. 다르면 주문하지 않고, 원래 `order`도 싣지 않고
 `CONFIRMATION_INVALID`로 답합니다.
 
 같은 키의 기록은 `orderer`·`receiver`를 채우기 전에 조회합니다. 같은 키로 다시 온 호출의 빈 칸은
