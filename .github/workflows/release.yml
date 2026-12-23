@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      id-token: write
     defaults:
       run:
         shell: bash
@@ -129,8 +130,6 @@ jobs:
 
       - name: Publish missing versions to npm
         if: inputs.publish && github.ref == 'refs/heads/main'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           release_plan=$(cat "$RUNNER_TEMP/sdk-release.tsv")
           pending="$RUNNER_TEMP/sdk-pending.tsv"
