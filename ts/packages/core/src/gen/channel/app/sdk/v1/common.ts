@@ -379,7 +379,8 @@ export interface Alf {
   /**
    * ID of the ALF session that wrote the message. Channel omits it for the notices it
    * posts when ALF fails or hits its usage limit. An ID does not mean the message is an
-   * answer (a handoff message has one too), and some ALF answers have no ID.
+   * answer (a handoff message may have one), and some ALF messages, including answers,
+   * have no ID.
    */
   alfSessionId?: string | undefined;
 }

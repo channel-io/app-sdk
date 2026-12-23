@@ -268,7 +268,10 @@ export const MessagingAlfSchema = z
     handlingId: z.string().optional(),
     references: z.array(JsonObjectSchema).optional(),
     mentionAlfAnswered: z.boolean().optional(),
-    /** ID of the ALF session that wrote the message. Absent on ALF failure and usage limit notices. */
+    /**
+     * ID of the ALF session that wrote the message. Absent on ALF failure and usage limit
+     * notices. Its presence does not mean the message is an answer.
+     */
     alfSessionId: z.string().optional(),
   })
   .loose();
