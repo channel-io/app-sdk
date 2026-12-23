@@ -85,6 +85,50 @@ func TestExtensionRegistersProtoHandlers(t *testing.T) {
 	}
 }
 
+// Channel sends alfSessionId only when the message has one, so apps must be able to
+// tell an absent ID from an empty one.
+func TestMessageInputDecodesOptionalAlfSessionID(t *testing.T) {
+	var alf *messaging.Alf
+	app := appsdk.New(appsdk.Options{AppID: "app"})
+	if err := app.Use(messaging.Extension().
+		InboxOnMediumMessageCreated(func(_ context.Context, _ appsdk.Context, in *messaging.OnMediumMessageCreatedInput) (*messaging.OnMediumMessageCreatedOutput, error) {
+			alf = in.GetMessage().GetAlf()
+			return &messaging.OnMediumMessageCreatedOutput{SendResult: &messaging.SendResult{SendState: "succeeded"}}, nil
+		}),
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	decode := func(alfJSON string) *messaging.Alf {
+		t.Helper()
+		alf = nil
+		res := app.HandleRequest(context.Background(), appsdk.FunctionRequest{
+			Method: messaging.FunctionInboxOnMediumMessageCreated,
+			Params: json.RawMessage(`{
+				"userChat": {"id": "user-chat-1", "channelId": "channel-1", "userId": "user-1", "mediumType": "app", "mediumTopicKey": "topic-1"},
+				"message": {"id": "message-1", "alf": ` + alfJSON + `}
+			}`),
+		})
+		if res.Error != nil {
+			t.Fatalf("unexpected error: %+v", res.Error)
+		}
+		if alf == nil {
+			t.Fatal("expected the message to carry alf")
+		}
+		return alf
+	}
+
+	const withoutID = `{"type": "ALF_MESSAGE_TYPE_UNSPECIFIED", "handlingId": "", "references": [], "mentionAlfAnswered": false}`
+	const withID = `{"type": "ALF_MESSAGE_TYPE_UNSPECIFIED", "handlingId": "", "references": [], "mentionAlfAnswered": false, "alfSessionId": "session-1"}`
+
+	if got := decode(withID).AlfSessionId; got == nil || *got != "session-1" {
+		t.Fatalf("expected session-1, got %v", got)
+	}
+	if got := decode(withoutID).AlfSessionId; got != nil {
+		t.Fatalf("expected no session ID, got %q", *got)
+	}
+}
+
 // Channel sends protobuf JSON with default values included, so every message
 // carries a numeric errorCode (0 when the message has no error).
 func TestMessageInputsDecodeNumericErrorCode(t *testing.T) {

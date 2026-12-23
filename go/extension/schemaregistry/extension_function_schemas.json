@@ -22805,6 +22805,9 @@
                 },
                 "mentionAlfAnswered": {
                   "type": "boolean"
+                },
+                "alfSessionId": {
+                  "type": "string"
                 }
               },
               "additionalProperties": {}
@@ -23440,6 +23443,9 @@
                 },
                 "mentionAlfAnswered": {
                   "type": "boolean"
+                },
+                "alfSessionId": {
+                  "type": "string"
                 }
               },
               "additionalProperties": {}
@@ -24815,6 +24821,9 @@
                 },
                 "mentionAlfAnswered": {
                   "type": "boolean"
+                },
+                "alfSessionId": {
+                  "type": "string"
                 }
               },
               "additionalProperties": {}

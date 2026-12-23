@@ -204,6 +204,10 @@ message Alf {
   string handling_id = 2;
   repeated google.protobuf.Struct references = 3;
   bool mention_alf_answered = 4;
+  // ID of the ALF session that wrote the message. Channel omits it for the notices it
+  // posts when ALF fails or hits its usage limit. An ID does not mean the message is an
+  // answer (a handoff message has one too), and some ALF answers have no ID.
+  optional string alf_session_id = 5;
 }
 
 message Meet {

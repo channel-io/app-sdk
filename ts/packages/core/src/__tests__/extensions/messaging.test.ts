@@ -42,6 +42,34 @@ describe("messaging extension schemas", () => {
     expect(parsed.message.options).toEqual(["MESSAGE_OPTION_PRIVATE"]);
   });
 
+  it("keeps the ALF session ID and leaves it absent when Channel omits it", () => {
+    const parseAlf = (alf: Record<string, unknown>) =>
+      OnMediumMessageCreatedInputSchema.parse({
+        userChat: {
+          id: "user-chat-1",
+          channelId: "channel-1",
+          userId: "user-1",
+          mediumType: "app",
+          mediumTopicKey: "topic-1",
+        },
+        message: {
+          id: "message-1",
+          channelId: "channel-1",
+          chatType: "userChat",
+          chatId: "user-chat-1",
+          personType: "bot",
+          personId: "bot-1",
+          language: "ko",
+          createdAt: "2026-04-09T11:47:05Z",
+          alf,
+        },
+      }).message.alf;
+
+    expect(parseAlf({ alfSessionId: "session-1" })?.alfSessionId).toBe("session-1");
+    expect(parseAlf({ handlingId: "handling-1" })).not.toHaveProperty("alfSessionId");
+    expect(() => parseAlf({ alfSessionId: 1 })).toThrow();
+  });
+
   it("uses the runtime writingTypeMap key for inbox getWritingTypes output", () => {
     const parsed = InboxGetWritingTypesOutputSchema.parse({
       writingTypeMap: {

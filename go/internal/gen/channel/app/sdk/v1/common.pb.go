@@ -856,8 +856,12 @@ type Alf struct {
 	HandlingId         string                 `protobuf:"bytes,2,opt,name=handling_id,json=handlingId,proto3" json:"handling_id,omitempty"`
 	References         []*structpb.Struct     `protobuf:"bytes,3,rep,name=references,proto3" json:"references,omitempty"`
 	MentionAlfAnswered bool                   `protobuf:"varint,4,opt,name=mention_alf_answered,json=mentionAlfAnswered,proto3" json:"mention_alf_answered,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// ID of the ALF session that wrote the message. Channel omits it for the notices it
+	// posts when ALF fails or hits its usage limit. An ID does not mean the message is an
+	// answer (a handoff message has one too), and some ALF answers have no ID.
+	AlfSessionId  *string `protobuf:"bytes,5,opt,name=alf_session_id,json=alfSessionId,proto3,oneof" json:"alf_session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Alf) Reset() {
@@ -916,6 +920,13 @@ func (x *Alf) GetMentionAlfAnswered() bool {
 		return x.MentionAlfAnswered
 	}
 	return false
+}
+
+func (x *Alf) GetAlfSessionId() string {
+	if x != nil && x.AlfSessionId != nil {
+		return *x.AlfSessionId
+	}
+	return ""
 }
 
 type Meet struct {
@@ -3025,7 +3036,7 @@ var File_channel_app_sdk_v1_common_proto protoreflect.FileDescriptor
 
 const file_channel_app_sdk_v1_common_proto_rawDesc = "" +
 	"\n" +
-	"\x1fchannel/app/sdk/v1/common.proto\x12\x12channel.app.sdk.v1\x1a\x1cgoogle/protobuf/struct.proto\"\xc9\x01\n" +
+	"\x1fchannel/app/sdk/v1/common.proto\x12\x12channel.app.sdk.v1\x1a\x1cgoogle/protobuf/struct.proto\"\x87\x02\n" +
 	"\x03Alf\x126\n" +
 	"\x04type\x18\x01 \x01(\x0e2\".channel.app.sdk.v1.AlfMessageTypeR\x04type\x12\x1f\n" +
 	"\vhandling_id\x18\x02 \x01(\tR\n" +
@@ -3033,7 +3044,9 @@ const file_channel_app_sdk_v1_common_proto_rawDesc = "" +
 	"\n" +
 	"references\x18\x03 \x03(\v2\x17.google.protobuf.StructR\n" +
 	"references\x120\n" +
-	"\x14mention_alf_answered\x18\x04 \x01(\bR\x12mentionAlfAnswered\"\xf4\x02\n" +
+	"\x14mention_alf_answered\x18\x04 \x01(\bR\x12mentionAlfAnswered\x12)\n" +
+	"\x0ealf_session_id\x18\x05 \x01(\tH\x00R\falfSessionId\x88\x01\x01B\x11\n" +
+	"\x0f_alf_session_id\"\xf4\x02\n" +
 	"\x04Meet\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
 	"\x04call\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x04call\x120\n" +
@@ -3493,6 +3506,7 @@ func file_channel_app_sdk_v1_common_proto_init() {
 	if File_channel_app_sdk_v1_common_proto != nil {
 		return
 	}
+	file_channel_app_sdk_v1_common_proto_msgTypes[0].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

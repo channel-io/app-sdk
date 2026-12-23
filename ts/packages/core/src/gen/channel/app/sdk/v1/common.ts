@@ -373,7 +373,15 @@ export interface Alf {
   type?: AlfMessageType | undefined;
   handlingId?: string | undefined;
   references?: { [key: string]: any }[] | undefined;
-  mentionAlfAnswered?: boolean | undefined;
+  mentionAlfAnswered?:
+    | boolean
+    | undefined;
+  /**
+   * ID of the ALF session that wrote the message. Channel omits it for the notices it
+   * posts when ALF fails or hits its usage limit. An ID does not mean the message is an
+   * answer (a handoff message has one too), and some ALF answers have no ID.
+   */
+  alfSessionId?: string | undefined;
 }
 
 export interface Meet {

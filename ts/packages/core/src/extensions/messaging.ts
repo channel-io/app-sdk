@@ -268,6 +268,8 @@ export const MessagingAlfSchema = z
     handlingId: z.string().optional(),
     references: z.array(JsonObjectSchema).optional(),
     mentionAlfAnswered: z.boolean().optional(),
+    /** ID of the ALF session that wrote the message. Absent on ALF failure and usage limit notices. */
+    alfSessionId: z.string().optional(),
   })
   .loose();
 export type MessagingAlf = ProtoBacked<z.infer<typeof MessagingAlfSchema>, ProtoMessagingAlf>;
