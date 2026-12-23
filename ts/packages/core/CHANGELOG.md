@@ -1,5 +1,23 @@
 # @channel.io/app-sdk-core
 
+## 0.49.0
+
+### Minor Changes
+
+- 8af1d28: Add optional `products` to the commerce `getOrders` output. It carries the catalog products that the returned order items refer to, in the same `CommerceProduct` shape as `getProducts`, so a consumer can read product attributes such as `tags`, `vendor`, `productType`, and `variants[].sku` without a second call. Join `products[].id` to `orders[].items[].productId`. Apps that cannot read products with orders omit the field; existing outputs stay valid.
+- 742af92: Add optional `discountAmount` to the commerce `getOrders` order item. It is the line's total discount, the amount taken off `amount` × `quantity`, counting only discounts that belong to the item (product discounts, item coupons) and not order-level ones (membership grade, points, store credit). The items' sum is usually at most `payment.discountAmount` but can exceed it after a cancellation or return, so do not rely on it as an invariant. The item value is already part of `payment.discountAmount`, so do not add the two. Apps that can only send the discounted unit price as `amount` omit `discountAmount`. `0` means the item has no discount; apps that cannot tell the item's discount omit the field, and existing outputs stay valid.
+- 189df82: Add optional `replyMode` to the `findOrCreateUserChatByMedium` Native Function params, typed as the new `NativeUserChatReplyMode` (`USER_CHAT_REPLY_MODE_UNSPECIFIED`, `USER_CHAT_REPLY_MODE_SINGLE`, `USER_CHAT_REPLY_MODE_MULTIPLE`). It says how many replies Channel can send in the chat: once (`SINGLE`, board-style) or many times (`MULTIPLE`, chat-style). It applies only when the call creates a new user chat; an existing user chat that is reused keeps its reply mode. `desiredAlfTurnMode` and `NativeUserChatDesiredAlfTurnMode` are now deprecated in favor of `replyMode`; the old field is still accepted, so existing calls keep working. Set only one of the two.
+- de8b619: Add optional `ExternalIssue` metadata (`assignees`, `tags`, `priority`), `searchIssues` filters (`assigneeIds`, `states`, `tagIds`), and optional `getUpdateSchema`/`updateIssue` contracts to Issue Extension v1.
+- 3bee9d8: Update the messaging contract to match what Channel sends.
+
+  - Add `inbox.getReplyMode` (`Messaging.inbox.getReplyMode()`, `InboxGetReplyMode{Input,Output}Schema`). It returns `"single"` for board-style apps where Channel can reply once per chat, or `"multiple"`. Channel calls it without a channel, so its handler receives the new `MessagingAppContext` (`Context` without `channel`).
+  - Add optional `user` and `contacts` (`MessagingContactSchema`) to the `inbox.getWritingTypes` input. An absent key means the value was not provided; an empty `contacts` array means the user has no contact on the app's medium.
+  - Fix `message.errorCode` to be a signed 32-bit number. Inputs to `getMediumMessageErrorReason` used to require a string and were rejected. Chat message inputs such as `onMediumMessageCreated` always carry this field, so Go apps could not decode them before this fix. Prebuilt `message` inputs do not carry it.
+  - Make the chat metadata of the prebuilt `message` optional (`id`, `chatId`, `chatType`, `language`, `personId`, `channelId`, `createdAt`, `personType`). Channel sends only the content of the message being written (`blocks`, `buttons`, `files`, `customPayload`), so `prebuilt.validateEntity` rejected every real input before this fix.
+  - Accept an absent or `null` `mediumTopicBuildKey` for `campaign` and `oneTimeMsg` in `prebuilt.validateEntity` and `prebuilt.getCustomEditorWam`, and add the `oneTimeMsg`, `campaign`, and `campaignMsg` snapshots to the `validateEntity` input.
+
+  `MessagingMessage.errorCode` and `InboxGetMediumMessageErrorReasonInput.message.errorCode` change from `string` to `number`. `mediumTopicBuildKey` in the two prebuilt inputs and the chat metadata of `MessagingPrebuiltMessage` are now optional.
+
 ## 0.48.0
 
 ### Minor Changes
