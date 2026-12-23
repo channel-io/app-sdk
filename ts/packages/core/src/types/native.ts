@@ -48,7 +48,8 @@ export type NativeMessageOption =
   /** Deprecated in core API, retained for wire compatibility. */
   | "MESSAGE_OPTION_SILENT"
   | "MESSAGE_OPTION_SILENT_TO_MANAGER"
-  | "MESSAGE_OPTION_SILENT_TO_USER";
+  | "MESSAGE_OPTION_SILENT_TO_USER"
+  | "MESSAGE_OPTION_DO_NOT_TRIGGER_ALF";
 
 export type NativeMessageColorVariant =
   | "MESSAGE_COLOR_VARIANT_UNSPECIFIED"

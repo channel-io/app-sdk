@@ -34,12 +34,15 @@ describe("messaging extension schemas", () => {
         personId: "user-1",
         language: "ko",
         createdAt: "2026-04-09T11:47:05Z",
-        options: ["MESSAGE_OPTION_PRIVATE"],
+        options: ["MESSAGE_OPTION_PRIVATE", "MESSAGE_OPTION_DO_NOT_TRIGGER_ALF"],
         writingType: "WRITING_TYPE_STANDARD",
       },
     });
 
-    expect(parsed.message.options).toEqual(["MESSAGE_OPTION_PRIVATE"]);
+    expect(parsed.message.options).toEqual([
+      "MESSAGE_OPTION_PRIVATE",
+      "MESSAGE_OPTION_DO_NOT_TRIGGER_ALF",
+    ]);
   });
 
   it("uses the runtime writingTypeMap key for inbox getWritingTypes output", () => {
