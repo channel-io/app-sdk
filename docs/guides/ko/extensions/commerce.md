@@ -38,6 +38,15 @@ err := app.Use(commerce.Extension().
 `products[].variants[].id`와 `items[].variantId`를 맞춰 조인합니다. 같은 상품은 한 번만 싣습니다. 선택
 필드이므로 주문과 함께 상품을 읽지 못하는 앱은 생략합니다.
 
+주문 아이템은 `discountAmount`를 실을 수 있습니다. 그 줄의 할인 총액으로, `amount` × `quantity`에서
+빠진 금액입니다. 단가가 아닙니다(`amount`는 할인 전 단가입니다). 상품 할인·상품 쿠폰처럼 아이템에
+귀속되는 할인만 셉니다. 회원 등급·적립금·예치금 같은 주문 단위 할인은 뺍니다. 아이템 합계는 보통
+`payment.discountAmount` 이하지만 취소·반품 뒤에는 넘을 수 있습니다(환불로 주문 할인은 줄어도 품목
+값은 원래대로 남습니다). 불변식으로 기대하지 마세요. 아이템 값은 `payment.discountAmount`에 이미
+포함돼 있으므로 둘을 더하지 않습니다. 할인 적용 단가만 `amount`로 낼 수 있는 앱은 할인을 두 번 빼지
+않도록 `discountAmount`를 생략합니다. 할인이 없다고 확정되면 `0`을 넣고, 앱이 아이템
+할인을 알 수 없으면 필드를 생략합니다.
+
 주문 전체에 걸리는 제약은 주문의 `claimability`로 싣습니다. 주문 전체로만 취소할 수 있는
 주문(예: 모든 품목을 요청해야 취소되는 입금 전 주문)이면 `claimability.partialCancelable`을 `false`로
 두고, 매니저에게 보일 사유를 `nonPartialCancelableReason`에 넣습니다. 앱이 판정하지 않으면

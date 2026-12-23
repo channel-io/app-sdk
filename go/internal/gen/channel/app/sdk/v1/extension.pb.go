@@ -10068,7 +10068,9 @@ type OrderPayment struct {
 	// false 가 정상 값이라 optional 이다(위 금액 필드와 같은 이유).
 	RequireRefundBankAccount *bool   `protobuf:"varint,8,opt,name=require_refund_bank_account,json=requireRefundBankAccount,proto3,oneof" json:"require_refund_bank_account,omitempty"`
 	TaxAmount                float64 `protobuf:"fixed64,9,opt,name=tax_amount,json=taxAmount,proto3" json:"tax_amount,omitempty"`
-	// discount_amount 는 아래 세 값의 합이다. 무엇으로 깎였는지 안내하려면 개별 값이 필요하다.
+	// discount_amount 는 주문에 적용된 전체 할인 합계다. 아래 세 값은 그중 무엇으로 깎였는지 안내하는
+	// 일부 내역이라, OrderPayment 안에 내역 필드가 없는 할인(상품별 할인·회원등급 할인 등)이 있으면 세 값의 합이
+	// discount_amount 보다 작다.
 	// 금액 필드라 0 이 정상 값이고, 따라서 presence 가 필요하다.
 	PointAmount          *float64 `protobuf:"fixed64,10,opt,name=point_amount,json=pointAmount,proto3,oneof" json:"point_amount,omitempty"`
 	CreditAmount         *float64 `protobuf:"fixed64,11,opt,name=credit_amount,json=creditAmount,proto3,oneof" json:"credit_amount,omitempty"`
@@ -11942,7 +11944,8 @@ type CommerceOrderItem struct {
 	Id       string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name     string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	ImageUrl string                 `protobuf:"bytes,3,opt,name=image_url,json=imageUrl,proto3" json:"image_url,omitempty"`
-	// 0 원 상품(사은품)이 정상이라 presence 가 필요하다.
+	// 할인 전 단가. 할인 적용 단가만 낼 수 있는 앱은 그 값을 여기 넣되 discount_amount 는 생략한다
+	// (할인을 두 번 빼지 않도록). 0 원 상품(사은품)이 정상이라 presence 가 필요하다.
 	Amount            *float64           `protobuf:"fixed64,4,opt,name=amount,proto3,oneof" json:"amount,omitempty"`
 	Quantity          float64            `protobuf:"fixed64,5,opt,name=quantity,proto3" json:"quantity,omitempty"`
 	Option            string             `protobuf:"bytes,6,opt,name=option,proto3" json:"option,omitempty"`
@@ -11999,9 +12002,16 @@ type CommerceOrderItem struct {
 	// 어드민 검색에는 후자를 쓴다. sku 에 넣으면 품목 단위 값이라는 뜻이 어긋난다.
 	// 판매자가 직접 매긴 상품 단위 자체 코드는 이 자리에도 sku 에도 넣지 않는다 — 상품 단위 자리는
 	// CommerceProduct.seller_product_code 이고, 주문 항목 쪽 자리는 지금 계약에 없다.
-	ProductCode   string `protobuf:"bytes,38,opt,name=product_code,json=productCode,proto3" json:"product_code,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ProductCode string `protobuf:"bytes,38,opt,name=product_code,json=productCode,proto3" json:"product_code,omitempty"`
+	// 이 상품 줄의 할인 총액. amount(할인 전 단가) × quantity 에서 빠진 금액이며 단가가 아니라 줄 합계다.
+	// 상품에 귀속되는 할인(상품 할인·상품 쿠폰 등)만 담고 주문 단위 할인(회원 등급·적립금·예치금)은 뺀다.
+	// 아이템 합계는 보통 payment.discount_amount 이하지만 취소·반품 뒤에는 넘을 수 있다(환불로 주문 할인은
+	// 줄어도 품목 값은 원래대로 남는다). 불변식으로 기대하지 않는다. payment.discount_amount 에 이미 포함된 값이라
+	// 둘을 더하지 않는다.
+	// 0(할인 없음 확정)과 생략(몰이 알 수 없음)은 다른 뜻이다.
+	DiscountAmount *float64 `protobuf:"fixed64,39,opt,name=discount_amount,json=discountAmount,proto3,oneof" json:"discount_amount,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CommerceOrderItem) Reset() {
@@ -12298,6 +12308,13 @@ func (x *CommerceOrderItem) GetProductCode() string {
 		return x.ProductCode
 	}
 	return ""
+}
+
+func (x *CommerceOrderItem) GetDiscountAmount() float64 {
+	if x != nil && x.DiscountAmount != nil {
+		return *x.DiscountAmount
+	}
+	return 0
 }
 
 // 세트(번들) 상품의 구성품 한 줄. CommerceOrderItem 의 부분집합이라 이름·수량·금액 규약이 같다.
@@ -17962,8 +17979,17 @@ func (*MessagingInboxOnMediumUserChatClosedOutput) Descriptor() ([]byte, []int) 
 }
 
 type MessagingInboxGetWritingTypesInput struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserChat      *ChannelUserChat       `protobuf:"bytes,1,opt,name=user_chat,json=userChat,proto3" json:"user_chat,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	UserChat *ChannelUserChat       `protobuf:"bytes,1,opt,name=user_chat,json=userChat,proto3" json:"user_chat,omitempty"`
+	// Optional. The user of the chat, resolved in the chat's channel (the origin
+	// channel for a shared chat). When absent, look the user up yourself.
+	User *ChannelUser `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
+	// Optional. The user's contacts on this app's medium (mediumType "app",
+	// mediumId = app ID) in the user's channel, ordered by last_seen_at
+	// descending; contacts without last_seen_at come last. The list can hold
+	// contacts from several integrations of the app. In JSON an absent key means
+	// the list was not provided, and an empty array means the user has none.
+	Contacts      []*ChannelContact `protobuf:"bytes,3,rep,name=contacts,proto3" json:"contacts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -18001,6 +18027,20 @@ func (*MessagingInboxGetWritingTypesInput) Descriptor() ([]byte, []int) {
 func (x *MessagingInboxGetWritingTypesInput) GetUserChat() *ChannelUserChat {
 	if x != nil {
 		return x.UserChat
+	}
+	return nil
+}
+
+func (x *MessagingInboxGetWritingTypesInput) GetUser() *ChannelUser {
+	if x != nil {
+		return x.User
+	}
+	return nil
+}
+
+func (x *MessagingInboxGetWritingTypesInput) GetContacts() []*ChannelContact {
+	if x != nil {
+		return x.Contacts
 	}
 	return nil
 }
@@ -18273,6 +18313,89 @@ func (x *MessagingInboxGetMediumMessageErrorReasonOutput) GetErrorMessage() stri
 	return ""
 }
 
+// App-level query without a channel; the input is always empty.
+type MessagingInboxGetReplyModeInput struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MessagingInboxGetReplyModeInput) Reset() {
+	*x = MessagingInboxGetReplyModeInput{}
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[249]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MessagingInboxGetReplyModeInput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MessagingInboxGetReplyModeInput) ProtoMessage() {}
+
+func (x *MessagingInboxGetReplyModeInput) ProtoReflect() protoreflect.Message {
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[249]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MessagingInboxGetReplyModeInput.ProtoReflect.Descriptor instead.
+func (*MessagingInboxGetReplyModeInput) Descriptor() ([]byte, []int) {
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{249}
+}
+
+type MessagingInboxGetReplyModeOutput struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "single": Channel can send one reply per chat the app creates (board-style).
+	// "multiple": Channel can reply any number of times (chat-style).
+	ReplyMode     string `protobuf:"bytes,1,opt,name=reply_mode,json=replyMode,proto3" json:"reply_mode,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MessagingInboxGetReplyModeOutput) Reset() {
+	*x = MessagingInboxGetReplyModeOutput{}
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[250]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MessagingInboxGetReplyModeOutput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MessagingInboxGetReplyModeOutput) ProtoMessage() {}
+
+func (x *MessagingInboxGetReplyModeOutput) ProtoReflect() protoreflect.Message {
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[250]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MessagingInboxGetReplyModeOutput.ProtoReflect.Descriptor instead.
+func (*MessagingInboxGetReplyModeOutput) Descriptor() ([]byte, []int) {
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{250}
+}
+
+func (x *MessagingInboxGetReplyModeOutput) GetReplyMode() string {
+	if x != nil {
+		return x.ReplyMode
+	}
+	return ""
+}
+
 type MessagingPrebuiltGetWritingTypesInput struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -18281,7 +18404,7 @@ type MessagingPrebuiltGetWritingTypesInput struct {
 
 func (x *MessagingPrebuiltGetWritingTypesInput) Reset() {
 	*x = MessagingPrebuiltGetWritingTypesInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[249]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[251]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18293,7 +18416,7 @@ func (x *MessagingPrebuiltGetWritingTypesInput) String() string {
 func (*MessagingPrebuiltGetWritingTypesInput) ProtoMessage() {}
 
 func (x *MessagingPrebuiltGetWritingTypesInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[249]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[251]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18306,7 +18429,7 @@ func (x *MessagingPrebuiltGetWritingTypesInput) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use MessagingPrebuiltGetWritingTypesInput.ProtoReflect.Descriptor instead.
 func (*MessagingPrebuiltGetWritingTypesInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{249}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{251}
 }
 
 type MessagingPrebuiltGetWritingTypesOutput struct {
@@ -18318,7 +18441,7 @@ type MessagingPrebuiltGetWritingTypesOutput struct {
 
 func (x *MessagingPrebuiltGetWritingTypesOutput) Reset() {
 	*x = MessagingPrebuiltGetWritingTypesOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[250]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[252]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18330,7 +18453,7 @@ func (x *MessagingPrebuiltGetWritingTypesOutput) String() string {
 func (*MessagingPrebuiltGetWritingTypesOutput) ProtoMessage() {}
 
 func (x *MessagingPrebuiltGetWritingTypesOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[250]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[252]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18343,7 +18466,7 @@ func (x *MessagingPrebuiltGetWritingTypesOutput) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use MessagingPrebuiltGetWritingTypesOutput.ProtoReflect.Descriptor instead.
 func (*MessagingPrebuiltGetWritingTypesOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{250}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{252}
 }
 
 func (x *MessagingPrebuiltGetWritingTypesOutput) GetWritingTypeMap() *WritingTypeMap {
@@ -18354,19 +18477,28 @@ func (x *MessagingPrebuiltGetWritingTypesOutput) GetWritingTypeMap() *WritingTyp
 }
 
 type MessagingPrebuiltValidateEntityInput struct {
-	state                  protoimpl.MessageState `protogen:"open.v1"`
-	Message                *PrebuiltMessage       `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
-	EntityType             string                 `protobuf:"bytes,2,opt,name=entity_type,json=entityType,proto3" json:"entity_type,omitempty"`
-	EntityId               string                 `protobuf:"bytes,3,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`
-	MediumTopicBuildKey    string                 `protobuf:"bytes,4,opt,name=medium_topic_build_key,json=mediumTopicBuildKey,proto3" json:"medium_topic_build_key,omitempty"`
-	MediumTopicBuildLabels []string               `protobuf:"bytes,5,rep,name=medium_topic_build_labels,json=mediumTopicBuildLabels,proto3" json:"medium_topic_build_labels,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Message    *PrebuiltMessage       `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
+	EntityType string                 `protobuf:"bytes,2,opt,name=entity_type,json=entityType,proto3" json:"entity_type,omitempty"`
+	EntityId   string                 `protobuf:"bytes,3,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`
+	// Always set for workflow. Campaign and oneTimeMsg can omit it or send null.
+	MediumTopicBuildKey    string   `protobuf:"bytes,4,opt,name=medium_topic_build_key,json=mediumTopicBuildKey,proto3" json:"medium_topic_build_key,omitempty"`
+	MediumTopicBuildLabels []string `protobuf:"bytes,5,rep,name=medium_topic_build_labels,json=mediumTopicBuildLabels,proto3" json:"medium_topic_build_labels,omitempty"`
+	// Entity snapshots as they will be published (draft already merged); draft
+	// and statistics fields are left out. Each is omitted when not provided.
+	// Set when entity_type is oneTimeMsg.
+	OneTimeMsg *structpb.Struct `protobuf:"bytes,6,opt,name=one_time_msg,json=oneTimeMsg,proto3" json:"one_time_msg,omitempty"`
+	// Set when entity_type is campaign.
+	Campaign *structpb.Struct `protobuf:"bytes,7,opt,name=campaign,proto3" json:"campaign,omitempty"`
+	// Set when entity_type is campaign; one campaign message per call.
+	CampaignMsg   *structpb.Struct `protobuf:"bytes,8,opt,name=campaign_msg,json=campaignMsg,proto3" json:"campaign_msg,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MessagingPrebuiltValidateEntityInput) Reset() {
 	*x = MessagingPrebuiltValidateEntityInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[251]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[253]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18378,7 +18510,7 @@ func (x *MessagingPrebuiltValidateEntityInput) String() string {
 func (*MessagingPrebuiltValidateEntityInput) ProtoMessage() {}
 
 func (x *MessagingPrebuiltValidateEntityInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[251]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[253]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18391,7 +18523,7 @@ func (x *MessagingPrebuiltValidateEntityInput) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use MessagingPrebuiltValidateEntityInput.ProtoReflect.Descriptor instead.
 func (*MessagingPrebuiltValidateEntityInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{251}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{253}
 }
 
 func (x *MessagingPrebuiltValidateEntityInput) GetMessage() *PrebuiltMessage {
@@ -18429,6 +18561,27 @@ func (x *MessagingPrebuiltValidateEntityInput) GetMediumTopicBuildLabels() []str
 	return nil
 }
 
+func (x *MessagingPrebuiltValidateEntityInput) GetOneTimeMsg() *structpb.Struct {
+	if x != nil {
+		return x.OneTimeMsg
+	}
+	return nil
+}
+
+func (x *MessagingPrebuiltValidateEntityInput) GetCampaign() *structpb.Struct {
+	if x != nil {
+		return x.Campaign
+	}
+	return nil
+}
+
+func (x *MessagingPrebuiltValidateEntityInput) GetCampaignMsg() *structpb.Struct {
+	if x != nil {
+		return x.CampaignMsg
+	}
+	return nil
+}
+
 type MessagingPrebuiltValidateEntityOutput struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	EntityType    string                 `protobuf:"bytes,1,opt,name=entity_type,json=entityType,proto3" json:"entity_type,omitempty"`
@@ -18440,7 +18593,7 @@ type MessagingPrebuiltValidateEntityOutput struct {
 
 func (x *MessagingPrebuiltValidateEntityOutput) Reset() {
 	*x = MessagingPrebuiltValidateEntityOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[252]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[254]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18452,7 +18605,7 @@ func (x *MessagingPrebuiltValidateEntityOutput) String() string {
 func (*MessagingPrebuiltValidateEntityOutput) ProtoMessage() {}
 
 func (x *MessagingPrebuiltValidateEntityOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[252]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[254]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18465,7 +18618,7 @@ func (x *MessagingPrebuiltValidateEntityOutput) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use MessagingPrebuiltValidateEntityOutput.ProtoReflect.Descriptor instead.
 func (*MessagingPrebuiltValidateEntityOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{252}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{254}
 }
 
 func (x *MessagingPrebuiltValidateEntityOutput) GetEntityType() string {
@@ -18490,21 +18643,22 @@ func (x *MessagingPrebuiltValidateEntityOutput) GetReasons() []*UnavailableReaso
 }
 
 type MessagingPrebuiltGetCustomEditorWamInput struct {
-	state                   protoimpl.MessageState `protogen:"open.v1"`
-	EntityType              string                 `protobuf:"bytes,1,opt,name=entity_type,json=entityType,proto3" json:"entity_type,omitempty"`
-	EntityId                string                 `protobuf:"bytes,2,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`
-	MediumTopicBuildKey     string                 `protobuf:"bytes,3,opt,name=medium_topic_build_key,json=mediumTopicBuildKey,proto3" json:"medium_topic_build_key,omitempty"`
-	MediumTopicBuildLabels  []string               `protobuf:"bytes,4,rep,name=medium_topic_build_labels,json=mediumTopicBuildLabels,proto3" json:"medium_topic_build_labels,omitempty"`
-	Message                 *PrebuiltMessage       `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
-	TriggerEventName        string                 `protobuf:"bytes,6,opt,name=trigger_event_name,json=triggerEventName,proto3" json:"trigger_event_name,omitempty"`
-	TriggerEventNameI18NMap *structpb.Struct       `protobuf:"bytes,7,opt,name=trigger_event_name_i18n_map,json=triggerEventNameI18nMap,proto3" json:"trigger_event_name_i18n_map,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	EntityType string                 `protobuf:"bytes,1,opt,name=entity_type,json=entityType,proto3" json:"entity_type,omitempty"`
+	EntityId   string                 `protobuf:"bytes,2,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`
+	// Always set for workflow. Campaign and oneTimeMsg can omit it or send null.
+	MediumTopicBuildKey     string           `protobuf:"bytes,3,opt,name=medium_topic_build_key,json=mediumTopicBuildKey,proto3" json:"medium_topic_build_key,omitempty"`
+	MediumTopicBuildLabels  []string         `protobuf:"bytes,4,rep,name=medium_topic_build_labels,json=mediumTopicBuildLabels,proto3" json:"medium_topic_build_labels,omitempty"`
+	Message                 *PrebuiltMessage `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
+	TriggerEventName        string           `protobuf:"bytes,6,opt,name=trigger_event_name,json=triggerEventName,proto3" json:"trigger_event_name,omitempty"`
+	TriggerEventNameI18NMap *structpb.Struct `protobuf:"bytes,7,opt,name=trigger_event_name_i18n_map,json=triggerEventNameI18nMap,proto3" json:"trigger_event_name_i18n_map,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
 }
 
 func (x *MessagingPrebuiltGetCustomEditorWamInput) Reset() {
 	*x = MessagingPrebuiltGetCustomEditorWamInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[253]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[255]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18516,7 +18670,7 @@ func (x *MessagingPrebuiltGetCustomEditorWamInput) String() string {
 func (*MessagingPrebuiltGetCustomEditorWamInput) ProtoMessage() {}
 
 func (x *MessagingPrebuiltGetCustomEditorWamInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[253]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[255]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18529,7 +18683,7 @@ func (x *MessagingPrebuiltGetCustomEditorWamInput) ProtoReflect() protoreflect.M
 
 // Deprecated: Use MessagingPrebuiltGetCustomEditorWamInput.ProtoReflect.Descriptor instead.
 func (*MessagingPrebuiltGetCustomEditorWamInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{253}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{255}
 }
 
 func (x *MessagingPrebuiltGetCustomEditorWamInput) GetEntityType() string {
@@ -18590,7 +18744,7 @@ type MessagingPrebuiltGetMediumTopicBuilderSelectorWamInput struct {
 
 func (x *MessagingPrebuiltGetMediumTopicBuilderSelectorWamInput) Reset() {
 	*x = MessagingPrebuiltGetMediumTopicBuilderSelectorWamInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[254]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[256]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18602,7 +18756,7 @@ func (x *MessagingPrebuiltGetMediumTopicBuilderSelectorWamInput) String() string
 func (*MessagingPrebuiltGetMediumTopicBuilderSelectorWamInput) ProtoMessage() {}
 
 func (x *MessagingPrebuiltGetMediumTopicBuilderSelectorWamInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[254]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[256]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18615,7 +18769,7 @@ func (x *MessagingPrebuiltGetMediumTopicBuilderSelectorWamInput) ProtoReflect() 
 
 // Deprecated: Use MessagingPrebuiltGetMediumTopicBuilderSelectorWamInput.ProtoReflect.Descriptor instead.
 func (*MessagingPrebuiltGetMediumTopicBuilderSelectorWamInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{254}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{256}
 }
 
 func (x *MessagingPrebuiltGetMediumTopicBuilderSelectorWamInput) GetEntityType() string {
@@ -18636,7 +18790,7 @@ type MessagingPrebuiltBuildMediumTopicsInput struct {
 
 func (x *MessagingPrebuiltBuildMediumTopicsInput) Reset() {
 	*x = MessagingPrebuiltBuildMediumTopicsInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[255]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[257]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18648,7 +18802,7 @@ func (x *MessagingPrebuiltBuildMediumTopicsInput) String() string {
 func (*MessagingPrebuiltBuildMediumTopicsInput) ProtoMessage() {}
 
 func (x *MessagingPrebuiltBuildMediumTopicsInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[255]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[257]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18661,7 +18815,7 @@ func (x *MessagingPrebuiltBuildMediumTopicsInput) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use MessagingPrebuiltBuildMediumTopicsInput.ProtoReflect.Descriptor instead.
 func (*MessagingPrebuiltBuildMediumTopicsInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{255}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{257}
 }
 
 func (x *MessagingPrebuiltBuildMediumTopicsInput) GetUser() *ChannelUser {
@@ -18696,7 +18850,7 @@ type MessagingPrebuiltBuildMediumTopicsOutput struct {
 
 func (x *MessagingPrebuiltBuildMediumTopicsOutput) Reset() {
 	*x = MessagingPrebuiltBuildMediumTopicsOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[256]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[258]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18708,7 +18862,7 @@ func (x *MessagingPrebuiltBuildMediumTopicsOutput) String() string {
 func (*MessagingPrebuiltBuildMediumTopicsOutput) ProtoMessage() {}
 
 func (x *MessagingPrebuiltBuildMediumTopicsOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[256]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[258]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18721,7 +18875,7 @@ func (x *MessagingPrebuiltBuildMediumTopicsOutput) ProtoReflect() protoreflect.M
 
 // Deprecated: Use MessagingPrebuiltBuildMediumTopicsOutput.ProtoReflect.Descriptor instead.
 func (*MessagingPrebuiltBuildMediumTopicsOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{256}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{258}
 }
 
 func (x *MessagingPrebuiltBuildMediumTopicsOutput) GetMediumTopicKey() string {
@@ -18753,7 +18907,7 @@ type MessagingPrebuiltGetDefaultOptionsInput struct {
 
 func (x *MessagingPrebuiltGetDefaultOptionsInput) Reset() {
 	*x = MessagingPrebuiltGetDefaultOptionsInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[257]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[259]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18765,7 +18919,7 @@ func (x *MessagingPrebuiltGetDefaultOptionsInput) String() string {
 func (*MessagingPrebuiltGetDefaultOptionsInput) ProtoMessage() {}
 
 func (x *MessagingPrebuiltGetDefaultOptionsInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[257]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[259]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18778,7 +18932,7 @@ func (x *MessagingPrebuiltGetDefaultOptionsInput) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use MessagingPrebuiltGetDefaultOptionsInput.ProtoReflect.Descriptor instead.
 func (*MessagingPrebuiltGetDefaultOptionsInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{257}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{259}
 }
 
 type MessagingDefaultOptions struct {
@@ -18793,7 +18947,7 @@ type MessagingDefaultOptions struct {
 
 func (x *MessagingDefaultOptions) Reset() {
 	*x = MessagingDefaultOptions{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[258]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[260]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18805,7 +18959,7 @@ func (x *MessagingDefaultOptions) String() string {
 func (*MessagingDefaultOptions) ProtoMessage() {}
 
 func (x *MessagingDefaultOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[258]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[260]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18818,7 +18972,7 @@ func (x *MessagingDefaultOptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessagingDefaultOptions.ProtoReflect.Descriptor instead.
 func (*MessagingDefaultOptions) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{258}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{260}
 }
 
 func (x *MessagingDefaultOptions) GetCampaignUserQuery() *structpb.Struct {
@@ -18858,7 +19012,7 @@ type MessagingPrebuiltGetDefaultOptionsOutput struct {
 
 func (x *MessagingPrebuiltGetDefaultOptionsOutput) Reset() {
 	*x = MessagingPrebuiltGetDefaultOptionsOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[259]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[261]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18870,7 +19024,7 @@ func (x *MessagingPrebuiltGetDefaultOptionsOutput) String() string {
 func (*MessagingPrebuiltGetDefaultOptionsOutput) ProtoMessage() {}
 
 func (x *MessagingPrebuiltGetDefaultOptionsOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[259]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[261]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18883,7 +19037,7 @@ func (x *MessagingPrebuiltGetDefaultOptionsOutput) ProtoReflect() protoreflect.M
 
 // Deprecated: Use MessagingPrebuiltGetDefaultOptionsOutput.ProtoReflect.Descriptor instead.
 func (*MessagingPrebuiltGetDefaultOptionsOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{259}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{261}
 }
 
 func (x *MessagingPrebuiltGetDefaultOptionsOutput) GetDefaultOptions() *MessagingDefaultOptions {
@@ -18904,7 +19058,7 @@ type AlfTaskMemoryDefinition struct {
 
 func (x *AlfTaskMemoryDefinition) Reset() {
 	*x = AlfTaskMemoryDefinition{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[260]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[262]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18916,7 +19070,7 @@ func (x *AlfTaskMemoryDefinition) String() string {
 func (*AlfTaskMemoryDefinition) ProtoMessage() {}
 
 func (x *AlfTaskMemoryDefinition) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[260]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[262]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18929,7 +19083,7 @@ func (x *AlfTaskMemoryDefinition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AlfTaskMemoryDefinition.ProtoReflect.Descriptor instead.
 func (*AlfTaskMemoryDefinition) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{260}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{262}
 }
 
 func (x *AlfTaskMemoryDefinition) GetName() string {
@@ -18965,7 +19119,7 @@ type AlfTaskWorkflowNode struct {
 
 func (x *AlfTaskWorkflowNode) Reset() {
 	*x = AlfTaskWorkflowNode{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[261]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[263]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18977,7 +19131,7 @@ func (x *AlfTaskWorkflowNode) String() string {
 func (*AlfTaskWorkflowNode) ProtoMessage() {}
 
 func (x *AlfTaskWorkflowNode) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[261]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[263]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18990,7 +19144,7 @@ func (x *AlfTaskWorkflowNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AlfTaskWorkflowNode.ProtoReflect.Descriptor instead.
 func (*AlfTaskWorkflowNode) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{261}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{263}
 }
 
 func (x *AlfTaskWorkflowNode) GetId() string {
@@ -19035,7 +19189,7 @@ type AlfTaskPredefinedTask struct {
 
 func (x *AlfTaskPredefinedTask) Reset() {
 	*x = AlfTaskPredefinedTask{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[262]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[264]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19047,7 +19201,7 @@ func (x *AlfTaskPredefinedTask) String() string {
 func (*AlfTaskPredefinedTask) ProtoMessage() {}
 
 func (x *AlfTaskPredefinedTask) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[262]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[264]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19060,7 +19214,7 @@ func (x *AlfTaskPredefinedTask) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AlfTaskPredefinedTask.ProtoReflect.Descriptor instead.
 func (*AlfTaskPredefinedTask) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{262}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{264}
 }
 
 func (x *AlfTaskPredefinedTask) GetVersion() string {
@@ -19114,7 +19268,7 @@ type AlfTaskGetTasksInput struct {
 
 func (x *AlfTaskGetTasksInput) Reset() {
 	*x = AlfTaskGetTasksInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[263]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[265]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19126,7 +19280,7 @@ func (x *AlfTaskGetTasksInput) String() string {
 func (*AlfTaskGetTasksInput) ProtoMessage() {}
 
 func (x *AlfTaskGetTasksInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[263]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[265]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19139,7 +19293,7 @@ func (x *AlfTaskGetTasksInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AlfTaskGetTasksInput.ProtoReflect.Descriptor instead.
 func (*AlfTaskGetTasksInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{263}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{265}
 }
 
 func (x *AlfTaskGetTasksInput) GetVersion() string {
@@ -19158,7 +19312,7 @@ type AlfTaskGetTasksOutput struct {
 
 func (x *AlfTaskGetTasksOutput) Reset() {
 	*x = AlfTaskGetTasksOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[264]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[266]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19170,7 +19324,7 @@ func (x *AlfTaskGetTasksOutput) String() string {
 func (*AlfTaskGetTasksOutput) ProtoMessage() {}
 
 func (x *AlfTaskGetTasksOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[264]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[266]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19183,7 +19337,7 @@ func (x *AlfTaskGetTasksOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AlfTaskGetTasksOutput.ProtoReflect.Descriptor instead.
 func (*AlfTaskGetTasksOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{264}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{266}
 }
 
 func (x *AlfTaskGetTasksOutput) GetPredefinedTasks() []*AlfTaskPredefinedTask {
@@ -19202,7 +19356,7 @@ type OAuthTokenRequestMapping struct {
 
 func (x *OAuthTokenRequestMapping) Reset() {
 	*x = OAuthTokenRequestMapping{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[265]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[267]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19214,7 +19368,7 @@ func (x *OAuthTokenRequestMapping) String() string {
 func (*OAuthTokenRequestMapping) ProtoMessage() {}
 
 func (x *OAuthTokenRequestMapping) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[265]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[267]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19227,7 +19381,7 @@ func (x *OAuthTokenRequestMapping) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OAuthTokenRequestMapping.ProtoReflect.Descriptor instead.
 func (*OAuthTokenRequestMapping) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{265}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{267}
 }
 
 func (x *OAuthTokenRequestMapping) GetAuthorizationCodeParamName() string {
@@ -19250,7 +19404,7 @@ type OAuthTokenResponseMapping struct {
 
 func (x *OAuthTokenResponseMapping) Reset() {
 	*x = OAuthTokenResponseMapping{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[266]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[268]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19262,7 +19416,7 @@ func (x *OAuthTokenResponseMapping) String() string {
 func (*OAuthTokenResponseMapping) ProtoMessage() {}
 
 func (x *OAuthTokenResponseMapping) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[266]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[268]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19275,7 +19429,7 @@ func (x *OAuthTokenResponseMapping) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OAuthTokenResponseMapping.ProtoReflect.Descriptor instead.
 func (*OAuthTokenResponseMapping) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{266}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{268}
 }
 
 func (x *OAuthTokenResponseMapping) GetAccessTokenPath() string {
@@ -19324,7 +19478,7 @@ type PollingManagerTarget struct {
 
 func (x *PollingManagerTarget) Reset() {
 	*x = PollingManagerTarget{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[267]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[269]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19336,7 +19490,7 @@ func (x *PollingManagerTarget) String() string {
 func (*PollingManagerTarget) ProtoMessage() {}
 
 func (x *PollingManagerTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[267]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[269]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19349,7 +19503,7 @@ func (x *PollingManagerTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PollingManagerTarget.ProtoReflect.Descriptor instead.
 func (*PollingManagerTarget) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{267}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{269}
 }
 
 func (x *PollingManagerTarget) GetChannelId() string {
@@ -19377,7 +19531,7 @@ type PollingGetTargetManagersInput struct {
 
 func (x *PollingGetTargetManagersInput) Reset() {
 	*x = PollingGetTargetManagersInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[268]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[270]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19389,7 +19543,7 @@ func (x *PollingGetTargetManagersInput) String() string {
 func (*PollingGetTargetManagersInput) ProtoMessage() {}
 
 func (x *PollingGetTargetManagersInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[268]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[270]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19402,7 +19556,7 @@ func (x *PollingGetTargetManagersInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PollingGetTargetManagersInput.ProtoReflect.Descriptor instead.
 func (*PollingGetTargetManagersInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{268}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{270}
 }
 
 func (x *PollingGetTargetManagersInput) GetFunctionName() string {
@@ -19437,7 +19591,7 @@ type PollingGetTargetManagersOutput struct {
 
 func (x *PollingGetTargetManagersOutput) Reset() {
 	*x = PollingGetTargetManagersOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[269]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[271]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19449,7 +19603,7 @@ func (x *PollingGetTargetManagersOutput) String() string {
 func (*PollingGetTargetManagersOutput) ProtoMessage() {}
 
 func (x *PollingGetTargetManagersOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[269]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[271]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19462,7 +19616,7 @@ func (x *PollingGetTargetManagersOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PollingGetTargetManagersOutput.ProtoReflect.Descriptor instead.
 func (*PollingGetTargetManagersOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{269}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{271}
 }
 
 func (x *PollingGetTargetManagersOutput) GetTargets() []*PollingManagerTarget {
@@ -19496,7 +19650,7 @@ type DataSourceQueryTableAccess struct {
 
 func (x *DataSourceQueryTableAccess) Reset() {
 	*x = DataSourceQueryTableAccess{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[270]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[272]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19508,7 +19662,7 @@ func (x *DataSourceQueryTableAccess) String() string {
 func (*DataSourceQueryTableAccess) ProtoMessage() {}
 
 func (x *DataSourceQueryTableAccess) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[270]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[272]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19521,7 +19675,7 @@ func (x *DataSourceQueryTableAccess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataSourceQueryTableAccess.ProtoReflect.Descriptor instead.
 func (*DataSourceQueryTableAccess) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{270}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{272}
 }
 
 func (x *DataSourceQueryTableAccess) GetName() string {
@@ -19549,7 +19703,7 @@ type DataSourceQueryFilter struct {
 
 func (x *DataSourceQueryFilter) Reset() {
 	*x = DataSourceQueryFilter{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[271]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[273]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19561,7 +19715,7 @@ func (x *DataSourceQueryFilter) String() string {
 func (*DataSourceQueryFilter) ProtoMessage() {}
 
 func (x *DataSourceQueryFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[271]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[273]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19574,7 +19728,7 @@ func (x *DataSourceQueryFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataSourceQueryFilter.ProtoReflect.Descriptor instead.
 func (*DataSourceQueryFilter) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{271}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{273}
 }
 
 func (x *DataSourceQueryFilter) GetTable() string {
@@ -19608,7 +19762,7 @@ type DataSourceAuthorizeQueryInput struct {
 
 func (x *DataSourceAuthorizeQueryInput) Reset() {
 	*x = DataSourceAuthorizeQueryInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[272]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[274]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19620,7 +19774,7 @@ func (x *DataSourceAuthorizeQueryInput) String() string {
 func (*DataSourceAuthorizeQueryInput) ProtoMessage() {}
 
 func (x *DataSourceAuthorizeQueryInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[272]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[274]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19633,7 +19787,7 @@ func (x *DataSourceAuthorizeQueryInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataSourceAuthorizeQueryInput.ProtoReflect.Descriptor instead.
 func (*DataSourceAuthorizeQueryInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{272}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{274}
 }
 
 func (x *DataSourceAuthorizeQueryInput) GetLocalCatalogAlias() string {
@@ -19660,7 +19814,7 @@ type DataSourceAuthorizeQueryOutput struct {
 
 func (x *DataSourceAuthorizeQueryOutput) Reset() {
 	*x = DataSourceAuthorizeQueryOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[273]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[275]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19672,7 +19826,7 @@ func (x *DataSourceAuthorizeQueryOutput) String() string {
 func (*DataSourceAuthorizeQueryOutput) ProtoMessage() {}
 
 func (x *DataSourceAuthorizeQueryOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[273]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[275]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19685,7 +19839,7 @@ func (x *DataSourceAuthorizeQueryOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataSourceAuthorizeQueryOutput.ProtoReflect.Descriptor instead.
 func (*DataSourceAuthorizeQueryOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{273}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{275}
 }
 
 func (x *DataSourceAuthorizeQueryOutput) GetAuthorized() bool {
@@ -19712,7 +19866,7 @@ type ConfigOAuthClientCredentials struct {
 
 func (x *ConfigOAuthClientCredentials) Reset() {
 	*x = ConfigOAuthClientCredentials{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[274]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[276]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19724,7 +19878,7 @@ func (x *ConfigOAuthClientCredentials) String() string {
 func (*ConfigOAuthClientCredentials) ProtoMessage() {}
 
 func (x *ConfigOAuthClientCredentials) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[274]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[276]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19737,7 +19891,7 @@ func (x *ConfigOAuthClientCredentials) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigOAuthClientCredentials.ProtoReflect.Descriptor instead.
 func (*ConfigOAuthClientCredentials) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{274}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{276}
 }
 
 func (x *ConfigOAuthClientCredentials) GetClientIdFieldKey() string {
@@ -19772,7 +19926,7 @@ type HookUserChatOpenedInput struct {
 
 func (x *HookUserChatOpenedInput) Reset() {
 	*x = HookUserChatOpenedInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[275]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[277]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19784,7 +19938,7 @@ func (x *HookUserChatOpenedInput) String() string {
 func (*HookUserChatOpenedInput) ProtoMessage() {}
 
 func (x *HookUserChatOpenedInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[275]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[277]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19797,7 +19951,7 @@ func (x *HookUserChatOpenedInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HookUserChatOpenedInput.ProtoReflect.Descriptor instead.
 func (*HookUserChatOpenedInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{275}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{277}
 }
 
 func (x *HookUserChatOpenedInput) GetEventId() string {
@@ -19880,7 +20034,7 @@ type HookUserChatOpenedResult struct {
 
 func (x *HookUserChatOpenedResult) Reset() {
 	*x = HookUserChatOpenedResult{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[276]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[278]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19892,7 +20046,7 @@ func (x *HookUserChatOpenedResult) String() string {
 func (*HookUserChatOpenedResult) ProtoMessage() {}
 
 func (x *HookUserChatOpenedResult) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[276]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[278]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19905,7 +20059,7 @@ func (x *HookUserChatOpenedResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HookUserChatOpenedResult.ProtoReflect.Descriptor instead.
 func (*HookUserChatOpenedResult) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{276}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{278}
 }
 
 func (x *HookUserChatOpenedResult) GetHookHandlingResult() string {
@@ -19937,7 +20091,7 @@ type HookTeamChatMessageCreatedInput struct {
 
 func (x *HookTeamChatMessageCreatedInput) Reset() {
 	*x = HookTeamChatMessageCreatedInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[277]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[279]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19949,7 +20103,7 @@ func (x *HookTeamChatMessageCreatedInput) String() string {
 func (*HookTeamChatMessageCreatedInput) ProtoMessage() {}
 
 func (x *HookTeamChatMessageCreatedInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[277]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[279]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19962,7 +20116,7 @@ func (x *HookTeamChatMessageCreatedInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HookTeamChatMessageCreatedInput.ProtoReflect.Descriptor instead.
 func (*HookTeamChatMessageCreatedInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{277}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{279}
 }
 
 func (x *HookTeamChatMessageCreatedInput) GetEventId() string {
@@ -20024,7 +20178,7 @@ type HookTeamChatMessageCreatedResult struct {
 
 func (x *HookTeamChatMessageCreatedResult) Reset() {
 	*x = HookTeamChatMessageCreatedResult{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[278]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[280]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20036,7 +20190,7 @@ func (x *HookTeamChatMessageCreatedResult) String() string {
 func (*HookTeamChatMessageCreatedResult) ProtoMessage() {}
 
 func (x *HookTeamChatMessageCreatedResult) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[278]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[280]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20049,7 +20203,7 @@ func (x *HookTeamChatMessageCreatedResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HookTeamChatMessageCreatedResult.ProtoReflect.Descriptor instead.
 func (*HookTeamChatMessageCreatedResult) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{278}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{280}
 }
 
 func (x *HookTeamChatMessageCreatedResult) GetHookHandlingResult() string {
@@ -20076,7 +20230,7 @@ type DataSourceManagerPermission struct {
 
 func (x *DataSourceManagerPermission) Reset() {
 	*x = DataSourceManagerPermission{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[279]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[281]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20088,7 +20242,7 @@ func (x *DataSourceManagerPermission) String() string {
 func (*DataSourceManagerPermission) ProtoMessage() {}
 
 func (x *DataSourceManagerPermission) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[279]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[281]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20101,7 +20255,7 @@ func (x *DataSourceManagerPermission) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataSourceManagerPermission.ProtoReflect.Descriptor instead.
 func (*DataSourceManagerPermission) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{279}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{281}
 }
 
 func (x *DataSourceManagerPermission) GetAction() string {
@@ -20131,7 +20285,7 @@ type ConfigActionRedirect struct {
 
 func (x *ConfigActionRedirect) Reset() {
 	*x = ConfigActionRedirect{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[280]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[282]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20143,7 +20297,7 @@ func (x *ConfigActionRedirect) String() string {
 func (*ConfigActionRedirect) ProtoMessage() {}
 
 func (x *ConfigActionRedirect) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[280]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[282]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20156,7 +20310,7 @@ func (x *ConfigActionRedirect) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigActionRedirect.ProtoReflect.Descriptor instead.
 func (*ConfigActionRedirect) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{280}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{282}
 }
 
 func (x *ConfigActionRedirect) GetUrl() string {
@@ -20185,7 +20339,7 @@ type ConfigActionResult struct {
 
 func (x *ConfigActionResult) Reset() {
 	*x = ConfigActionResult{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[281]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[283]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20197,7 +20351,7 @@ func (x *ConfigActionResult) String() string {
 func (*ConfigActionResult) ProtoMessage() {}
 
 func (x *ConfigActionResult) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[281]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[283]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20210,7 +20364,7 @@ func (x *ConfigActionResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigActionResult.ProtoReflect.Descriptor instead.
 func (*ConfigActionResult) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{281}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{283}
 }
 
 func (x *ConfigActionResult) GetValuesPatch() *structpb.Struct {
@@ -20246,7 +20400,7 @@ type IssueProviderState struct {
 
 func (x *IssueProviderState) Reset() {
 	*x = IssueProviderState{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[282]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[284]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20258,7 +20412,7 @@ func (x *IssueProviderState) String() string {
 func (*IssueProviderState) ProtoMessage() {}
 
 func (x *IssueProviderState) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[282]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[284]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20271,7 +20425,7 @@ func (x *IssueProviderState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueProviderState.ProtoReflect.Descriptor instead.
 func (*IssueProviderState) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{282}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{284}
 }
 
 func (x *IssueProviderState) GetId() string {
@@ -20305,7 +20459,7 @@ type IssueContainer struct {
 
 func (x *IssueContainer) Reset() {
 	*x = IssueContainer{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[283]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[285]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20317,7 +20471,7 @@ func (x *IssueContainer) String() string {
 func (*IssueContainer) ProtoMessage() {}
 
 func (x *IssueContainer) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[283]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[285]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20330,7 +20484,7 @@ func (x *IssueContainer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueContainer.ProtoReflect.Descriptor instead.
 func (*IssueContainer) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{283}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{285}
 }
 
 func (x *IssueContainer) GetId() string {
@@ -20359,7 +20513,7 @@ type IssueActor struct {
 
 func (x *IssueActor) Reset() {
 	*x = IssueActor{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[284]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[286]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20371,7 +20525,7 @@ func (x *IssueActor) String() string {
 func (*IssueActor) ProtoMessage() {}
 
 func (x *IssueActor) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[284]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[286]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20384,7 +20538,7 @@ func (x *IssueActor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueActor.ProtoReflect.Descriptor instead.
 func (*IssueActor) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{284}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{286}
 }
 
 func (x *IssueActor) GetName() string {
@@ -20415,6 +20569,118 @@ func (x *IssueActor) GetType() string {
 	return ""
 }
 
+type IssueTag struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IssueTag) Reset() {
+	*x = IssueTag{}
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[287]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssueTag) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssueTag) ProtoMessage() {}
+
+func (x *IssueTag) ProtoReflect() protoreflect.Message {
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[287]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssueTag.ProtoReflect.Descriptor instead.
+func (*IssueTag) Descriptor() ([]byte, []int) {
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{287}
+}
+
+func (x *IssueTag) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *IssueTag) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type IssuePriority struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Id            *string                `protobuf:"bytes,2,opt,name=id,proto3,oneof" json:"id,omitempty"`
+	Value         *float64               `protobuf:"fixed64,3,opt,name=value,proto3,oneof" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IssuePriority) Reset() {
+	*x = IssuePriority{}
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[288]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssuePriority) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssuePriority) ProtoMessage() {}
+
+func (x *IssuePriority) ProtoReflect() protoreflect.Message {
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[288]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssuePriority.ProtoReflect.Descriptor instead.
+func (*IssuePriority) Descriptor() ([]byte, []int) {
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{288}
+}
+
+func (x *IssuePriority) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *IssuePriority) GetId() string {
+	if x != nil && x.Id != nil {
+		return *x.Id
+	}
+	return ""
+}
+
+func (x *IssuePriority) GetValue() float64 {
+	if x != nil && x.Value != nil {
+		return *x.Value
+	}
+	return 0
+}
+
 type ExternalIssue struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	IssueId       string                 `protobuf:"bytes,1,opt,name=issue_id,json=issueId,proto3" json:"issue_id,omitempty"`
@@ -20429,13 +20695,16 @@ type ExternalIssue struct {
 	UpdatedAt     *string                `protobuf:"bytes,10,opt,name=updated_at,json=updatedAt,proto3,oneof" json:"updated_at,omitempty"`
 	ClosedAt      *string                `protobuf:"bytes,11,opt,name=closed_at,json=closedAt,proto3,oneof" json:"closed_at,omitempty"`
 	ClosedBy      *IssueActor            `protobuf:"bytes,12,opt,name=closed_by,json=closedBy,proto3" json:"closed_by,omitempty"`
+	Assignees     []*IssueActor          `protobuf:"bytes,13,rep,name=assignees,proto3" json:"assignees,omitempty"`
+	Tags          []*IssueTag            `protobuf:"bytes,14,rep,name=tags,proto3" json:"tags,omitempty"`
+	Priority      *IssuePriority         `protobuf:"bytes,15,opt,name=priority,proto3" json:"priority,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ExternalIssue) Reset() {
 	*x = ExternalIssue{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[285]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[289]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20447,7 +20716,7 @@ func (x *ExternalIssue) String() string {
 func (*ExternalIssue) ProtoMessage() {}
 
 func (x *ExternalIssue) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[285]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[289]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20460,7 +20729,7 @@ func (x *ExternalIssue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExternalIssue.ProtoReflect.Descriptor instead.
 func (*ExternalIssue) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{285}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{289}
 }
 
 func (x *ExternalIssue) GetIssueId() string {
@@ -20547,6 +20816,27 @@ func (x *ExternalIssue) GetClosedBy() *IssueActor {
 	return nil
 }
 
+func (x *ExternalIssue) GetAssignees() []*IssueActor {
+	if x != nil {
+		return x.Assignees
+	}
+	return nil
+}
+
+func (x *ExternalIssue) GetTags() []*IssueTag {
+	if x != nil {
+		return x.Tags
+	}
+	return nil
+}
+
+func (x *ExternalIssue) GetPriority() *IssuePriority {
+	if x != nil {
+		return x.Priority
+	}
+	return nil
+}
+
 type IssueError struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Type          string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
@@ -20560,7 +20850,7 @@ type IssueError struct {
 
 func (x *IssueError) Reset() {
 	*x = IssueError{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[286]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[290]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20572,7 +20862,7 @@ func (x *IssueError) String() string {
 func (*IssueError) ProtoMessage() {}
 
 func (x *IssueError) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[286]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[290]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20585,7 +20875,7 @@ func (x *IssueError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueError.ProtoReflect.Descriptor instead.
 func (*IssueError) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{286}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{290}
 }
 
 func (x *IssueError) GetType() string {
@@ -20633,7 +20923,7 @@ type IssueFieldError struct {
 
 func (x *IssueFieldError) Reset() {
 	*x = IssueFieldError{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[287]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[291]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20645,7 +20935,7 @@ func (x *IssueFieldError) String() string {
 func (*IssueFieldError) ProtoMessage() {}
 
 func (x *IssueFieldError) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[287]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[291]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20658,7 +20948,7 @@ func (x *IssueFieldError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueFieldError.ProtoReflect.Descriptor instead.
 func (*IssueFieldError) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{287}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{291}
 }
 
 func (x *IssueFieldError) GetKey() string {
@@ -20685,7 +20975,7 @@ type IssueRecovery struct {
 
 func (x *IssueRecovery) Reset() {
 	*x = IssueRecovery{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[288]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[292]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20697,7 +20987,7 @@ func (x *IssueRecovery) String() string {
 func (*IssueRecovery) ProtoMessage() {}
 
 func (x *IssueRecovery) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[288]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[292]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20710,7 +21000,7 @@ func (x *IssueRecovery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueRecovery.ProtoReflect.Descriptor instead.
 func (*IssueRecovery) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{288}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{292}
 }
 
 func (x *IssueRecovery) GetSourceIssueId() string {
@@ -20739,7 +21029,7 @@ type IssueTransitionField struct {
 
 func (x *IssueTransitionField) Reset() {
 	*x = IssueTransitionField{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[289]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[293]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20751,7 +21041,7 @@ func (x *IssueTransitionField) String() string {
 func (*IssueTransitionField) ProtoMessage() {}
 
 func (x *IssueTransitionField) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[289]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[293]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20764,7 +21054,7 @@ func (x *IssueTransitionField) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueTransitionField.ProtoReflect.Descriptor instead.
 func (*IssueTransitionField) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{289}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{293}
 }
 
 func (x *IssueTransitionField) GetType() string {
@@ -20807,7 +21097,7 @@ type IssueTransitionInput struct {
 
 func (x *IssueTransitionInput) Reset() {
 	*x = IssueTransitionInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[290]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[294]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20819,7 +21109,7 @@ func (x *IssueTransitionInput) String() string {
 func (*IssueTransitionInput) ProtoMessage() {}
 
 func (x *IssueTransitionInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[290]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[294]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20832,7 +21122,7 @@ func (x *IssueTransitionInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueTransitionInput.ProtoReflect.Descriptor instead.
 func (*IssueTransitionInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{290}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{294}
 }
 
 func (x *IssueTransitionInput) GetType() string {
@@ -20879,7 +21169,7 @@ type IssueTransition struct {
 
 func (x *IssueTransition) Reset() {
 	*x = IssueTransition{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[291]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[295]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20891,7 +21181,7 @@ func (x *IssueTransition) String() string {
 func (*IssueTransition) ProtoMessage() {}
 
 func (x *IssueTransition) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[291]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[295]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20904,7 +21194,7 @@ func (x *IssueTransition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueTransition.ProtoReflect.Descriptor instead.
 func (*IssueTransition) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{291}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{295}
 }
 
 func (x *IssueTransition) GetId() string {
@@ -20971,13 +21261,16 @@ type IssueSearchIssuesInput struct {
 	Limit          *int32                 `protobuf:"varint,4,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
 	OrderBy        *string                `protobuf:"bytes,5,opt,name=order_by,json=orderBy,proto3,oneof" json:"order_by,omitempty"`
 	OrderDirection *string                `protobuf:"bytes,6,opt,name=order_direction,json=orderDirection,proto3,oneof" json:"order_direction,omitempty"`
+	AssigneeIds    []string               `protobuf:"bytes,7,rep,name=assignee_ids,json=assigneeIds,proto3" json:"assignee_ids,omitempty"`
+	States         []string               `protobuf:"bytes,8,rep,name=states,proto3" json:"states,omitempty"`
+	TagIds         []string               `protobuf:"bytes,9,rep,name=tag_ids,json=tagIds,proto3" json:"tag_ids,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
 func (x *IssueSearchIssuesInput) Reset() {
 	*x = IssueSearchIssuesInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[292]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[296]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20989,7 +21282,7 @@ func (x *IssueSearchIssuesInput) String() string {
 func (*IssueSearchIssuesInput) ProtoMessage() {}
 
 func (x *IssueSearchIssuesInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[292]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[296]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21002,7 +21295,7 @@ func (x *IssueSearchIssuesInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueSearchIssuesInput.ProtoReflect.Descriptor instead.
 func (*IssueSearchIssuesInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{292}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{296}
 }
 
 func (x *IssueSearchIssuesInput) GetQuery() string {
@@ -21047,6 +21340,27 @@ func (x *IssueSearchIssuesInput) GetOrderDirection() string {
 	return ""
 }
 
+func (x *IssueSearchIssuesInput) GetAssigneeIds() []string {
+	if x != nil {
+		return x.AssigneeIds
+	}
+	return nil
+}
+
+func (x *IssueSearchIssuesInput) GetStates() []string {
+	if x != nil {
+		return x.States
+	}
+	return nil
+}
+
+func (x *IssueSearchIssuesInput) GetTagIds() []string {
+	if x != nil {
+		return x.TagIds
+	}
+	return nil
+}
+
 type IssueSearchIssuesOutput struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Issues        []*ExternalIssue       `protobuf:"bytes,1,rep,name=issues,proto3" json:"issues,omitempty"`
@@ -21057,7 +21371,7 @@ type IssueSearchIssuesOutput struct {
 
 func (x *IssueSearchIssuesOutput) Reset() {
 	*x = IssueSearchIssuesOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[293]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[297]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21069,7 +21383,7 @@ func (x *IssueSearchIssuesOutput) String() string {
 func (*IssueSearchIssuesOutput) ProtoMessage() {}
 
 func (x *IssueSearchIssuesOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[293]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[297]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21082,7 +21396,7 @@ func (x *IssueSearchIssuesOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueSearchIssuesOutput.ProtoReflect.Descriptor instead.
 func (*IssueSearchIssuesOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{293}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{297}
 }
 
 func (x *IssueSearchIssuesOutput) GetIssues() []*ExternalIssue {
@@ -21109,7 +21423,7 @@ type IssueGetIssueInput struct {
 
 func (x *IssueGetIssueInput) Reset() {
 	*x = IssueGetIssueInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[294]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[298]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21121,7 +21435,7 @@ func (x *IssueGetIssueInput) String() string {
 func (*IssueGetIssueInput) ProtoMessage() {}
 
 func (x *IssueGetIssueInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[294]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[298]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21134,7 +21448,7 @@ func (x *IssueGetIssueInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueGetIssueInput.ProtoReflect.Descriptor instead.
 func (*IssueGetIssueInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{294}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{298}
 }
 
 func (x *IssueGetIssueInput) GetIssueId() string {
@@ -21160,7 +21474,7 @@ type IssueGetIssueOutput struct {
 
 func (x *IssueGetIssueOutput) Reset() {
 	*x = IssueGetIssueOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[295]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[299]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21172,7 +21486,7 @@ func (x *IssueGetIssueOutput) String() string {
 func (*IssueGetIssueOutput) ProtoMessage() {}
 
 func (x *IssueGetIssueOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[295]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[299]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21185,7 +21499,7 @@ func (x *IssueGetIssueOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueGetIssueOutput.ProtoReflect.Descriptor instead.
 func (*IssueGetIssueOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{295}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{299}
 }
 
 func (x *IssueGetIssueOutput) GetIssue() *ExternalIssue {
@@ -21204,7 +21518,7 @@ type IssueGetIssuesInput struct {
 
 func (x *IssueGetIssuesInput) Reset() {
 	*x = IssueGetIssuesInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[296]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[300]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21216,7 +21530,7 @@ func (x *IssueGetIssuesInput) String() string {
 func (*IssueGetIssuesInput) ProtoMessage() {}
 
 func (x *IssueGetIssuesInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[296]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[300]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21229,7 +21543,7 @@ func (x *IssueGetIssuesInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueGetIssuesInput.ProtoReflect.Descriptor instead.
 func (*IssueGetIssuesInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{296}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{300}
 }
 
 func (x *IssueGetIssuesInput) GetIssueIds() []string {
@@ -21250,7 +21564,7 @@ type IssueGetIssuesResult struct {
 
 func (x *IssueGetIssuesResult) Reset() {
 	*x = IssueGetIssuesResult{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[297]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[301]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21262,7 +21576,7 @@ func (x *IssueGetIssuesResult) String() string {
 func (*IssueGetIssuesResult) ProtoMessage() {}
 
 func (x *IssueGetIssuesResult) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[297]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[301]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21275,7 +21589,7 @@ func (x *IssueGetIssuesResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueGetIssuesResult.ProtoReflect.Descriptor instead.
 func (*IssueGetIssuesResult) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{297}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{301}
 }
 
 func (x *IssueGetIssuesResult) GetIssueId() string {
@@ -21308,7 +21622,7 @@ type IssueGetIssuesOutput struct {
 
 func (x *IssueGetIssuesOutput) Reset() {
 	*x = IssueGetIssuesOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[298]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[302]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21320,7 +21634,7 @@ func (x *IssueGetIssuesOutput) String() string {
 func (*IssueGetIssuesOutput) ProtoMessage() {}
 
 func (x *IssueGetIssuesOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[298]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[302]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21333,7 +21647,7 @@ func (x *IssueGetIssuesOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueGetIssuesOutput.ProtoReflect.Descriptor instead.
 func (*IssueGetIssuesOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{298}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{302}
 }
 
 func (x *IssueGetIssuesOutput) GetResults() []*IssueGetIssuesResult {
@@ -21354,7 +21668,7 @@ type IssueCreateChoice struct {
 
 func (x *IssueCreateChoice) Reset() {
 	*x = IssueCreateChoice{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[299]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[303]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21366,7 +21680,7 @@ func (x *IssueCreateChoice) String() string {
 func (*IssueCreateChoice) ProtoMessage() {}
 
 func (x *IssueCreateChoice) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[299]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[303]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21379,7 +21693,7 @@ func (x *IssueCreateChoice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueCreateChoice.ProtoReflect.Descriptor instead.
 func (*IssueCreateChoice) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{299}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{303}
 }
 
 func (x *IssueCreateChoice) GetLabel() string {
@@ -21406,7 +21720,7 @@ type IssueCreateFieldValue struct {
 
 func (x *IssueCreateFieldValue) Reset() {
 	*x = IssueCreateFieldValue{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[300]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[304]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21418,7 +21732,7 @@ func (x *IssueCreateFieldValue) String() string {
 func (*IssueCreateFieldValue) ProtoMessage() {}
 
 func (x *IssueCreateFieldValue) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[300]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[304]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21431,7 +21745,7 @@ func (x *IssueCreateFieldValue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueCreateFieldValue.ProtoReflect.Descriptor instead.
 func (*IssueCreateFieldValue) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{300}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{304}
 }
 
 func (x *IssueCreateFieldValue) GetKey() string {
@@ -21470,7 +21784,7 @@ type IssueCreateFormField struct {
 
 func (x *IssueCreateFormField) Reset() {
 	*x = IssueCreateFormField{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[301]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[305]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21482,7 +21796,7 @@ func (x *IssueCreateFormField) String() string {
 func (*IssueCreateFormField) ProtoMessage() {}
 
 func (x *IssueCreateFormField) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[301]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[305]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21495,7 +21809,7 @@ func (x *IssueCreateFormField) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueCreateFormField.ProtoReflect.Descriptor instead.
 func (*IssueCreateFormField) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{301}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{305}
 }
 
 func (x *IssueCreateFormField) GetKey() string {
@@ -21609,7 +21923,7 @@ type IssueCreateValues struct {
 
 func (x *IssueCreateValues) Reset() {
 	*x = IssueCreateValues{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[302]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[306]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21621,7 +21935,7 @@ func (x *IssueCreateValues) String() string {
 func (*IssueCreateValues) ProtoMessage() {}
 
 func (x *IssueCreateValues) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[302]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[306]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21634,7 +21948,7 @@ func (x *IssueCreateValues) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueCreateValues.ProtoReflect.Descriptor instead.
 func (*IssueCreateValues) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{302}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{306}
 }
 
 func (x *IssueCreateValues) GetContainerId() string {
@@ -21685,7 +21999,7 @@ type IssueCreateSelectedValues struct {
 
 func (x *IssueCreateSelectedValues) Reset() {
 	*x = IssueCreateSelectedValues{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[303]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[307]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21697,7 +22011,7 @@ func (x *IssueCreateSelectedValues) String() string {
 func (*IssueCreateSelectedValues) ProtoMessage() {}
 
 func (x *IssueCreateSelectedValues) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[303]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[307]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21710,7 +22024,7 @@ func (x *IssueCreateSelectedValues) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueCreateSelectedValues.ProtoReflect.Descriptor instead.
 func (*IssueCreateSelectedValues) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{303}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{307}
 }
 
 func (x *IssueCreateSelectedValues) GetContainerId() string {
@@ -21758,7 +22072,7 @@ type IssueCreateSchemaPage struct {
 
 func (x *IssueCreateSchemaPage) Reset() {
 	*x = IssueCreateSchemaPage{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[304]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[308]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21770,7 +22084,7 @@ func (x *IssueCreateSchemaPage) String() string {
 func (*IssueCreateSchemaPage) ProtoMessage() {}
 
 func (x *IssueCreateSchemaPage) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[304]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[308]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21783,7 +22097,7 @@ func (x *IssueCreateSchemaPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueCreateSchemaPage.ProtoReflect.Descriptor instead.
 func (*IssueCreateSchemaPage) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{304}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{308}
 }
 
 func (x *IssueCreateSchemaPage) GetKey() string {
@@ -21810,7 +22124,7 @@ type IssueGetCreateSchemaInput struct {
 
 func (x *IssueGetCreateSchemaInput) Reset() {
 	*x = IssueGetCreateSchemaInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[305]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[309]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21822,7 +22136,7 @@ func (x *IssueGetCreateSchemaInput) String() string {
 func (*IssueGetCreateSchemaInput) ProtoMessage() {}
 
 func (x *IssueGetCreateSchemaInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[305]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[309]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21835,7 +22149,7 @@ func (x *IssueGetCreateSchemaInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueGetCreateSchemaInput.ProtoReflect.Descriptor instead.
 func (*IssueGetCreateSchemaInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{305}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{309}
 }
 
 func (x *IssueGetCreateSchemaInput) GetSelected() *IssueCreateSelectedValues {
@@ -21865,7 +22179,7 @@ type IssueGetCreateSchemaOutput struct {
 
 func (x *IssueGetCreateSchemaOutput) Reset() {
 	*x = IssueGetCreateSchemaOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[306]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[310]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21877,7 +22191,7 @@ func (x *IssueGetCreateSchemaOutput) String() string {
 func (*IssueGetCreateSchemaOutput) ProtoMessage() {}
 
 func (x *IssueGetCreateSchemaOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[306]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[310]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21890,7 +22204,7 @@ func (x *IssueGetCreateSchemaOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueGetCreateSchemaOutput.ProtoReflect.Descriptor instead.
 func (*IssueGetCreateSchemaOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{306}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{310}
 }
 
 func (x *IssueGetCreateSchemaOutput) GetAvailability() string {
@@ -21944,7 +22258,7 @@ type IssueCreateIssueInput struct {
 
 func (x *IssueCreateIssueInput) Reset() {
 	*x = IssueCreateIssueInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[307]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[311]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21956,7 +22270,7 @@ func (x *IssueCreateIssueInput) String() string {
 func (*IssueCreateIssueInput) ProtoMessage() {}
 
 func (x *IssueCreateIssueInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[307]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[311]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21969,7 +22283,7 @@ func (x *IssueCreateIssueInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueCreateIssueInput.ProtoReflect.Descriptor instead.
 func (*IssueCreateIssueInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{307}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{311}
 }
 
 func (x *IssueCreateIssueInput) GetContainerId() string {
@@ -22037,7 +22351,7 @@ type IssueCreateIssueOutput struct {
 
 func (x *IssueCreateIssueOutput) Reset() {
 	*x = IssueCreateIssueOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[308]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[312]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22049,7 +22363,7 @@ func (x *IssueCreateIssueOutput) String() string {
 func (*IssueCreateIssueOutput) ProtoMessage() {}
 
 func (x *IssueCreateIssueOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[308]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[312]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22062,7 +22376,7 @@ func (x *IssueCreateIssueOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueCreateIssueOutput.ProtoReflect.Descriptor instead.
 func (*IssueCreateIssueOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{308}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{312}
 }
 
 func (x *IssueCreateIssueOutput) GetIssue() *ExternalIssue {
@@ -22086,7 +22400,7 @@ type IssueCreateCommentInput struct {
 
 func (x *IssueCreateCommentInput) Reset() {
 	*x = IssueCreateCommentInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[309]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[313]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22098,7 +22412,7 @@ func (x *IssueCreateCommentInput) String() string {
 func (*IssueCreateCommentInput) ProtoMessage() {}
 
 func (x *IssueCreateCommentInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[309]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[313]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22111,7 +22425,7 @@ func (x *IssueCreateCommentInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueCreateCommentInput.ProtoReflect.Descriptor instead.
 func (*IssueCreateCommentInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{309}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{313}
 }
 
 func (x *IssueCreateCommentInput) GetIssueId() string {
@@ -22159,7 +22473,7 @@ type IssueCreateCommentOutput struct {
 
 func (x *IssueCreateCommentOutput) Reset() {
 	*x = IssueCreateCommentOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[310]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[314]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22171,7 +22485,7 @@ func (x *IssueCreateCommentOutput) String() string {
 func (*IssueCreateCommentOutput) ProtoMessage() {}
 
 func (x *IssueCreateCommentOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[310]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[314]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22184,7 +22498,7 @@ func (x *IssueCreateCommentOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueCreateCommentOutput.ProtoReflect.Descriptor instead.
 func (*IssueCreateCommentOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{310}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{314}
 }
 
 func (x *IssueCreateCommentOutput) GetCommentId() string {
@@ -22201,6 +22515,511 @@ func (x *IssueCreateCommentOutput) GetUrl() string {
 	return ""
 }
 
+// Optional Issue update group; getUpdateSchema and updateIssue are registered together.
+type IssueUpdateFormField struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	Required      *bool                  `protobuf:"varint,3,opt,name=required,proto3,oneof" json:"required,omitempty"`
+	ReadOnly      *bool                  `protobuf:"varint,4,opt,name=read_only,json=readOnly,proto3,oneof" json:"read_only,omitempty"`
+	CurrentValue  *structpb.Value        `protobuf:"bytes,5,opt,name=current_value,json=currentValue,proto3" json:"current_value,omitempty"`
+	Description   *string                `protobuf:"bytes,6,opt,name=description,proto3,oneof" json:"description,omitempty"`
+	Type          string                 `protobuf:"bytes,7,opt,name=type,proto3" json:"type,omitempty"`
+	Choices       []*IssueCreateChoice   `protobuf:"bytes,8,rep,name=choices,proto3" json:"choices,omitempty"`
+	Min           *float64               `protobuf:"fixed64,9,opt,name=min,proto3,oneof" json:"min,omitempty"`
+	Max           *float64               `protobuf:"fixed64,10,opt,name=max,proto3,oneof" json:"max,omitempty"`
+	MaxLength     *int32                 `protobuf:"varint,11,opt,name=max_length,json=maxLength,proto3,oneof" json:"max_length,omitempty"`
+	MaxItems      *int32                 `protobuf:"varint,12,opt,name=max_items,json=maxItems,proto3,oneof" json:"max_items,omitempty"`
+	Next          *string                `protobuf:"bytes,13,opt,name=next,proto3,oneof" json:"next,omitempty"`
+	SupportsPatch *bool                  `protobuf:"varint,14,opt,name=supports_patch,json=supportsPatch,proto3,oneof" json:"supports_patch,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IssueUpdateFormField) Reset() {
+	*x = IssueUpdateFormField{}
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[315]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssueUpdateFormField) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssueUpdateFormField) ProtoMessage() {}
+
+func (x *IssueUpdateFormField) ProtoReflect() protoreflect.Message {
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[315]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssueUpdateFormField.ProtoReflect.Descriptor instead.
+func (*IssueUpdateFormField) Descriptor() ([]byte, []int) {
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{315}
+}
+
+func (x *IssueUpdateFormField) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *IssueUpdateFormField) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *IssueUpdateFormField) GetRequired() bool {
+	if x != nil && x.Required != nil {
+		return *x.Required
+	}
+	return false
+}
+
+func (x *IssueUpdateFormField) GetReadOnly() bool {
+	if x != nil && x.ReadOnly != nil {
+		return *x.ReadOnly
+	}
+	return false
+}
+
+func (x *IssueUpdateFormField) GetCurrentValue() *structpb.Value {
+	if x != nil {
+		return x.CurrentValue
+	}
+	return nil
+}
+
+func (x *IssueUpdateFormField) GetDescription() string {
+	if x != nil && x.Description != nil {
+		return *x.Description
+	}
+	return ""
+}
+
+func (x *IssueUpdateFormField) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *IssueUpdateFormField) GetChoices() []*IssueCreateChoice {
+	if x != nil {
+		return x.Choices
+	}
+	return nil
+}
+
+func (x *IssueUpdateFormField) GetMin() float64 {
+	if x != nil && x.Min != nil {
+		return *x.Min
+	}
+	return 0
+}
+
+func (x *IssueUpdateFormField) GetMax() float64 {
+	if x != nil && x.Max != nil {
+		return *x.Max
+	}
+	return 0
+}
+
+func (x *IssueUpdateFormField) GetMaxLength() int32 {
+	if x != nil && x.MaxLength != nil {
+		return *x.MaxLength
+	}
+	return 0
+}
+
+func (x *IssueUpdateFormField) GetMaxItems() int32 {
+	if x != nil && x.MaxItems != nil {
+		return *x.MaxItems
+	}
+	return 0
+}
+
+func (x *IssueUpdateFormField) GetNext() string {
+	if x != nil && x.Next != nil {
+		return *x.Next
+	}
+	return ""
+}
+
+func (x *IssueUpdateFormField) GetSupportsPatch() bool {
+	if x != nil && x.SupportsPatch != nil {
+		return *x.SupportsPatch
+	}
+	return false
+}
+
+type IssueUpdateFieldPatch struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	Value         *structpb.Value        `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	Clear         *bool                  `protobuf:"varint,3,opt,name=clear,proto3,oneof" json:"clear,omitempty"`
+	Add           []*structpb.Value      `protobuf:"bytes,4,rep,name=add,proto3" json:"add,omitempty"`
+	Remove        []*structpb.Value      `protobuf:"bytes,5,rep,name=remove,proto3" json:"remove,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IssueUpdateFieldPatch) Reset() {
+	*x = IssueUpdateFieldPatch{}
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[316]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssueUpdateFieldPatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssueUpdateFieldPatch) ProtoMessage() {}
+
+func (x *IssueUpdateFieldPatch) ProtoReflect() protoreflect.Message {
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[316]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssueUpdateFieldPatch.ProtoReflect.Descriptor instead.
+func (*IssueUpdateFieldPatch) Descriptor() ([]byte, []int) {
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{316}
+}
+
+func (x *IssueUpdateFieldPatch) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *IssueUpdateFieldPatch) GetValue() *structpb.Value {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
+func (x *IssueUpdateFieldPatch) GetClear() bool {
+	if x != nil && x.Clear != nil {
+		return *x.Clear
+	}
+	return false
+}
+
+func (x *IssueUpdateFieldPatch) GetAdd() []*structpb.Value {
+	if x != nil {
+		return x.Add
+	}
+	return nil
+}
+
+func (x *IssueUpdateFieldPatch) GetRemove() []*structpb.Value {
+	if x != nil {
+		return x.Remove
+	}
+	return nil
+}
+
+type IssueGetUpdateSchemaInput struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	IssueId       string                 `protobuf:"bytes,1,opt,name=issue_id,json=issueId,proto3" json:"issue_id,omitempty"`
+	Page          *IssueCreateSchemaPage `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IssueGetUpdateSchemaInput) Reset() {
+	*x = IssueGetUpdateSchemaInput{}
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[317]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssueGetUpdateSchemaInput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssueGetUpdateSchemaInput) ProtoMessage() {}
+
+func (x *IssueGetUpdateSchemaInput) ProtoReflect() protoreflect.Message {
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[317]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssueGetUpdateSchemaInput.ProtoReflect.Descriptor instead.
+func (*IssueGetUpdateSchemaInput) Descriptor() ([]byte, []int) {
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{317}
+}
+
+func (x *IssueGetUpdateSchemaInput) GetIssueId() string {
+	if x != nil {
+		return x.IssueId
+	}
+	return ""
+}
+
+func (x *IssueGetUpdateSchemaInput) GetPage() *IssueCreateSchemaPage {
+	if x != nil {
+		return x.Page
+	}
+	return nil
+}
+
+type IssueGetUpdateSchemaOutput struct {
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	Availability  string                  `protobuf:"bytes,1,opt,name=availability,proto3" json:"availability,omitempty"`
+	AccountRef    *string                 `protobuf:"bytes,2,opt,name=account_ref,json=accountRef,proto3,oneof" json:"account_ref,omitempty"`
+	StateToken    *string                 `protobuf:"bytes,3,opt,name=state_token,json=stateToken,proto3,oneof" json:"state_token,omitempty"`
+	Fields        []*IssueUpdateFormField `protobuf:"bytes,4,rep,name=fields,proto3" json:"fields,omitempty"`
+	Reason        *string                 `protobuf:"bytes,5,opt,name=reason,proto3,oneof" json:"reason,omitempty"`
+	ExternalUrl   *string                 `protobuf:"bytes,6,opt,name=external_url,json=externalUrl,proto3,oneof" json:"external_url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IssueGetUpdateSchemaOutput) Reset() {
+	*x = IssueGetUpdateSchemaOutput{}
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[318]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssueGetUpdateSchemaOutput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssueGetUpdateSchemaOutput) ProtoMessage() {}
+
+func (x *IssueGetUpdateSchemaOutput) ProtoReflect() protoreflect.Message {
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[318]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssueGetUpdateSchemaOutput.ProtoReflect.Descriptor instead.
+func (*IssueGetUpdateSchemaOutput) Descriptor() ([]byte, []int) {
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{318}
+}
+
+func (x *IssueGetUpdateSchemaOutput) GetAvailability() string {
+	if x != nil {
+		return x.Availability
+	}
+	return ""
+}
+
+func (x *IssueGetUpdateSchemaOutput) GetAccountRef() string {
+	if x != nil && x.AccountRef != nil {
+		return *x.AccountRef
+	}
+	return ""
+}
+
+func (x *IssueGetUpdateSchemaOutput) GetStateToken() string {
+	if x != nil && x.StateToken != nil {
+		return *x.StateToken
+	}
+	return ""
+}
+
+func (x *IssueGetUpdateSchemaOutput) GetFields() []*IssueUpdateFormField {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
+}
+
+func (x *IssueGetUpdateSchemaOutput) GetReason() string {
+	if x != nil && x.Reason != nil {
+		return *x.Reason
+	}
+	return ""
+}
+
+func (x *IssueGetUpdateSchemaOutput) GetExternalUrl() string {
+	if x != nil && x.ExternalUrl != nil {
+		return *x.ExternalUrl
+	}
+	return ""
+}
+
+type IssueUpdateIssueInput struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	IssueId       string                   `protobuf:"bytes,1,opt,name=issue_id,json=issueId,proto3" json:"issue_id,omitempty"`
+	AccountRef    string                   `protobuf:"bytes,2,opt,name=account_ref,json=accountRef,proto3" json:"account_ref,omitempty"`
+	StateToken    string                   `protobuf:"bytes,3,opt,name=state_token,json=stateToken,proto3" json:"state_token,omitempty"`
+	RequestId     string                   `protobuf:"bytes,4,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	RecoveryOnly  *bool                    `protobuf:"varint,5,opt,name=recovery_only,json=recoveryOnly,proto3,oneof" json:"recovery_only,omitempty"`
+	Title         *string                  `protobuf:"bytes,6,opt,name=title,proto3,oneof" json:"title,omitempty"`
+	Description   *string                  `protobuf:"bytes,7,opt,name=description,proto3,oneof" json:"description,omitempty"`
+	Fields        []*IssueUpdateFieldPatch `protobuf:"bytes,8,rep,name=fields,proto3" json:"fields,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IssueUpdateIssueInput) Reset() {
+	*x = IssueUpdateIssueInput{}
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[319]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssueUpdateIssueInput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssueUpdateIssueInput) ProtoMessage() {}
+
+func (x *IssueUpdateIssueInput) ProtoReflect() protoreflect.Message {
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[319]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssueUpdateIssueInput.ProtoReflect.Descriptor instead.
+func (*IssueUpdateIssueInput) Descriptor() ([]byte, []int) {
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{319}
+}
+
+func (x *IssueUpdateIssueInput) GetIssueId() string {
+	if x != nil {
+		return x.IssueId
+	}
+	return ""
+}
+
+func (x *IssueUpdateIssueInput) GetAccountRef() string {
+	if x != nil {
+		return x.AccountRef
+	}
+	return ""
+}
+
+func (x *IssueUpdateIssueInput) GetStateToken() string {
+	if x != nil {
+		return x.StateToken
+	}
+	return ""
+}
+
+func (x *IssueUpdateIssueInput) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *IssueUpdateIssueInput) GetRecoveryOnly() bool {
+	if x != nil && x.RecoveryOnly != nil {
+		return *x.RecoveryOnly
+	}
+	return false
+}
+
+func (x *IssueUpdateIssueInput) GetTitle() string {
+	if x != nil && x.Title != nil {
+		return *x.Title
+	}
+	return ""
+}
+
+func (x *IssueUpdateIssueInput) GetDescription() string {
+	if x != nil && x.Description != nil {
+		return *x.Description
+	}
+	return ""
+}
+
+func (x *IssueUpdateIssueInput) GetFields() []*IssueUpdateFieldPatch {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
+}
+
+type IssueUpdateIssueOutput struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Issue         *ExternalIssue         `protobuf:"bytes,1,opt,name=issue,proto3" json:"issue,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IssueUpdateIssueOutput) Reset() {
+	*x = IssueUpdateIssueOutput{}
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[320]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssueUpdateIssueOutput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssueUpdateIssueOutput) ProtoMessage() {}
+
+func (x *IssueUpdateIssueOutput) ProtoReflect() protoreflect.Message {
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[320]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssueUpdateIssueOutput.ProtoReflect.Descriptor instead.
+func (*IssueUpdateIssueOutput) Descriptor() ([]byte, []int) {
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{320}
+}
+
+func (x *IssueUpdateIssueOutput) GetIssue() *ExternalIssue {
+	if x != nil {
+		return x.Issue
+	}
+	return nil
+}
+
 type IssueGetIssueTransitionsInput struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	IssueId       string                 `protobuf:"bytes,1,opt,name=issue_id,json=issueId,proto3" json:"issue_id,omitempty"`
@@ -22210,7 +23029,7 @@ type IssueGetIssueTransitionsInput struct {
 
 func (x *IssueGetIssueTransitionsInput) Reset() {
 	*x = IssueGetIssueTransitionsInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[311]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[321]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22222,7 +23041,7 @@ func (x *IssueGetIssueTransitionsInput) String() string {
 func (*IssueGetIssueTransitionsInput) ProtoMessage() {}
 
 func (x *IssueGetIssueTransitionsInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[311]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[321]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22235,7 +23054,7 @@ func (x *IssueGetIssueTransitionsInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueGetIssueTransitionsInput.ProtoReflect.Descriptor instead.
 func (*IssueGetIssueTransitionsInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{311}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{321}
 }
 
 func (x *IssueGetIssueTransitionsInput) GetIssueId() string {
@@ -22255,7 +23074,7 @@ type IssueGetIssueTransitionsOutput struct {
 
 func (x *IssueGetIssueTransitionsOutput) Reset() {
 	*x = IssueGetIssueTransitionsOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[312]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[322]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22267,7 +23086,7 @@ func (x *IssueGetIssueTransitionsOutput) String() string {
 func (*IssueGetIssueTransitionsOutput) ProtoMessage() {}
 
 func (x *IssueGetIssueTransitionsOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[312]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[322]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22280,7 +23099,7 @@ func (x *IssueGetIssueTransitionsOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueGetIssueTransitionsOutput.ProtoReflect.Descriptor instead.
 func (*IssueGetIssueTransitionsOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{312}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{322}
 }
 
 func (x *IssueGetIssueTransitionsOutput) GetStateToken() string {
@@ -22310,7 +23129,7 @@ type IssueExecuteIssueTransitionInput struct {
 
 func (x *IssueExecuteIssueTransitionInput) Reset() {
 	*x = IssueExecuteIssueTransitionInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[313]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[323]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22322,7 +23141,7 @@ func (x *IssueExecuteIssueTransitionInput) String() string {
 func (*IssueExecuteIssueTransitionInput) ProtoMessage() {}
 
 func (x *IssueExecuteIssueTransitionInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[313]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[323]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22335,7 +23154,7 @@ func (x *IssueExecuteIssueTransitionInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueExecuteIssueTransitionInput.ProtoReflect.Descriptor instead.
 func (*IssueExecuteIssueTransitionInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{313}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{323}
 }
 
 func (x *IssueExecuteIssueTransitionInput) GetIssueId() string {
@@ -22382,7 +23201,7 @@ type IssueExecuteIssueTransitionOutput struct {
 
 func (x *IssueExecuteIssueTransitionOutput) Reset() {
 	*x = IssueExecuteIssueTransitionOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[314]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[324]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22394,7 +23213,7 @@ func (x *IssueExecuteIssueTransitionOutput) String() string {
 func (*IssueExecuteIssueTransitionOutput) ProtoMessage() {}
 
 func (x *IssueExecuteIssueTransitionOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[314]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[324]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22407,7 +23226,7 @@ func (x *IssueExecuteIssueTransitionOutput) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use IssueExecuteIssueTransitionOutput.ProtoReflect.Descriptor instead.
 func (*IssueExecuteIssueTransitionOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{314}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{324}
 }
 
 func (x *IssueExecuteIssueTransitionOutput) GetIssue() *ExternalIssue {
@@ -22429,7 +23248,7 @@ type OAuthScopedParamValue struct {
 
 func (x *OAuthScopedParamValue) Reset() {
 	*x = OAuthScopedParamValue{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[315]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[325]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22441,7 +23260,7 @@ func (x *OAuthScopedParamValue) String() string {
 func (*OAuthScopedParamValue) ProtoMessage() {}
 
 func (x *OAuthScopedParamValue) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[315]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[325]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22454,7 +23273,7 @@ func (x *OAuthScopedParamValue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OAuthScopedParamValue.ProtoReflect.Descriptor instead.
 func (*OAuthScopedParamValue) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{315}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{325}
 }
 
 func (x *OAuthScopedParamValue) GetChannel() string {
@@ -22483,7 +23302,7 @@ type OAuthAuthorizationRequestMapping struct {
 
 func (x *OAuthAuthorizationRequestMapping) Reset() {
 	*x = OAuthAuthorizationRequestMapping{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[316]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[326]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22495,7 +23314,7 @@ func (x *OAuthAuthorizationRequestMapping) String() string {
 func (*OAuthAuthorizationRequestMapping) ProtoMessage() {}
 
 func (x *OAuthAuthorizationRequestMapping) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[316]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[326]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22508,7 +23327,7 @@ func (x *OAuthAuthorizationRequestMapping) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OAuthAuthorizationRequestMapping.ProtoReflect.Descriptor instead.
 func (*OAuthAuthorizationRequestMapping) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{316}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{326}
 }
 
 func (x *OAuthAuthorizationRequestMapping) GetClientIdParamName() string {
@@ -22543,7 +23362,7 @@ type IssueSubscriptionStartInput struct {
 
 func (x *IssueSubscriptionStartInput) Reset() {
 	*x = IssueSubscriptionStartInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[317]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[327]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22555,7 +23374,7 @@ func (x *IssueSubscriptionStartInput) String() string {
 func (*IssueSubscriptionStartInput) ProtoMessage() {}
 
 func (x *IssueSubscriptionStartInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[317]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[327]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22568,7 +23387,7 @@ func (x *IssueSubscriptionStartInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueSubscriptionStartInput.ProtoReflect.Descriptor instead.
 func (*IssueSubscriptionStartInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{317}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{327}
 }
 
 func (x *IssueSubscriptionStartInput) GetSubscriptionId() string {
@@ -22596,7 +23415,7 @@ type IssueSubscriptionStartOutput struct {
 
 func (x *IssueSubscriptionStartOutput) Reset() {
 	*x = IssueSubscriptionStartOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[318]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[328]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22608,7 +23427,7 @@ func (x *IssueSubscriptionStartOutput) String() string {
 func (*IssueSubscriptionStartOutput) ProtoMessage() {}
 
 func (x *IssueSubscriptionStartOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[318]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[328]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22621,7 +23440,7 @@ func (x *IssueSubscriptionStartOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueSubscriptionStartOutput.ProtoReflect.Descriptor instead.
 func (*IssueSubscriptionStartOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{318}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{328}
 }
 
 func (x *IssueSubscriptionStartOutput) GetStatus() string {
@@ -22654,7 +23473,7 @@ type IssueSubscriptionStopInput struct {
 
 func (x *IssueSubscriptionStopInput) Reset() {
 	*x = IssueSubscriptionStopInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[319]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[329]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22666,7 +23485,7 @@ func (x *IssueSubscriptionStopInput) String() string {
 func (*IssueSubscriptionStopInput) ProtoMessage() {}
 
 func (x *IssueSubscriptionStopInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[319]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[329]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22679,7 +23498,7 @@ func (x *IssueSubscriptionStopInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueSubscriptionStopInput.ProtoReflect.Descriptor instead.
 func (*IssueSubscriptionStopInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{319}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{329}
 }
 
 func (x *IssueSubscriptionStopInput) GetSubscriptionId() string {
@@ -22698,7 +23517,7 @@ type IssueSubscriptionStopOutput struct {
 
 func (x *IssueSubscriptionStopOutput) Reset() {
 	*x = IssueSubscriptionStopOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[320]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[330]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22710,7 +23529,7 @@ func (x *IssueSubscriptionStopOutput) String() string {
 func (*IssueSubscriptionStopOutput) ProtoMessage() {}
 
 func (x *IssueSubscriptionStopOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[320]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[330]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22723,7 +23542,7 @@ func (x *IssueSubscriptionStopOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueSubscriptionStopOutput.ProtoReflect.Descriptor instead.
 func (*IssueSubscriptionStopOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{320}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{330}
 }
 
 func (x *IssueSubscriptionStopOutput) GetStopped() bool {
@@ -22743,7 +23562,7 @@ type OAuthConfigBinding struct {
 
 func (x *OAuthConfigBinding) Reset() {
 	*x = OAuthConfigBinding{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[321]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[331]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22755,7 +23574,7 @@ func (x *OAuthConfigBinding) String() string {
 func (*OAuthConfigBinding) ProtoMessage() {}
 
 func (x *OAuthConfigBinding) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[321]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[331]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22768,7 +23587,7 @@ func (x *OAuthConfigBinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OAuthConfigBinding.ProtoReflect.Descriptor instead.
 func (*OAuthConfigBinding) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{321}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{331}
 }
 
 func (x *OAuthConfigBinding) GetScope() string {
@@ -22795,7 +23614,7 @@ type OAuthConnectionConfig struct {
 
 func (x *OAuthConnectionConfig) Reset() {
 	*x = OAuthConnectionConfig{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[322]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[332]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22807,7 +23626,7 @@ func (x *OAuthConnectionConfig) String() string {
 func (*OAuthConnectionConfig) ProtoMessage() {}
 
 func (x *OAuthConnectionConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[322]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[332]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22820,7 +23639,7 @@ func (x *OAuthConnectionConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OAuthConnectionConfig.ProtoReflect.Descriptor instead.
 func (*OAuthConnectionConfig) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{322}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{332}
 }
 
 func (x *OAuthConnectionConfig) GetMode() string {
@@ -22848,7 +23667,7 @@ type OAuthConfigTarget struct {
 
 func (x *OAuthConfigTarget) Reset() {
 	*x = OAuthConfigTarget{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[323]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[333]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22860,7 +23679,7 @@ func (x *OAuthConfigTarget) String() string {
 func (*OAuthConfigTarget) ProtoMessage() {}
 
 func (x *OAuthConfigTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[323]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[333]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22873,7 +23692,7 @@ func (x *OAuthConfigTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OAuthConfigTarget.ProtoReflect.Descriptor instead.
 func (*OAuthConfigTarget) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{323}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{333}
 }
 
 func (x *OAuthConfigTarget) GetScope() string {
@@ -22909,7 +23728,7 @@ type OAuthResolveAuthConfigInput struct {
 
 func (x *OAuthResolveAuthConfigInput) Reset() {
 	*x = OAuthResolveAuthConfigInput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[324]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[334]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22921,7 +23740,7 @@ func (x *OAuthResolveAuthConfigInput) String() string {
 func (*OAuthResolveAuthConfigInput) ProtoMessage() {}
 
 func (x *OAuthResolveAuthConfigInput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[324]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[334]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22934,7 +23753,7 @@ func (x *OAuthResolveAuthConfigInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OAuthResolveAuthConfigInput.ProtoReflect.Descriptor instead.
 func (*OAuthResolveAuthConfigInput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{324}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{334}
 }
 
 func (x *OAuthResolveAuthConfigInput) GetAttemptId() string {
@@ -22979,7 +23798,7 @@ type OAuthResolveAuthConfigOutput struct {
 
 func (x *OAuthResolveAuthConfigOutput) Reset() {
 	*x = OAuthResolveAuthConfigOutput{}
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[325]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[335]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22991,7 +23810,7 @@ func (x *OAuthResolveAuthConfigOutput) String() string {
 func (*OAuthResolveAuthConfigOutput) ProtoMessage() {}
 
 func (x *OAuthResolveAuthConfigOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[325]
+	mi := &file_channel_app_sdk_v1_extension_proto_msgTypes[335]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23004,7 +23823,7 @@ func (x *OAuthResolveAuthConfigOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OAuthResolveAuthConfigOutput.ProtoReflect.Descriptor instead.
 func (*OAuthResolveAuthConfigOutput) Descriptor() ([]byte, []int) {
-	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{325}
+	return file_channel_app_sdk_v1_extension_proto_rawDescGZIP(), []int{335}
 }
 
 func (x *OAuthResolveAuthConfigOutput) GetAuthorizationUrl() *structpb.Value {
@@ -24159,7 +24978,7 @@ const file_channel_app_sdk_v1_extension_proto_rawDesc = "" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\">\n" +
 	"\x12CommerceIdentifier\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"\xa1\f\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\xe3\f\n" +
 	"\x11CommerceOrderItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +
@@ -24208,12 +25027,14 @@ const file_channel_app_sdk_v1_extension_proto_rawDesc = "" +
 	"\x10tracking_company\x18# \x01(\tR\x0ftrackingCompany\x122\n" +
 	"\x15tracking_company_name\x18$ \x01(\tR\x13trackingCompanyName\x12#\n" +
 	"\rshipping_code\x18% \x01(\tR\fshippingCode\x12!\n" +
-	"\fproduct_code\x18& \x01(\tR\vproductCodeB\t\n" +
+	"\fproduct_code\x18& \x01(\tR\vproductCode\x12,\n" +
+	"\x0fdiscount_amount\x18' \x01(\x01H\x05R\x0ediscountAmount\x88\x01\x01B\t\n" +
 	"\a_amountB\x17\n" +
 	"\x15_unfulfilled_quantityB\x14\n" +
 	"\x12_requires_shippingB\x10\n" +
 	"\x0e_option_amountB\t\n" +
-	"\a_bundle\"\xd9\x02\n" +
+	"\a_bundleB\x12\n" +
+	"\x10_discount_amount\"\xd9\x02\n" +
 	"\x17CommerceOrderBundleItem\x12\x1d\n" +
 	"\n" +
 	"product_id\x18\x01 \x01(\tR\tproductId\x12\x1d\n" +
@@ -24761,9 +25582,11 @@ const file_channel_app_sdk_v1_extension_proto_rawDesc = "" +
 	"sendResult\"m\n" +
 	")MessagingInboxOnMediumUserChatClosedInput\x12@\n" +
 	"\tuser_chat\x18\x01 \x01(\v2#.channel.app.sdk.v1.ChannelUserChatR\buserChat\",\n" +
-	"*MessagingInboxOnMediumUserChatClosedOutput\"f\n" +
+	"*MessagingInboxOnMediumUserChatClosedOutput\"\xdb\x01\n" +
 	"\"MessagingInboxGetWritingTypesInput\x12@\n" +
-	"\tuser_chat\x18\x01 \x01(\v2#.channel.app.sdk.v1.ChannelUserChatR\buserChat\"s\n" +
+	"\tuser_chat\x18\x01 \x01(\v2#.channel.app.sdk.v1.ChannelUserChatR\buserChat\x123\n" +
+	"\x04user\x18\x02 \x01(\v2\x1f.channel.app.sdk.v1.ChannelUserR\x04user\x12>\n" +
+	"\bcontacts\x18\x03 \x03(\v2\".channel.app.sdk.v1.ChannelContactR\bcontacts\"s\n" +
 	"#MessagingInboxGetWritingTypesOutput\x12L\n" +
 	"\x10writing_type_map\x18\x01 \x01(\v2\".channel.app.sdk.v1.WritingTypeMapR\x0ewritingTypeMap\"\xd7\x02\n" +
 	"%MessagingInboxGetCustomEditorWamInput\x123\n" +
@@ -24780,17 +25603,25 @@ const file_channel_app_sdk_v1_extension_proto_rawDesc = "" +
 	"\tuser_chat\x18\x01 \x01(\v2#.channel.app.sdk.v1.ChannelUserChatR\buserChat\x12<\n" +
 	"\amessage\x18\x02 \x01(\v2\".channel.app.sdk.v1.ChannelMessageR\amessage\"V\n" +
 	"/MessagingInboxGetMediumMessageErrorReasonOutput\x12#\n" +
-	"\rerror_message\x18\x01 \x01(\tR\ferrorMessage\"'\n" +
+	"\rerror_message\x18\x01 \x01(\tR\ferrorMessage\"!\n" +
+	"\x1fMessagingInboxGetReplyModeInput\"A\n" +
+	" MessagingInboxGetReplyModeOutput\x12\x1d\n" +
+	"\n" +
+	"reply_mode\x18\x01 \x01(\tR\treplyMode\"'\n" +
 	"%MessagingPrebuiltGetWritingTypesInput\"v\n" +
 	"&MessagingPrebuiltGetWritingTypesOutput\x12L\n" +
-	"\x10writing_type_map\x18\x01 \x01(\v2\".channel.app.sdk.v1.WritingTypeMapR\x0ewritingTypeMap\"\x93\x02\n" +
+	"\x10writing_type_map\x18\x01 \x01(\v2\".channel.app.sdk.v1.WritingTypeMapR\x0ewritingTypeMap\"\xbf\x03\n" +
 	"$MessagingPrebuiltValidateEntityInput\x12=\n" +
 	"\amessage\x18\x01 \x01(\v2#.channel.app.sdk.v1.PrebuiltMessageR\amessage\x12\x1f\n" +
 	"\ventity_type\x18\x02 \x01(\tR\n" +
 	"entityType\x12\x1b\n" +
 	"\tentity_id\x18\x03 \x01(\tR\bentityId\x123\n" +
 	"\x16medium_topic_build_key\x18\x04 \x01(\tR\x13mediumTopicBuildKey\x129\n" +
-	"\x19medium_topic_build_labels\x18\x05 \x03(\tR\x16mediumTopicBuildLabels\"\xa6\x01\n" +
+	"\x19medium_topic_build_labels\x18\x05 \x03(\tR\x16mediumTopicBuildLabels\x129\n" +
+	"\fone_time_msg\x18\x06 \x01(\v2\x17.google.protobuf.StructR\n" +
+	"oneTimeMsg\x123\n" +
+	"\bcampaign\x18\a \x01(\v2\x17.google.protobuf.StructR\bcampaign\x12:\n" +
+	"\fcampaign_msg\x18\b \x01(\v2\x17.google.protobuf.StructR\vcampaignMsg\"\xa6\x01\n" +
 	"%MessagingPrebuiltValidateEntityOutput\x12\x1f\n" +
 	"\ventity_type\x18\x01 \x01(\tR\n" +
 	"entityType\x12\x1b\n" +
@@ -24948,7 +25779,16 @@ const file_channel_app_sdk_v1_extension_proto_rawDesc = "" +
 	"\x04type\x18\x04 \x01(\tH\x02R\x04type\x88\x01\x01B\x05\n" +
 	"\x03_idB\x06\n" +
 	"\x04_urlB\a\n" +
-	"\x05_type\"\x8f\x04\n" +
+	"\x05_type\".\n" +
+	"\bIssueTag\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"d\n" +
+	"\rIssuePriority\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x13\n" +
+	"\x02id\x18\x02 \x01(\tH\x00R\x02id\x88\x01\x01\x12\x19\n" +
+	"\x05value\x18\x03 \x01(\x01H\x01R\x05value\x88\x01\x01B\x05\n" +
+	"\x03_idB\b\n" +
+	"\x06_value\"\xbe\x05\n" +
 	"\rExternalIssue\x12\x19\n" +
 	"\bissue_id\x18\x01 \x01(\tR\aissueId\x12\x1e\n" +
 	"\n" +
@@ -24966,7 +25806,10 @@ const file_channel_app_sdk_v1_extension_proto_rawDesc = "" +
 	"updated_at\x18\n" +
 	" \x01(\tH\x01R\tupdatedAt\x88\x01\x01\x12 \n" +
 	"\tclosed_at\x18\v \x01(\tH\x02R\bclosedAt\x88\x01\x01\x12;\n" +
-	"\tclosed_by\x18\f \x01(\v2\x1e.channel.app.sdk.v1.IssueActorR\bclosedByB\x0e\n" +
+	"\tclosed_by\x18\f \x01(\v2\x1e.channel.app.sdk.v1.IssueActorR\bclosedBy\x12<\n" +
+	"\tassignees\x18\r \x03(\v2\x1e.channel.app.sdk.v1.IssueActorR\tassignees\x120\n" +
+	"\x04tags\x18\x0e \x03(\v2\x1c.channel.app.sdk.v1.IssueTagR\x04tags\x12=\n" +
+	"\bpriority\x18\x0f \x01(\v2!.channel.app.sdk.v1.IssuePriorityR\bpriorityB\x0e\n" +
 	"\f_descriptionB\r\n" +
 	"\v_updated_atB\f\n" +
 	"\n" +
@@ -25013,14 +25856,17 @@ const file_channel_app_sdk_v1_extension_proto_rawDesc = "" +
 	"\x06reason\x18\a \x01(\tH\x00R\x06reason\x88\x01\x01\x12&\n" +
 	"\fexternal_url\x18\b \x01(\tH\x01R\vexternalUrl\x88\x01\x01B\t\n" +
 	"\a_reasonB\x0f\n" +
-	"\r_external_url\"\xaf\x02\n" +
+	"\r_external_url\"\x83\x03\n" +
 	"\x16IssueSearchIssuesInput\x12\x19\n" +
 	"\x05query\x18\x01 \x01(\tH\x00R\x05query\x88\x01\x01\x12&\n" +
 	"\fcontainer_id\x18\x02 \x01(\tH\x01R\vcontainerId\x88\x01\x01\x12\x19\n" +
 	"\x05since\x18\x03 \x01(\tH\x02R\x05since\x88\x01\x01\x12\x19\n" +
 	"\x05limit\x18\x04 \x01(\x05H\x03R\x05limit\x88\x01\x01\x12\x1e\n" +
 	"\border_by\x18\x05 \x01(\tH\x04R\aorderBy\x88\x01\x01\x12,\n" +
-	"\x0forder_direction\x18\x06 \x01(\tH\x05R\x0eorderDirection\x88\x01\x01B\b\n" +
+	"\x0forder_direction\x18\x06 \x01(\tH\x05R\x0eorderDirection\x88\x01\x01\x12!\n" +
+	"\fassignee_ids\x18\a \x03(\tR\vassigneeIds\x12\x16\n" +
+	"\x06states\x18\b \x03(\tR\x06states\x12\x17\n" +
+	"\atag_ids\x18\t \x03(\tR\x06tagIdsB\b\n" +
 	"\x06_queryB\x0f\n" +
 	"\r_container_idB\b\n" +
 	"\x06_sinceB\b\n" +
@@ -25147,7 +25993,75 @@ const file_channel_app_sdk_v1_extension_proto_rawDesc = "" +
 	"\n" +
 	"comment_id\x18\x01 \x01(\tR\tcommentId\x12\x15\n" +
 	"\x03url\x18\x02 \x01(\tH\x00R\x03url\x88\x01\x01B\x06\n" +
-	"\x04_url\":\n" +
+	"\x04_url\"\xe7\x04\n" +
+	"\x14IssueUpdateFormField\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x1f\n" +
+	"\brequired\x18\x03 \x01(\bH\x00R\brequired\x88\x01\x01\x12 \n" +
+	"\tread_only\x18\x04 \x01(\bH\x01R\breadOnly\x88\x01\x01\x12;\n" +
+	"\rcurrent_value\x18\x05 \x01(\v2\x16.google.protobuf.ValueR\fcurrentValue\x12%\n" +
+	"\vdescription\x18\x06 \x01(\tH\x02R\vdescription\x88\x01\x01\x12\x12\n" +
+	"\x04type\x18\a \x01(\tR\x04type\x12?\n" +
+	"\achoices\x18\b \x03(\v2%.channel.app.sdk.v1.IssueCreateChoiceR\achoices\x12\x15\n" +
+	"\x03min\x18\t \x01(\x01H\x03R\x03min\x88\x01\x01\x12\x15\n" +
+	"\x03max\x18\n" +
+	" \x01(\x01H\x04R\x03max\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"max_length\x18\v \x01(\x05H\x05R\tmaxLength\x88\x01\x01\x12 \n" +
+	"\tmax_items\x18\f \x01(\x05H\x06R\bmaxItems\x88\x01\x01\x12\x17\n" +
+	"\x04next\x18\r \x01(\tH\aR\x04next\x88\x01\x01\x12*\n" +
+	"\x0esupports_patch\x18\x0e \x01(\bH\bR\rsupportsPatch\x88\x01\x01B\v\n" +
+	"\t_requiredB\f\n" +
+	"\n" +
+	"_read_onlyB\x0e\n" +
+	"\f_descriptionB\x06\n" +
+	"\x04_minB\x06\n" +
+	"\x04_maxB\r\n" +
+	"\v_max_lengthB\f\n" +
+	"\n" +
+	"_max_itemsB\a\n" +
+	"\x05_nextB\x11\n" +
+	"\x0f_supports_patch\"\xd6\x01\n" +
+	"\x15IssueUpdateFieldPatch\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
+	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value\x12\x19\n" +
+	"\x05clear\x18\x03 \x01(\bH\x00R\x05clear\x88\x01\x01\x12(\n" +
+	"\x03add\x18\x04 \x03(\v2\x16.google.protobuf.ValueR\x03add\x12.\n" +
+	"\x06remove\x18\x05 \x03(\v2\x16.google.protobuf.ValueR\x06removeB\b\n" +
+	"\x06_clear\"u\n" +
+	"\x19IssueGetUpdateSchemaInput\x12\x19\n" +
+	"\bissue_id\x18\x01 \x01(\tR\aissueId\x12=\n" +
+	"\x04page\x18\x02 \x01(\v2).channel.app.sdk.v1.IssueCreateSchemaPageR\x04page\"\xcf\x02\n" +
+	"\x1aIssueGetUpdateSchemaOutput\x12\"\n" +
+	"\favailability\x18\x01 \x01(\tR\favailability\x12$\n" +
+	"\vaccount_ref\x18\x02 \x01(\tH\x00R\n" +
+	"accountRef\x88\x01\x01\x12$\n" +
+	"\vstate_token\x18\x03 \x01(\tH\x01R\n" +
+	"stateToken\x88\x01\x01\x12@\n" +
+	"\x06fields\x18\x04 \x03(\v2(.channel.app.sdk.v1.IssueUpdateFormFieldR\x06fields\x12\x1b\n" +
+	"\x06reason\x18\x05 \x01(\tH\x02R\x06reason\x88\x01\x01\x12&\n" +
+	"\fexternal_url\x18\x06 \x01(\tH\x03R\vexternalUrl\x88\x01\x01B\x0e\n" +
+	"\f_account_refB\x0e\n" +
+	"\f_state_tokenB\t\n" +
+	"\a_reasonB\x0f\n" +
+	"\r_external_url\"\xee\x02\n" +
+	"\x15IssueUpdateIssueInput\x12\x19\n" +
+	"\bissue_id\x18\x01 \x01(\tR\aissueId\x12\x1f\n" +
+	"\vaccount_ref\x18\x02 \x01(\tR\n" +
+	"accountRef\x12\x1f\n" +
+	"\vstate_token\x18\x03 \x01(\tR\n" +
+	"stateToken\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x04 \x01(\tR\trequestId\x12(\n" +
+	"\rrecovery_only\x18\x05 \x01(\bH\x00R\frecoveryOnly\x88\x01\x01\x12\x19\n" +
+	"\x05title\x18\x06 \x01(\tH\x01R\x05title\x88\x01\x01\x12%\n" +
+	"\vdescription\x18\a \x01(\tH\x02R\vdescription\x88\x01\x01\x12A\n" +
+	"\x06fields\x18\b \x03(\v2).channel.app.sdk.v1.IssueUpdateFieldPatchR\x06fieldsB\x10\n" +
+	"\x0e_recovery_onlyB\b\n" +
+	"\x06_titleB\x0e\n" +
+	"\f_description\"Q\n" +
+	"\x16IssueUpdateIssueOutput\x127\n" +
+	"\x05issue\x18\x01 \x01(\v2!.channel.app.sdk.v1.ExternalIssueR\x05issue\":\n" +
 	"\x1dIssueGetIssueTransitionsInput\x12\x19\n" +
 	"\bissue_id\x18\x01 \x01(\tR\aissueId\"\x88\x01\n" +
 	"\x1eIssueGetIssueTransitionsOutput\x12\x1f\n" +
@@ -25228,7 +26142,7 @@ func file_channel_app_sdk_v1_extension_proto_rawDescGZIP() []byte {
 	return file_channel_app_sdk_v1_extension_proto_rawDescData
 }
 
-var file_channel_app_sdk_v1_extension_proto_msgTypes = make([]protoimpl.MessageInfo, 354)
+var file_channel_app_sdk_v1_extension_proto_msgTypes = make([]protoimpl.MessageInfo, 364)
 var file_channel_app_sdk_v1_extension_proto_goTypes = []any{
 	(*ExtensionEmptyInput)(nil),                                    // 0: channel.app.sdk.v1.ExtensionEmptyInput
 	(*ExtensionChat)(nil),                                          // 1: channel.app.sdk.v1.ExtensionChat
@@ -25479,228 +26393,239 @@ var file_channel_app_sdk_v1_extension_proto_goTypes = []any{
 	(*MessagingInboxGetMediumTopicSelectorWamInput)(nil),           // 246: channel.app.sdk.v1.MessagingInboxGetMediumTopicSelectorWamInput
 	(*MessagingInboxGetMediumMessageErrorReasonInput)(nil),         // 247: channel.app.sdk.v1.MessagingInboxGetMediumMessageErrorReasonInput
 	(*MessagingInboxGetMediumMessageErrorReasonOutput)(nil),        // 248: channel.app.sdk.v1.MessagingInboxGetMediumMessageErrorReasonOutput
-	(*MessagingPrebuiltGetWritingTypesInput)(nil),                  // 249: channel.app.sdk.v1.MessagingPrebuiltGetWritingTypesInput
-	(*MessagingPrebuiltGetWritingTypesOutput)(nil),                 // 250: channel.app.sdk.v1.MessagingPrebuiltGetWritingTypesOutput
-	(*MessagingPrebuiltValidateEntityInput)(nil),                   // 251: channel.app.sdk.v1.MessagingPrebuiltValidateEntityInput
-	(*MessagingPrebuiltValidateEntityOutput)(nil),                  // 252: channel.app.sdk.v1.MessagingPrebuiltValidateEntityOutput
-	(*MessagingPrebuiltGetCustomEditorWamInput)(nil),               // 253: channel.app.sdk.v1.MessagingPrebuiltGetCustomEditorWamInput
-	(*MessagingPrebuiltGetMediumTopicBuilderSelectorWamInput)(nil), // 254: channel.app.sdk.v1.MessagingPrebuiltGetMediumTopicBuilderSelectorWamInput
-	(*MessagingPrebuiltBuildMediumTopicsInput)(nil),                // 255: channel.app.sdk.v1.MessagingPrebuiltBuildMediumTopicsInput
-	(*MessagingPrebuiltBuildMediumTopicsOutput)(nil),               // 256: channel.app.sdk.v1.MessagingPrebuiltBuildMediumTopicsOutput
-	(*MessagingPrebuiltGetDefaultOptionsInput)(nil),                // 257: channel.app.sdk.v1.MessagingPrebuiltGetDefaultOptionsInput
-	(*MessagingDefaultOptions)(nil),                                // 258: channel.app.sdk.v1.MessagingDefaultOptions
-	(*MessagingPrebuiltGetDefaultOptionsOutput)(nil),               // 259: channel.app.sdk.v1.MessagingPrebuiltGetDefaultOptionsOutput
-	(*AlfTaskMemoryDefinition)(nil),                                // 260: channel.app.sdk.v1.AlfTaskMemoryDefinition
-	(*AlfTaskWorkflowNode)(nil),                                    // 261: channel.app.sdk.v1.AlfTaskWorkflowNode
-	(*AlfTaskPredefinedTask)(nil),                                  // 262: channel.app.sdk.v1.AlfTaskPredefinedTask
-	(*AlfTaskGetTasksInput)(nil),                                   // 263: channel.app.sdk.v1.AlfTaskGetTasksInput
-	(*AlfTaskGetTasksOutput)(nil),                                  // 264: channel.app.sdk.v1.AlfTaskGetTasksOutput
-	(*OAuthTokenRequestMapping)(nil),                               // 265: channel.app.sdk.v1.OAuthTokenRequestMapping
-	(*OAuthTokenResponseMapping)(nil),                              // 266: channel.app.sdk.v1.OAuthTokenResponseMapping
-	(*PollingManagerTarget)(nil),                                   // 267: channel.app.sdk.v1.PollingManagerTarget
-	(*PollingGetTargetManagersInput)(nil),                          // 268: channel.app.sdk.v1.PollingGetTargetManagersInput
-	(*PollingGetTargetManagersOutput)(nil),                         // 269: channel.app.sdk.v1.PollingGetTargetManagersOutput
-	(*DataSourceQueryTableAccess)(nil),                             // 270: channel.app.sdk.v1.DataSourceQueryTableAccess
-	(*DataSourceQueryFilter)(nil),                                  // 271: channel.app.sdk.v1.DataSourceQueryFilter
-	(*DataSourceAuthorizeQueryInput)(nil),                          // 272: channel.app.sdk.v1.DataSourceAuthorizeQueryInput
-	(*DataSourceAuthorizeQueryOutput)(nil),                         // 273: channel.app.sdk.v1.DataSourceAuthorizeQueryOutput
-	(*ConfigOAuthClientCredentials)(nil),                           // 274: channel.app.sdk.v1.ConfigOAuthClientCredentials
-	(*HookUserChatOpenedInput)(nil),                                // 275: channel.app.sdk.v1.HookUserChatOpenedInput
-	(*HookUserChatOpenedResult)(nil),                               // 276: channel.app.sdk.v1.HookUserChatOpenedResult
-	(*HookTeamChatMessageCreatedInput)(nil),                        // 277: channel.app.sdk.v1.HookTeamChatMessageCreatedInput
-	(*HookTeamChatMessageCreatedResult)(nil),                       // 278: channel.app.sdk.v1.HookTeamChatMessageCreatedResult
-	(*DataSourceManagerPermission)(nil),                            // 279: channel.app.sdk.v1.DataSourceManagerPermission
-	(*ConfigActionRedirect)(nil),                                   // 280: channel.app.sdk.v1.ConfigActionRedirect
-	(*ConfigActionResult)(nil),                                     // 281: channel.app.sdk.v1.ConfigActionResult
-	(*IssueProviderState)(nil),                                     // 282: channel.app.sdk.v1.IssueProviderState
-	(*IssueContainer)(nil),                                         // 283: channel.app.sdk.v1.IssueContainer
-	(*IssueActor)(nil),                                             // 284: channel.app.sdk.v1.IssueActor
-	(*ExternalIssue)(nil),                                          // 285: channel.app.sdk.v1.ExternalIssue
-	(*IssueError)(nil),                                             // 286: channel.app.sdk.v1.IssueError
-	(*IssueFieldError)(nil),                                        // 287: channel.app.sdk.v1.IssueFieldError
-	(*IssueRecovery)(nil),                                          // 288: channel.app.sdk.v1.IssueRecovery
-	(*IssueTransitionField)(nil),                                   // 289: channel.app.sdk.v1.IssueTransitionField
-	(*IssueTransitionInput)(nil),                                   // 290: channel.app.sdk.v1.IssueTransitionInput
-	(*IssueTransition)(nil),                                        // 291: channel.app.sdk.v1.IssueTransition
-	(*IssueSearchIssuesInput)(nil),                                 // 292: channel.app.sdk.v1.IssueSearchIssuesInput
-	(*IssueSearchIssuesOutput)(nil),                                // 293: channel.app.sdk.v1.IssueSearchIssuesOutput
-	(*IssueGetIssueInput)(nil),                                     // 294: channel.app.sdk.v1.IssueGetIssueInput
-	(*IssueGetIssueOutput)(nil),                                    // 295: channel.app.sdk.v1.IssueGetIssueOutput
-	(*IssueGetIssuesInput)(nil),                                    // 296: channel.app.sdk.v1.IssueGetIssuesInput
-	(*IssueGetIssuesResult)(nil),                                   // 297: channel.app.sdk.v1.IssueGetIssuesResult
-	(*IssueGetIssuesOutput)(nil),                                   // 298: channel.app.sdk.v1.IssueGetIssuesOutput
-	(*IssueCreateChoice)(nil),                                      // 299: channel.app.sdk.v1.IssueCreateChoice
-	(*IssueCreateFieldValue)(nil),                                  // 300: channel.app.sdk.v1.IssueCreateFieldValue
-	(*IssueCreateFormField)(nil),                                   // 301: channel.app.sdk.v1.IssueCreateFormField
-	(*IssueCreateValues)(nil),                                      // 302: channel.app.sdk.v1.IssueCreateValues
-	(*IssueCreateSelectedValues)(nil),                              // 303: channel.app.sdk.v1.IssueCreateSelectedValues
-	(*IssueCreateSchemaPage)(nil),                                  // 304: channel.app.sdk.v1.IssueCreateSchemaPage
-	(*IssueGetCreateSchemaInput)(nil),                              // 305: channel.app.sdk.v1.IssueGetCreateSchemaInput
-	(*IssueGetCreateSchemaOutput)(nil),                             // 306: channel.app.sdk.v1.IssueGetCreateSchemaOutput
-	(*IssueCreateIssueInput)(nil),                                  // 307: channel.app.sdk.v1.IssueCreateIssueInput
-	(*IssueCreateIssueOutput)(nil),                                 // 308: channel.app.sdk.v1.IssueCreateIssueOutput
-	(*IssueCreateCommentInput)(nil),                                // 309: channel.app.sdk.v1.IssueCreateCommentInput
-	(*IssueCreateCommentOutput)(nil),                               // 310: channel.app.sdk.v1.IssueCreateCommentOutput
-	(*IssueGetIssueTransitionsInput)(nil),                          // 311: channel.app.sdk.v1.IssueGetIssueTransitionsInput
-	(*IssueGetIssueTransitionsOutput)(nil),                         // 312: channel.app.sdk.v1.IssueGetIssueTransitionsOutput
-	(*IssueExecuteIssueTransitionInput)(nil),                       // 313: channel.app.sdk.v1.IssueExecuteIssueTransitionInput
-	(*IssueExecuteIssueTransitionOutput)(nil),                      // 314: channel.app.sdk.v1.IssueExecuteIssueTransitionOutput
-	(*OAuthScopedParamValue)(nil),                                  // 315: channel.app.sdk.v1.OAuthScopedParamValue
-	(*OAuthAuthorizationRequestMapping)(nil),                       // 316: channel.app.sdk.v1.OAuthAuthorizationRequestMapping
-	(*IssueSubscriptionStartInput)(nil),                            // 317: channel.app.sdk.v1.IssueSubscriptionStartInput
-	(*IssueSubscriptionStartOutput)(nil),                           // 318: channel.app.sdk.v1.IssueSubscriptionStartOutput
-	(*IssueSubscriptionStopInput)(nil),                             // 319: channel.app.sdk.v1.IssueSubscriptionStopInput
-	(*IssueSubscriptionStopOutput)(nil),                            // 320: channel.app.sdk.v1.IssueSubscriptionStopOutput
-	(*OAuthConfigBinding)(nil),                                     // 321: channel.app.sdk.v1.OAuthConfigBinding
-	(*OAuthConnectionConfig)(nil),                                  // 322: channel.app.sdk.v1.OAuthConnectionConfig
-	(*OAuthConfigTarget)(nil),                                      // 323: channel.app.sdk.v1.OAuthConfigTarget
-	(*OAuthResolveAuthConfigInput)(nil),                            // 324: channel.app.sdk.v1.OAuthResolveAuthConfigInput
-	(*OAuthResolveAuthConfigOutput)(nil),                           // 325: channel.app.sdk.v1.OAuthResolveAuthConfigOutput
-	nil,                                                            // 326: channel.app.sdk.v1.ConfigLocalizedText.FieldLabelsEntry
-	nil,                                                            // 327: channel.app.sdk.v1.ConfigChoice.I18nMapEntry
-	nil,                                                            // 328: channel.app.sdk.v1.ConfigInlineLink.I18nMapEntry
-	nil,                                                            // 329: channel.app.sdk.v1.ConfigValidationNotice.I18nMapEntry
-	nil,                                                            // 330: channel.app.sdk.v1.ConfigOverview.I18nMapEntry
-	nil,                                                            // 331: channel.app.sdk.v1.ConfigDefaultSelector.I18nMapEntry
-	nil,                                                            // 332: channel.app.sdk.v1.ConfigSettings.I18nMapEntry
-	nil,                                                            // 333: channel.app.sdk.v1.ConfigField.I18nMapEntry
-	nil,                                                            // 334: channel.app.sdk.v1.ConfigBlock.I18nMapEntry
-	nil,                                                            // 335: channel.app.sdk.v1.ConfigGetConfigSchemaOutput.I18nMapEntry
-	nil,                                                            // 336: channel.app.sdk.v1.ConfigValidationError.I18nMapEntry
-	nil,                                                            // 337: channel.app.sdk.v1.OAuthStepDisplay.I18nMapEntry
-	nil,                                                            // 338: channel.app.sdk.v1.OAuthProvider.AdditionalParamsEntry
-	nil,                                                            // 339: channel.app.sdk.v1.OAuthProvider.I18nMapEntry
-	nil,                                                            // 340: channel.app.sdk.v1.OAuthProvider.ScopedAdditionalParamsEntry
-	nil,                                                            // 341: channel.app.sdk.v1.CommandChoice.NameDescI18nMapEntry
-	nil,                                                            // 342: channel.app.sdk.v1.CommandParamDefinition.NameDescI18nMapEntry
-	nil,                                                            // 343: channel.app.sdk.v1.CommandConfig.ButtonNameI18nMapEntry
-	nil,                                                            // 344: channel.app.sdk.v1.CommandConfig.NameDescI18nMapEntry
-	nil,                                                            // 345: channel.app.sdk.v1.CommandTrigger.AttributesEntry
-	nil,                                                            // 346: channel.app.sdk.v1.WidgetConfig.DefaultNameDescI18nMapEntry
-	nil,                                                            // 347: channel.app.sdk.v1.CustomTabConfig.NameI18nMapEntry
-	nil,                                                            // 348: channel.app.sdk.v1.SuggestionGetTriggersOutput.BenefitTextEntry
-	nil,                                                            // 349: channel.app.sdk.v1.StoreGetProfileOutput.I18nMapEntry
-	nil,                                                            // 350: channel.app.sdk.v1.OrderOperationOptions.FieldConfigsEntry
-	nil,                                                            // 351: channel.app.sdk.v1.WmsOperationOptions.FieldConfigsEntry
-	nil,                                                            // 352: channel.app.sdk.v1.IssueTransitionInput.PropertiesEntry
-	nil,                                                            // 353: channel.app.sdk.v1.OAuthResolveAuthConfigOutput.AdditionalParamsEntry
-	(*structpb.Struct)(nil),                                        // 354: google.protobuf.Struct
-	(*structpb.Value)(nil),                                         // 355: google.protobuf.Value
-	(*ChannelUserChat)(nil),                                        // 356: channel.app.sdk.v1.ChannelUserChat
-	(*ChannelMessage)(nil),                                         // 357: channel.app.sdk.v1.ChannelMessage
-	(*WritingTypeMap)(nil),                                         // 358: channel.app.sdk.v1.WritingTypeMap
-	(*ChannelUser)(nil),                                            // 359: channel.app.sdk.v1.ChannelUser
-	(*PrebuiltMessage)(nil),                                        // 360: channel.app.sdk.v1.PrebuiltMessage
-	(*UnavailableReason)(nil),                                      // 361: channel.app.sdk.v1.UnavailableReason
-	(*MediumProfile)(nil),                                          // 362: channel.app.sdk.v1.MediumProfile
+	(*MessagingInboxGetReplyModeInput)(nil),                        // 249: channel.app.sdk.v1.MessagingInboxGetReplyModeInput
+	(*MessagingInboxGetReplyModeOutput)(nil),                       // 250: channel.app.sdk.v1.MessagingInboxGetReplyModeOutput
+	(*MessagingPrebuiltGetWritingTypesInput)(nil),                  // 251: channel.app.sdk.v1.MessagingPrebuiltGetWritingTypesInput
+	(*MessagingPrebuiltGetWritingTypesOutput)(nil),                 // 252: channel.app.sdk.v1.MessagingPrebuiltGetWritingTypesOutput
+	(*MessagingPrebuiltValidateEntityInput)(nil),                   // 253: channel.app.sdk.v1.MessagingPrebuiltValidateEntityInput
+	(*MessagingPrebuiltValidateEntityOutput)(nil),                  // 254: channel.app.sdk.v1.MessagingPrebuiltValidateEntityOutput
+	(*MessagingPrebuiltGetCustomEditorWamInput)(nil),               // 255: channel.app.sdk.v1.MessagingPrebuiltGetCustomEditorWamInput
+	(*MessagingPrebuiltGetMediumTopicBuilderSelectorWamInput)(nil), // 256: channel.app.sdk.v1.MessagingPrebuiltGetMediumTopicBuilderSelectorWamInput
+	(*MessagingPrebuiltBuildMediumTopicsInput)(nil),                // 257: channel.app.sdk.v1.MessagingPrebuiltBuildMediumTopicsInput
+	(*MessagingPrebuiltBuildMediumTopicsOutput)(nil),               // 258: channel.app.sdk.v1.MessagingPrebuiltBuildMediumTopicsOutput
+	(*MessagingPrebuiltGetDefaultOptionsInput)(nil),                // 259: channel.app.sdk.v1.MessagingPrebuiltGetDefaultOptionsInput
+	(*MessagingDefaultOptions)(nil),                                // 260: channel.app.sdk.v1.MessagingDefaultOptions
+	(*MessagingPrebuiltGetDefaultOptionsOutput)(nil),               // 261: channel.app.sdk.v1.MessagingPrebuiltGetDefaultOptionsOutput
+	(*AlfTaskMemoryDefinition)(nil),                                // 262: channel.app.sdk.v1.AlfTaskMemoryDefinition
+	(*AlfTaskWorkflowNode)(nil),                                    // 263: channel.app.sdk.v1.AlfTaskWorkflowNode
+	(*AlfTaskPredefinedTask)(nil),                                  // 264: channel.app.sdk.v1.AlfTaskPredefinedTask
+	(*AlfTaskGetTasksInput)(nil),                                   // 265: channel.app.sdk.v1.AlfTaskGetTasksInput
+	(*AlfTaskGetTasksOutput)(nil),                                  // 266: channel.app.sdk.v1.AlfTaskGetTasksOutput
+	(*OAuthTokenRequestMapping)(nil),                               // 267: channel.app.sdk.v1.OAuthTokenRequestMapping
+	(*OAuthTokenResponseMapping)(nil),                              // 268: channel.app.sdk.v1.OAuthTokenResponseMapping
+	(*PollingManagerTarget)(nil),                                   // 269: channel.app.sdk.v1.PollingManagerTarget
+	(*PollingGetTargetManagersInput)(nil),                          // 270: channel.app.sdk.v1.PollingGetTargetManagersInput
+	(*PollingGetTargetManagersOutput)(nil),                         // 271: channel.app.sdk.v1.PollingGetTargetManagersOutput
+	(*DataSourceQueryTableAccess)(nil),                             // 272: channel.app.sdk.v1.DataSourceQueryTableAccess
+	(*DataSourceQueryFilter)(nil),                                  // 273: channel.app.sdk.v1.DataSourceQueryFilter
+	(*DataSourceAuthorizeQueryInput)(nil),                          // 274: channel.app.sdk.v1.DataSourceAuthorizeQueryInput
+	(*DataSourceAuthorizeQueryOutput)(nil),                         // 275: channel.app.sdk.v1.DataSourceAuthorizeQueryOutput
+	(*ConfigOAuthClientCredentials)(nil),                           // 276: channel.app.sdk.v1.ConfigOAuthClientCredentials
+	(*HookUserChatOpenedInput)(nil),                                // 277: channel.app.sdk.v1.HookUserChatOpenedInput
+	(*HookUserChatOpenedResult)(nil),                               // 278: channel.app.sdk.v1.HookUserChatOpenedResult
+	(*HookTeamChatMessageCreatedInput)(nil),                        // 279: channel.app.sdk.v1.HookTeamChatMessageCreatedInput
+	(*HookTeamChatMessageCreatedResult)(nil),                       // 280: channel.app.sdk.v1.HookTeamChatMessageCreatedResult
+	(*DataSourceManagerPermission)(nil),                            // 281: channel.app.sdk.v1.DataSourceManagerPermission
+	(*ConfigActionRedirect)(nil),                                   // 282: channel.app.sdk.v1.ConfigActionRedirect
+	(*ConfigActionResult)(nil),                                     // 283: channel.app.sdk.v1.ConfigActionResult
+	(*IssueProviderState)(nil),                                     // 284: channel.app.sdk.v1.IssueProviderState
+	(*IssueContainer)(nil),                                         // 285: channel.app.sdk.v1.IssueContainer
+	(*IssueActor)(nil),                                             // 286: channel.app.sdk.v1.IssueActor
+	(*IssueTag)(nil),                                               // 287: channel.app.sdk.v1.IssueTag
+	(*IssuePriority)(nil),                                          // 288: channel.app.sdk.v1.IssuePriority
+	(*ExternalIssue)(nil),                                          // 289: channel.app.sdk.v1.ExternalIssue
+	(*IssueError)(nil),                                             // 290: channel.app.sdk.v1.IssueError
+	(*IssueFieldError)(nil),                                        // 291: channel.app.sdk.v1.IssueFieldError
+	(*IssueRecovery)(nil),                                          // 292: channel.app.sdk.v1.IssueRecovery
+	(*IssueTransitionField)(nil),                                   // 293: channel.app.sdk.v1.IssueTransitionField
+	(*IssueTransitionInput)(nil),                                   // 294: channel.app.sdk.v1.IssueTransitionInput
+	(*IssueTransition)(nil),                                        // 295: channel.app.sdk.v1.IssueTransition
+	(*IssueSearchIssuesInput)(nil),                                 // 296: channel.app.sdk.v1.IssueSearchIssuesInput
+	(*IssueSearchIssuesOutput)(nil),                                // 297: channel.app.sdk.v1.IssueSearchIssuesOutput
+	(*IssueGetIssueInput)(nil),                                     // 298: channel.app.sdk.v1.IssueGetIssueInput
+	(*IssueGetIssueOutput)(nil),                                    // 299: channel.app.sdk.v1.IssueGetIssueOutput
+	(*IssueGetIssuesInput)(nil),                                    // 300: channel.app.sdk.v1.IssueGetIssuesInput
+	(*IssueGetIssuesResult)(nil),                                   // 301: channel.app.sdk.v1.IssueGetIssuesResult
+	(*IssueGetIssuesOutput)(nil),                                   // 302: channel.app.sdk.v1.IssueGetIssuesOutput
+	(*IssueCreateChoice)(nil),                                      // 303: channel.app.sdk.v1.IssueCreateChoice
+	(*IssueCreateFieldValue)(nil),                                  // 304: channel.app.sdk.v1.IssueCreateFieldValue
+	(*IssueCreateFormField)(nil),                                   // 305: channel.app.sdk.v1.IssueCreateFormField
+	(*IssueCreateValues)(nil),                                      // 306: channel.app.sdk.v1.IssueCreateValues
+	(*IssueCreateSelectedValues)(nil),                              // 307: channel.app.sdk.v1.IssueCreateSelectedValues
+	(*IssueCreateSchemaPage)(nil),                                  // 308: channel.app.sdk.v1.IssueCreateSchemaPage
+	(*IssueGetCreateSchemaInput)(nil),                              // 309: channel.app.sdk.v1.IssueGetCreateSchemaInput
+	(*IssueGetCreateSchemaOutput)(nil),                             // 310: channel.app.sdk.v1.IssueGetCreateSchemaOutput
+	(*IssueCreateIssueInput)(nil),                                  // 311: channel.app.sdk.v1.IssueCreateIssueInput
+	(*IssueCreateIssueOutput)(nil),                                 // 312: channel.app.sdk.v1.IssueCreateIssueOutput
+	(*IssueCreateCommentInput)(nil),                                // 313: channel.app.sdk.v1.IssueCreateCommentInput
+	(*IssueCreateCommentOutput)(nil),                               // 314: channel.app.sdk.v1.IssueCreateCommentOutput
+	(*IssueUpdateFormField)(nil),                                   // 315: channel.app.sdk.v1.IssueUpdateFormField
+	(*IssueUpdateFieldPatch)(nil),                                  // 316: channel.app.sdk.v1.IssueUpdateFieldPatch
+	(*IssueGetUpdateSchemaInput)(nil),                              // 317: channel.app.sdk.v1.IssueGetUpdateSchemaInput
+	(*IssueGetUpdateSchemaOutput)(nil),                             // 318: channel.app.sdk.v1.IssueGetUpdateSchemaOutput
+	(*IssueUpdateIssueInput)(nil),                                  // 319: channel.app.sdk.v1.IssueUpdateIssueInput
+	(*IssueUpdateIssueOutput)(nil),                                 // 320: channel.app.sdk.v1.IssueUpdateIssueOutput
+	(*IssueGetIssueTransitionsInput)(nil),                          // 321: channel.app.sdk.v1.IssueGetIssueTransitionsInput
+	(*IssueGetIssueTransitionsOutput)(nil),                         // 322: channel.app.sdk.v1.IssueGetIssueTransitionsOutput
+	(*IssueExecuteIssueTransitionInput)(nil),                       // 323: channel.app.sdk.v1.IssueExecuteIssueTransitionInput
+	(*IssueExecuteIssueTransitionOutput)(nil),                      // 324: channel.app.sdk.v1.IssueExecuteIssueTransitionOutput
+	(*OAuthScopedParamValue)(nil),                                  // 325: channel.app.sdk.v1.OAuthScopedParamValue
+	(*OAuthAuthorizationRequestMapping)(nil),                       // 326: channel.app.sdk.v1.OAuthAuthorizationRequestMapping
+	(*IssueSubscriptionStartInput)(nil),                            // 327: channel.app.sdk.v1.IssueSubscriptionStartInput
+	(*IssueSubscriptionStartOutput)(nil),                           // 328: channel.app.sdk.v1.IssueSubscriptionStartOutput
+	(*IssueSubscriptionStopInput)(nil),                             // 329: channel.app.sdk.v1.IssueSubscriptionStopInput
+	(*IssueSubscriptionStopOutput)(nil),                            // 330: channel.app.sdk.v1.IssueSubscriptionStopOutput
+	(*OAuthConfigBinding)(nil),                                     // 331: channel.app.sdk.v1.OAuthConfigBinding
+	(*OAuthConnectionConfig)(nil),                                  // 332: channel.app.sdk.v1.OAuthConnectionConfig
+	(*OAuthConfigTarget)(nil),                                      // 333: channel.app.sdk.v1.OAuthConfigTarget
+	(*OAuthResolveAuthConfigInput)(nil),                            // 334: channel.app.sdk.v1.OAuthResolveAuthConfigInput
+	(*OAuthResolveAuthConfigOutput)(nil),                           // 335: channel.app.sdk.v1.OAuthResolveAuthConfigOutput
+	nil,                                                            // 336: channel.app.sdk.v1.ConfigLocalizedText.FieldLabelsEntry
+	nil,                                                            // 337: channel.app.sdk.v1.ConfigChoice.I18nMapEntry
+	nil,                                                            // 338: channel.app.sdk.v1.ConfigInlineLink.I18nMapEntry
+	nil,                                                            // 339: channel.app.sdk.v1.ConfigValidationNotice.I18nMapEntry
+	nil,                                                            // 340: channel.app.sdk.v1.ConfigOverview.I18nMapEntry
+	nil,                                                            // 341: channel.app.sdk.v1.ConfigDefaultSelector.I18nMapEntry
+	nil,                                                            // 342: channel.app.sdk.v1.ConfigSettings.I18nMapEntry
+	nil,                                                            // 343: channel.app.sdk.v1.ConfigField.I18nMapEntry
+	nil,                                                            // 344: channel.app.sdk.v1.ConfigBlock.I18nMapEntry
+	nil,                                                            // 345: channel.app.sdk.v1.ConfigGetConfigSchemaOutput.I18nMapEntry
+	nil,                                                            // 346: channel.app.sdk.v1.ConfigValidationError.I18nMapEntry
+	nil,                                                            // 347: channel.app.sdk.v1.OAuthStepDisplay.I18nMapEntry
+	nil,                                                            // 348: channel.app.sdk.v1.OAuthProvider.AdditionalParamsEntry
+	nil,                                                            // 349: channel.app.sdk.v1.OAuthProvider.I18nMapEntry
+	nil,                                                            // 350: channel.app.sdk.v1.OAuthProvider.ScopedAdditionalParamsEntry
+	nil,                                                            // 351: channel.app.sdk.v1.CommandChoice.NameDescI18nMapEntry
+	nil,                                                            // 352: channel.app.sdk.v1.CommandParamDefinition.NameDescI18nMapEntry
+	nil,                                                            // 353: channel.app.sdk.v1.CommandConfig.ButtonNameI18nMapEntry
+	nil,                                                            // 354: channel.app.sdk.v1.CommandConfig.NameDescI18nMapEntry
+	nil,                                                            // 355: channel.app.sdk.v1.CommandTrigger.AttributesEntry
+	nil,                                                            // 356: channel.app.sdk.v1.WidgetConfig.DefaultNameDescI18nMapEntry
+	nil,                                                            // 357: channel.app.sdk.v1.CustomTabConfig.NameI18nMapEntry
+	nil,                                                            // 358: channel.app.sdk.v1.SuggestionGetTriggersOutput.BenefitTextEntry
+	nil,                                                            // 359: channel.app.sdk.v1.StoreGetProfileOutput.I18nMapEntry
+	nil,                                                            // 360: channel.app.sdk.v1.OrderOperationOptions.FieldConfigsEntry
+	nil,                                                            // 361: channel.app.sdk.v1.WmsOperationOptions.FieldConfigsEntry
+	nil,                                                            // 362: channel.app.sdk.v1.IssueTransitionInput.PropertiesEntry
+	nil,                                                            // 363: channel.app.sdk.v1.OAuthResolveAuthConfigOutput.AdditionalParamsEntry
+	(*structpb.Struct)(nil),                                        // 364: google.protobuf.Struct
+	(*structpb.Value)(nil),                                         // 365: google.protobuf.Value
+	(*ChannelUserChat)(nil),                                        // 366: channel.app.sdk.v1.ChannelUserChat
+	(*ChannelMessage)(nil),                                         // 367: channel.app.sdk.v1.ChannelMessage
+	(*ChannelUser)(nil),                                            // 368: channel.app.sdk.v1.ChannelUser
+	(*ChannelContact)(nil),                                         // 369: channel.app.sdk.v1.ChannelContact
+	(*WritingTypeMap)(nil),                                         // 370: channel.app.sdk.v1.WritingTypeMap
+	(*PrebuiltMessage)(nil),                                        // 371: channel.app.sdk.v1.PrebuiltMessage
+	(*UnavailableReason)(nil),                                      // 372: channel.app.sdk.v1.UnavailableReason
+	(*MediumProfile)(nil),                                          // 373: channel.app.sdk.v1.MediumProfile
 }
 var file_channel_app_sdk_v1_extension_proto_depIdxs = []int32{
-	354, // 0: channel.app.sdk.v1.ExtensionActionResult.attributes:type_name -> google.protobuf.Struct
+	364, // 0: channel.app.sdk.v1.ExtensionActionResult.attributes:type_name -> google.protobuf.Struct
 	3,   // 1: channel.app.sdk.v1.ApiKeyGetAuthConfigOutput.fields:type_name -> channel.app.sdk.v1.ApiKeyField
 	7,   // 2: channel.app.sdk.v1.ApiKeyValidateCredentialsOutput.user_info:type_name -> channel.app.sdk.v1.ApiKeyUserInfo
-	355, // 3: channel.app.sdk.v1.ConfigCondition.value:type_name -> google.protobuf.Value
-	326, // 4: channel.app.sdk.v1.ConfigLocalizedText.field_labels:type_name -> channel.app.sdk.v1.ConfigLocalizedText.FieldLabelsEntry
-	355, // 5: channel.app.sdk.v1.ConfigChoice.value:type_name -> google.protobuf.Value
-	327, // 6: channel.app.sdk.v1.ConfigChoice.i18n_map:type_name -> channel.app.sdk.v1.ConfigChoice.I18nMapEntry
-	328, // 7: channel.app.sdk.v1.ConfigInlineLink.i18n_map:type_name -> channel.app.sdk.v1.ConfigInlineLink.I18nMapEntry
-	329, // 8: channel.app.sdk.v1.ConfigValidationNotice.i18n_map:type_name -> channel.app.sdk.v1.ConfigValidationNotice.I18nMapEntry
+	365, // 3: channel.app.sdk.v1.ConfigCondition.value:type_name -> google.protobuf.Value
+	336, // 4: channel.app.sdk.v1.ConfigLocalizedText.field_labels:type_name -> channel.app.sdk.v1.ConfigLocalizedText.FieldLabelsEntry
+	365, // 5: channel.app.sdk.v1.ConfigChoice.value:type_name -> google.protobuf.Value
+	337, // 6: channel.app.sdk.v1.ConfigChoice.i18n_map:type_name -> channel.app.sdk.v1.ConfigChoice.I18nMapEntry
+	338, // 7: channel.app.sdk.v1.ConfigInlineLink.i18n_map:type_name -> channel.app.sdk.v1.ConfigInlineLink.I18nMapEntry
+	339, // 8: channel.app.sdk.v1.ConfigValidationNotice.i18n_map:type_name -> channel.app.sdk.v1.ConfigValidationNotice.I18nMapEntry
 	12,  // 9: channel.app.sdk.v1.ConfigValidationNotice.links:type_name -> channel.app.sdk.v1.ConfigInlineLink
 	15,  // 10: channel.app.sdk.v1.ConfigOAuth.additional_params:type_name -> channel.app.sdk.v1.ConfigOAuthAdditionalParam
-	274, // 11: channel.app.sdk.v1.ConfigOAuth.client_credentials:type_name -> channel.app.sdk.v1.ConfigOAuthClientCredentials
-	354, // 12: channel.app.sdk.v1.ConfigChoicesSource.params:type_name -> google.protobuf.Struct
-	330, // 13: channel.app.sdk.v1.ConfigOverview.i18n_map:type_name -> channel.app.sdk.v1.ConfigOverview.I18nMapEntry
-	354, // 14: channel.app.sdk.v1.ConfigDefaultSelector.on_change_params:type_name -> google.protobuf.Struct
-	331, // 15: channel.app.sdk.v1.ConfigDefaultSelector.i18n_map:type_name -> channel.app.sdk.v1.ConfigDefaultSelector.I18nMapEntry
+	276, // 11: channel.app.sdk.v1.ConfigOAuth.client_credentials:type_name -> channel.app.sdk.v1.ConfigOAuthClientCredentials
+	364, // 12: channel.app.sdk.v1.ConfigChoicesSource.params:type_name -> google.protobuf.Struct
+	340, // 13: channel.app.sdk.v1.ConfigOverview.i18n_map:type_name -> channel.app.sdk.v1.ConfigOverview.I18nMapEntry
+	364, // 14: channel.app.sdk.v1.ConfigDefaultSelector.on_change_params:type_name -> google.protobuf.Struct
+	341, // 15: channel.app.sdk.v1.ConfigDefaultSelector.i18n_map:type_name -> channel.app.sdk.v1.ConfigDefaultSelector.I18nMapEntry
 	19,  // 16: channel.app.sdk.v1.ConfigSettings.default_selectors:type_name -> channel.app.sdk.v1.ConfigDefaultSelector
-	332, // 17: channel.app.sdk.v1.ConfigSettings.i18n_map:type_name -> channel.app.sdk.v1.ConfigSettings.I18nMapEntry
-	355, // 18: channel.app.sdk.v1.ConfigDraftResolutionParams.changed_value:type_name -> google.protobuf.Value
-	354, // 19: channel.app.sdk.v1.ConfigDraftResolutionParams.values:type_name -> google.protobuf.Struct
+	342, // 17: channel.app.sdk.v1.ConfigSettings.i18n_map:type_name -> channel.app.sdk.v1.ConfigSettings.I18nMapEntry
+	365, // 18: channel.app.sdk.v1.ConfigDraftResolutionParams.changed_value:type_name -> google.protobuf.Value
+	364, // 19: channel.app.sdk.v1.ConfigDraftResolutionParams.values:type_name -> google.protobuf.Struct
 	12,  // 20: channel.app.sdk.v1.ConfigField.helper_links:type_name -> channel.app.sdk.v1.ConfigInlineLink
 	22,  // 21: channel.app.sdk.v1.ConfigField.media:type_name -> channel.app.sdk.v1.ConfigMediaOptions
 	23,  // 22: channel.app.sdk.v1.ConfigField.resolves_to:type_name -> channel.app.sdk.v1.ConfigResolvedValueTarget
 	9,   // 23: channel.app.sdk.v1.ConfigField.visible_when:type_name -> channel.app.sdk.v1.ConfigCondition
 	9,   // 24: channel.app.sdk.v1.ConfigField.enabled_when:type_name -> channel.app.sdk.v1.ConfigCondition
-	355, // 25: channel.app.sdk.v1.ConfigField.default_value:type_name -> google.protobuf.Value
+	365, // 25: channel.app.sdk.v1.ConfigField.default_value:type_name -> google.protobuf.Value
 	17,  // 26: channel.app.sdk.v1.ConfigField.choices_source:type_name -> channel.app.sdk.v1.ConfigChoicesSource
 	11,  // 27: channel.app.sdk.v1.ConfigField.choices:type_name -> channel.app.sdk.v1.ConfigChoice
 	11,  // 28: channel.app.sdk.v1.ConfigField.country_code_choices:type_name -> channel.app.sdk.v1.ConfigChoice
-	354, // 29: channel.app.sdk.v1.ConfigField.field_labels:type_name -> google.protobuf.Struct
-	333, // 30: channel.app.sdk.v1.ConfigField.i18n_map:type_name -> channel.app.sdk.v1.ConfigField.I18nMapEntry
+	364, // 29: channel.app.sdk.v1.ConfigField.field_labels:type_name -> google.protobuf.Struct
+	343, // 30: channel.app.sdk.v1.ConfigField.i18n_map:type_name -> channel.app.sdk.v1.ConfigField.I18nMapEntry
 	9,   // 31: channel.app.sdk.v1.ConfigBlock.visible_when:type_name -> channel.app.sdk.v1.ConfigCondition
 	12,  // 32: channel.app.sdk.v1.ConfigBlock.helper_links:type_name -> channel.app.sdk.v1.ConfigInlineLink
 	26,  // 33: channel.app.sdk.v1.ConfigBlock.fields:type_name -> channel.app.sdk.v1.ConfigField
-	354, // 34: channel.app.sdk.v1.ConfigBlock.props:type_name -> google.protobuf.Struct
+	364, // 34: channel.app.sdk.v1.ConfigBlock.props:type_name -> google.protobuf.Struct
 	22,  // 35: channel.app.sdk.v1.ConfigBlock.media:type_name -> channel.app.sdk.v1.ConfigMediaOptions
 	23,  // 36: channel.app.sdk.v1.ConfigBlock.resolves_to:type_name -> channel.app.sdk.v1.ConfigResolvedValueTarget
 	9,   // 37: channel.app.sdk.v1.ConfigBlock.enabled_when:type_name -> channel.app.sdk.v1.ConfigCondition
-	355, // 38: channel.app.sdk.v1.ConfigBlock.default_value:type_name -> google.protobuf.Value
+	365, // 38: channel.app.sdk.v1.ConfigBlock.default_value:type_name -> google.protobuf.Value
 	17,  // 39: channel.app.sdk.v1.ConfigBlock.choices_source:type_name -> channel.app.sdk.v1.ConfigChoicesSource
 	11,  // 40: channel.app.sdk.v1.ConfigBlock.choices:type_name -> channel.app.sdk.v1.ConfigChoice
 	11,  // 41: channel.app.sdk.v1.ConfigBlock.country_code_choices:type_name -> channel.app.sdk.v1.ConfigChoice
-	354, // 42: channel.app.sdk.v1.ConfigBlock.field_labels:type_name -> google.protobuf.Struct
-	334, // 43: channel.app.sdk.v1.ConfigBlock.i18n_map:type_name -> channel.app.sdk.v1.ConfigBlock.I18nMapEntry
-	354, // 44: channel.app.sdk.v1.ConfigBlock.params:type_name -> google.protobuf.Struct
+	364, // 42: channel.app.sdk.v1.ConfigBlock.field_labels:type_name -> google.protobuf.Struct
+	344, // 43: channel.app.sdk.v1.ConfigBlock.i18n_map:type_name -> channel.app.sdk.v1.ConfigBlock.I18nMapEntry
+	364, // 44: channel.app.sdk.v1.ConfigBlock.params:type_name -> google.protobuf.Struct
 	16,  // 45: channel.app.sdk.v1.ConfigGetConfigSchemaOutput.oauth:type_name -> channel.app.sdk.v1.ConfigOAuth
 	14,  // 46: channel.app.sdk.v1.ConfigGetConfigSchemaOutput.hooks:type_name -> channel.app.sdk.v1.ConfigHooks
 	27,  // 47: channel.app.sdk.v1.ConfigGetConfigSchemaOutput.blocks:type_name -> channel.app.sdk.v1.ConfigBlock
-	335, // 48: channel.app.sdk.v1.ConfigGetConfigSchemaOutput.i18n_map:type_name -> channel.app.sdk.v1.ConfigGetConfigSchemaOutput.I18nMapEntry
+	345, // 48: channel.app.sdk.v1.ConfigGetConfigSchemaOutput.i18n_map:type_name -> channel.app.sdk.v1.ConfigGetConfigSchemaOutput.I18nMapEntry
 	18,  // 49: channel.app.sdk.v1.ConfigGetConfigSchemaOutput.overview:type_name -> channel.app.sdk.v1.ConfigOverview
 	20,  // 50: channel.app.sdk.v1.ConfigGetConfigSchemaOutput.settings:type_name -> channel.app.sdk.v1.ConfigSettings
-	336, // 51: channel.app.sdk.v1.ConfigValidationError.i18n_map:type_name -> channel.app.sdk.v1.ConfigValidationError.I18nMapEntry
+	346, // 51: channel.app.sdk.v1.ConfigValidationError.i18n_map:type_name -> channel.app.sdk.v1.ConfigValidationError.I18nMapEntry
 	30,  // 52: channel.app.sdk.v1.ConfigValidateStoredConfigOutput.errors:type_name -> channel.app.sdk.v1.ConfigValidationError
 	13,  // 53: channel.app.sdk.v1.ConfigValidateStoredConfigOutput.notices:type_name -> channel.app.sdk.v1.ConfigValidationNotice
 	11,  // 54: channel.app.sdk.v1.ConfigChoiceList.choices:type_name -> channel.app.sdk.v1.ConfigChoice
-	354, // 55: channel.app.sdk.v1.ConfigDraftResolutionOutput.values_patch:type_name -> google.protobuf.Struct
-	354, // 56: channel.app.sdk.v1.ConfigDraftResolutionOutput.choices_patch:type_name -> google.protobuf.Struct
-	337, // 57: channel.app.sdk.v1.OAuthStepDisplay.i18n_map:type_name -> channel.app.sdk.v1.OAuthStepDisplay.I18nMapEntry
-	338, // 58: channel.app.sdk.v1.OAuthProvider.additional_params:type_name -> channel.app.sdk.v1.OAuthProvider.AdditionalParamsEntry
-	265, // 59: channel.app.sdk.v1.OAuthProvider.token_request:type_name -> channel.app.sdk.v1.OAuthTokenRequestMapping
-	266, // 60: channel.app.sdk.v1.OAuthProvider.token_response:type_name -> channel.app.sdk.v1.OAuthTokenResponseMapping
-	339, // 61: channel.app.sdk.v1.OAuthProvider.i18n_map:type_name -> channel.app.sdk.v1.OAuthProvider.I18nMapEntry
+	364, // 55: channel.app.sdk.v1.ConfigDraftResolutionOutput.values_patch:type_name -> google.protobuf.Struct
+	364, // 56: channel.app.sdk.v1.ConfigDraftResolutionOutput.choices_patch:type_name -> google.protobuf.Struct
+	347, // 57: channel.app.sdk.v1.OAuthStepDisplay.i18n_map:type_name -> channel.app.sdk.v1.OAuthStepDisplay.I18nMapEntry
+	348, // 58: channel.app.sdk.v1.OAuthProvider.additional_params:type_name -> channel.app.sdk.v1.OAuthProvider.AdditionalParamsEntry
+	267, // 59: channel.app.sdk.v1.OAuthProvider.token_request:type_name -> channel.app.sdk.v1.OAuthTokenRequestMapping
+	268, // 60: channel.app.sdk.v1.OAuthProvider.token_response:type_name -> channel.app.sdk.v1.OAuthTokenResponseMapping
+	349, // 61: channel.app.sdk.v1.OAuthProvider.i18n_map:type_name -> channel.app.sdk.v1.OAuthProvider.I18nMapEntry
 	36,  // 62: channel.app.sdk.v1.OAuthProvider.authorization_display:type_name -> channel.app.sdk.v1.OAuthStepDisplay
-	316, // 63: channel.app.sdk.v1.OAuthProvider.authorization_request:type_name -> channel.app.sdk.v1.OAuthAuthorizationRequestMapping
-	340, // 64: channel.app.sdk.v1.OAuthProvider.scoped_additional_params:type_name -> channel.app.sdk.v1.OAuthProvider.ScopedAdditionalParamsEntry
+	326, // 63: channel.app.sdk.v1.OAuthProvider.authorization_request:type_name -> channel.app.sdk.v1.OAuthAuthorizationRequestMapping
+	350, // 64: channel.app.sdk.v1.OAuthProvider.scoped_additional_params:type_name -> channel.app.sdk.v1.OAuthProvider.ScopedAdditionalParamsEntry
 	39,  // 65: channel.app.sdk.v1.OAuthConfig.oauth_provider:type_name -> channel.app.sdk.v1.OAuthProvider
-	322, // 66: channel.app.sdk.v1.OAuthConfig.connection_config:type_name -> channel.app.sdk.v1.OAuthConnectionConfig
+	332, // 66: channel.app.sdk.v1.OAuthConfig.connection_config:type_name -> channel.app.sdk.v1.OAuthConnectionConfig
 	47,  // 67: channel.app.sdk.v1.CalendarBooking.attendee:type_name -> channel.app.sdk.v1.CalendarAttendee
 	44,  // 68: channel.app.sdk.v1.CalendarListCalendarsOutput.calendars:type_name -> channel.app.sdk.v1.Calendar
 	45,  // 69: channel.app.sdk.v1.CalendarListEventTypesOutput.event_types:type_name -> channel.app.sdk.v1.CalendarEventType
 	46,  // 70: channel.app.sdk.v1.CalendarGetAvailabilityOutput.slots:type_name -> channel.app.sdk.v1.CalendarTimeSlot
 	47,  // 71: channel.app.sdk.v1.CalendarCreateBookingInput.attendee:type_name -> channel.app.sdk.v1.CalendarAttendee
 	48,  // 72: channel.app.sdk.v1.CalendarCancelBookingOutput.booking:type_name -> channel.app.sdk.v1.CalendarBooking
-	355, // 73: channel.app.sdk.v1.CommandChoice.value:type_name -> google.protobuf.Value
-	341, // 74: channel.app.sdk.v1.CommandChoice.name_desc_i18n_map:type_name -> channel.app.sdk.v1.CommandChoice.NameDescI18nMapEntry
+	365, // 73: channel.app.sdk.v1.CommandChoice.value:type_name -> google.protobuf.Value
+	351, // 74: channel.app.sdk.v1.CommandChoice.name_desc_i18n_map:type_name -> channel.app.sdk.v1.CommandChoice.NameDescI18nMapEntry
 	62,  // 75: channel.app.sdk.v1.CommandParamDefinition.choices:type_name -> channel.app.sdk.v1.CommandChoice
-	342, // 76: channel.app.sdk.v1.CommandParamDefinition.name_desc_i18n_map:type_name -> channel.app.sdk.v1.CommandParamDefinition.NameDescI18nMapEntry
-	343, // 77: channel.app.sdk.v1.CommandConfig.button_name_i18n_map:type_name -> channel.app.sdk.v1.CommandConfig.ButtonNameI18nMapEntry
-	344, // 78: channel.app.sdk.v1.CommandConfig.name_desc_i18n_map:type_name -> channel.app.sdk.v1.CommandConfig.NameDescI18nMapEntry
+	352, // 76: channel.app.sdk.v1.CommandParamDefinition.name_desc_i18n_map:type_name -> channel.app.sdk.v1.CommandParamDefinition.NameDescI18nMapEntry
+	353, // 77: channel.app.sdk.v1.CommandConfig.button_name_i18n_map:type_name -> channel.app.sdk.v1.CommandConfig.ButtonNameI18nMapEntry
+	354, // 78: channel.app.sdk.v1.CommandConfig.name_desc_i18n_map:type_name -> channel.app.sdk.v1.CommandConfig.NameDescI18nMapEntry
 	63,  // 79: channel.app.sdk.v1.CommandConfig.param_definitions:type_name -> channel.app.sdk.v1.CommandParamDefinition
 	64,  // 80: channel.app.sdk.v1.CommandGetCommandsOutput.commands:type_name -> channel.app.sdk.v1.CommandConfig
-	345, // 81: channel.app.sdk.v1.CommandTrigger.attributes:type_name -> channel.app.sdk.v1.CommandTrigger.AttributesEntry
-	355, // 82: channel.app.sdk.v1.CommandAutoCompleteArgument.value:type_name -> google.protobuf.Value
+	355, // 81: channel.app.sdk.v1.CommandTrigger.attributes:type_name -> channel.app.sdk.v1.CommandTrigger.AttributesEntry
+	365, // 82: channel.app.sdk.v1.CommandAutoCompleteArgument.value:type_name -> google.protobuf.Value
 	1,   // 83: channel.app.sdk.v1.CommandGetSuggestionsInput.chat:type_name -> channel.app.sdk.v1.ExtensionChat
 	68,  // 84: channel.app.sdk.v1.CommandGetSuggestionsInput.input:type_name -> channel.app.sdk.v1.CommandAutoCompleteArgument
 	62,  // 85: channel.app.sdk.v1.CommandGetSuggestionsOutput.choices:type_name -> channel.app.sdk.v1.CommandChoice
 	1,   // 86: channel.app.sdk.v1.CommandExecuteInput.chat:type_name -> channel.app.sdk.v1.ExtensionChat
 	67,  // 87: channel.app.sdk.v1.CommandExecuteInput.trigger:type_name -> channel.app.sdk.v1.CommandTrigger
-	354, // 88: channel.app.sdk.v1.CommandExecuteInput.input:type_name -> google.protobuf.Struct
-	354, // 89: channel.app.sdk.v1.CommandResult.attributes:type_name -> google.protobuf.Struct
-	346, // 90: channel.app.sdk.v1.WidgetConfig.default_name_desc_i18n_map:type_name -> channel.app.sdk.v1.WidgetConfig.DefaultNameDescI18nMapEntry
+	364, // 88: channel.app.sdk.v1.CommandExecuteInput.input:type_name -> google.protobuf.Struct
+	364, // 89: channel.app.sdk.v1.CommandResult.attributes:type_name -> google.protobuf.Struct
+	356, // 90: channel.app.sdk.v1.WidgetConfig.default_name_desc_i18n_map:type_name -> channel.app.sdk.v1.WidgetConfig.DefaultNameDescI18nMapEntry
 	74,  // 91: channel.app.sdk.v1.WidgetGetWidgetsOutput.widgets:type_name -> channel.app.sdk.v1.WidgetConfig
 	1,   // 92: channel.app.sdk.v1.WidgetActionInput.chat:type_name -> channel.app.sdk.v1.ExtensionChat
-	354, // 93: channel.app.sdk.v1.WidgetActionResult.attributes:type_name -> google.protobuf.Struct
-	347, // 94: channel.app.sdk.v1.CustomTabConfig.name_i18n_map:type_name -> channel.app.sdk.v1.CustomTabConfig.NameI18nMapEntry
+	364, // 93: channel.app.sdk.v1.WidgetActionResult.attributes:type_name -> google.protobuf.Struct
+	357, // 94: channel.app.sdk.v1.CustomTabConfig.name_i18n_map:type_name -> channel.app.sdk.v1.CustomTabConfig.NameI18nMapEntry
 	80,  // 95: channel.app.sdk.v1.CustomTabGetCustomTabsOutput.custom_tabs:type_name -> channel.app.sdk.v1.CustomTabConfig
-	355, // 96: channel.app.sdk.v1.CustomTabActionInput.wam_args:type_name -> google.protobuf.Value
-	354, // 97: channel.app.sdk.v1.CustomTabActionResult.attributes:type_name -> google.protobuf.Struct
+	365, // 96: channel.app.sdk.v1.CustomTabActionInput.wam_args:type_name -> google.protobuf.Value
+	364, // 97: channel.app.sdk.v1.CustomTabActionResult.attributes:type_name -> google.protobuf.Struct
 	87,  // 98: channel.app.sdk.v1.HookWebhookConfig.response:type_name -> channel.app.sdk.v1.HookWebhookResponse
 	85,  // 99: channel.app.sdk.v1.HookConfig.webhook:type_name -> channel.app.sdk.v1.HookWebhookConfig
 	36,  // 100: channel.app.sdk.v1.HookConfig.display:type_name -> channel.app.sdk.v1.OAuthStepDisplay
 	88,  // 101: channel.app.sdk.v1.HookGetHooksOutput.hooks:type_name -> channel.app.sdk.v1.HookConfig
 	93,  // 102: channel.app.sdk.v1.PollingGetPollersOutput.pollers:type_name -> channel.app.sdk.v1.PollingPoller
-	354, // 103: channel.app.sdk.v1.SuggestionTriggers.keywords:type_name -> google.protobuf.Struct
+	364, // 103: channel.app.sdk.v1.SuggestionTriggers.keywords:type_name -> google.protobuf.Struct
 	98,  // 104: channel.app.sdk.v1.SuggestionGetTriggersOutput.triggers:type_name -> channel.app.sdk.v1.SuggestionTriggers
-	348, // 105: channel.app.sdk.v1.SuggestionGetTriggersOutput.benefit_text:type_name -> channel.app.sdk.v1.SuggestionGetTriggersOutput.BenefitTextEntry
+	358, // 105: channel.app.sdk.v1.SuggestionGetTriggersOutput.benefit_text:type_name -> channel.app.sdk.v1.SuggestionGetTriggersOutput.BenefitTextEntry
 	102, // 106: channel.app.sdk.v1.MailRelayMail.common_headers:type_name -> channel.app.sdk.v1.MailRelayCommonHeaders
 	101, // 107: channel.app.sdk.v1.MailRelayMail.headers:type_name -> channel.app.sdk.v1.MailRelayHeader
 	103, // 108: channel.app.sdk.v1.MailRelayInboundInput.mail:type_name -> channel.app.sdk.v1.MailRelayMail
@@ -25708,23 +26633,23 @@ var file_channel_app_sdk_v1_extension_proto_depIdxs = []int32{
 	107, // 110: channel.app.sdk.v1.StoreProfileLocalizedContent.images:type_name -> channel.app.sdk.v1.StoreProfileImage
 	108, // 111: channel.app.sdk.v1.StoreProfileLocalizedContent.intro:type_name -> channel.app.sdk.v1.StoreProfileIntro
 	109, // 112: channel.app.sdk.v1.StoreProfileLocalizedContent.faqs:type_name -> channel.app.sdk.v1.StoreFaq
-	349, // 113: channel.app.sdk.v1.StoreGetProfileOutput.i18n_map:type_name -> channel.app.sdk.v1.StoreGetProfileOutput.I18nMapEntry
-	354, // 114: channel.app.sdk.v1.NotebookCell.definition:type_name -> google.protobuf.Struct
-	354, // 115: channel.app.sdk.v1.NotebookCell.presentation:type_name -> google.protobuf.Struct
+	359, // 113: channel.app.sdk.v1.StoreGetProfileOutput.i18n_map:type_name -> channel.app.sdk.v1.StoreGetProfileOutput.I18nMapEntry
+	364, // 114: channel.app.sdk.v1.NotebookCell.definition:type_name -> google.protobuf.Struct
+	364, // 115: channel.app.sdk.v1.NotebookCell.presentation:type_name -> google.protobuf.Struct
 	114, // 116: channel.app.sdk.v1.NotebookLayoutRow.columns:type_name -> channel.app.sdk.v1.NotebookLayoutColumn
 	115, // 117: channel.app.sdk.v1.NotebookTab.layout:type_name -> channel.app.sdk.v1.NotebookLayoutRow
 	113, // 118: channel.app.sdk.v1.NotebookPayload.cells:type_name -> channel.app.sdk.v1.NotebookCell
 	116, // 119: channel.app.sdk.v1.NotebookPayload.tabs:type_name -> channel.app.sdk.v1.NotebookTab
 	117, // 120: channel.app.sdk.v1.AppNotebook.notebook:type_name -> channel.app.sdk.v1.NotebookPayload
 	118, // 121: channel.app.sdk.v1.NotebookGetNotebooksOutput.notebooks:type_name -> channel.app.sdk.v1.AppNotebook
-	279, // 122: channel.app.sdk.v1.DataSourceTable.permissions:type_name -> channel.app.sdk.v1.DataSourceManagerPermission
+	281, // 122: channel.app.sdk.v1.DataSourceTable.permissions:type_name -> channel.app.sdk.v1.DataSourceManagerPermission
 	122, // 123: channel.app.sdk.v1.DataSourceTableDefinition.table:type_name -> channel.app.sdk.v1.DataSourceTable
 	123, // 124: channel.app.sdk.v1.DataSourceTableDefinition.columns:type_name -> channel.app.sdk.v1.DataSourceColumn
 	122, // 125: channel.app.sdk.v1.DataSourceTableListing.table:type_name -> channel.app.sdk.v1.DataSourceTable
 	121, // 126: channel.app.sdk.v1.DataSourceListCatalogsOutput.catalogs:type_name -> channel.app.sdk.v1.DataSourceCatalog
 	125, // 127: channel.app.sdk.v1.DataSourceListTablesOutput.tables:type_name -> channel.app.sdk.v1.DataSourceTableListing
 	124, // 128: channel.app.sdk.v1.DataSourceDescribeTableOutput.definition:type_name -> channel.app.sdk.v1.DataSourceTableDefinition
-	354, // 129: channel.app.sdk.v1.DataSourceDescribeTableOutput.sample:type_name -> google.protobuf.Struct
+	364, // 129: channel.app.sdk.v1.DataSourceDescribeTableOutput.sample:type_name -> google.protobuf.Struct
 	136, // 130: channel.app.sdk.v1.OrderItem.claimability:type_name -> channel.app.sdk.v1.OrderClaimability
 	141, // 131: channel.app.sdk.v1.OrderFulfillment.items:type_name -> channel.app.sdk.v1.OrderFulfillmentItem
 	142, // 132: channel.app.sdk.v1.OrderShippingLine.tax_lines:type_name -> channel.app.sdk.v1.OrderTaxLine
@@ -25734,7 +26659,7 @@ var file_channel_app_sdk_v1_extension_proto_depIdxs = []int32{
 	132, // 136: channel.app.sdk.v1.Order.shipping_address:type_name -> channel.app.sdk.v1.OrderAddress
 	137, // 137: channel.app.sdk.v1.Order.claims:type_name -> channel.app.sdk.v1.OrderClaim
 	148, // 138: channel.app.sdk.v1.OrderFieldConfig.allowed_values:type_name -> channel.app.sdk.v1.OrderAllowedValue
-	350, // 139: channel.app.sdk.v1.OrderOperationOptions.field_configs:type_name -> channel.app.sdk.v1.OrderOperationOptions.FieldConfigsEntry
+	360, // 139: channel.app.sdk.v1.OrderOperationOptions.field_configs:type_name -> channel.app.sdk.v1.OrderOperationOptions.FieldConfigsEntry
 	150, // 140: channel.app.sdk.v1.OrderAppCapabilities.get_orders_options:type_name -> channel.app.sdk.v1.OrderOperationOptions
 	150, // 141: channel.app.sdk.v1.OrderAppCapabilities.cancel_order_options:type_name -> channel.app.sdk.v1.OrderOperationOptions
 	150, // 142: channel.app.sdk.v1.OrderAppCapabilities.return_order_options:type_name -> channel.app.sdk.v1.OrderOperationOptions
@@ -25776,7 +26701,7 @@ var file_channel_app_sdk_v1_extension_proto_depIdxs = []int32{
 	146, // 178: channel.app.sdk.v1.CommerceOrder.metafields:type_name -> channel.app.sdk.v1.OrderMetafield
 	168, // 179: channel.app.sdk.v1.CommerceOrder.claimability:type_name -> channel.app.sdk.v1.CommerceOrderClaimability
 	165, // 180: channel.app.sdk.v1.CommerceGetOrdersInput.identifier:type_name -> channel.app.sdk.v1.CommerceIdentifier
-	355, // 181: channel.app.sdk.v1.CommerceGetOrdersInput.search_filter:type_name -> google.protobuf.Value
+	365, // 181: channel.app.sdk.v1.CommerceGetOrdersInput.search_filter:type_name -> google.protobuf.Value
 	169, // 182: channel.app.sdk.v1.CommerceGetOrdersOutput.orders:type_name -> channel.app.sdk.v1.CommerceOrder
 	195, // 183: channel.app.sdk.v1.CommerceGetOrdersOutput.products:type_name -> channel.app.sdk.v1.CommerceProduct
 	150, // 184: channel.app.sdk.v1.CommerceAppCapabilities.get_orders_options:type_name -> channel.app.sdk.v1.OrderOperationOptions
@@ -25816,12 +26741,12 @@ var file_channel_app_sdk_v1_extension_proto_depIdxs = []int32{
 	185, // 218: channel.app.sdk.v1.CommerceExchangeableVariant.options:type_name -> channel.app.sdk.v1.CommerceVariantOption
 	165, // 219: channel.app.sdk.v1.CommerceChangeShippingAddressInput.identifier:type_name -> channel.app.sdk.v1.CommerceIdentifier
 	132, // 220: channel.app.sdk.v1.CommerceChangeShippingAddressInput.new_address:type_name -> channel.app.sdk.v1.OrderAddress
-	355, // 221: channel.app.sdk.v1.CommerceSearchProductInput.search_filter:type_name -> google.protobuf.Value
+	365, // 221: channel.app.sdk.v1.CommerceSearchProductInput.search_filter:type_name -> google.protobuf.Value
 	189, // 222: channel.app.sdk.v1.CommerceSearchProductOutput.products:type_name -> channel.app.sdk.v1.CommerceSearchProduct
 	190, // 223: channel.app.sdk.v1.CommerceSearchProduct.default_image:type_name -> channel.app.sdk.v1.CommerceSearchProductImage
 	191, // 224: channel.app.sdk.v1.CommerceSearchProduct.variants:type_name -> channel.app.sdk.v1.CommerceSearchProductVariant
 	192, // 225: channel.app.sdk.v1.CommerceSearchProductVariant.options:type_name -> channel.app.sdk.v1.CommerceSearchProductOption
-	355, // 226: channel.app.sdk.v1.CommerceGetProductsInput.search_filter:type_name -> google.protobuf.Value
+	365, // 226: channel.app.sdk.v1.CommerceGetProductsInput.search_filter:type_name -> google.protobuf.Value
 	195, // 227: channel.app.sdk.v1.CommerceGetProductsOutput.products:type_name -> channel.app.sdk.v1.CommerceProduct
 	196, // 228: channel.app.sdk.v1.CommerceProduct.variants:type_name -> channel.app.sdk.v1.CommerceProductVariant
 	185, // 229: channel.app.sdk.v1.CommerceProductVariant.options:type_name -> channel.app.sdk.v1.CommerceVariantOption
@@ -25830,13 +26755,13 @@ var file_channel_app_sdk_v1_extension_proto_depIdxs = []int32{
 	198, // 232: channel.app.sdk.v1.WmsOrder.deliveries:type_name -> channel.app.sdk.v1.WmsDelivery
 	200, // 233: channel.app.sdk.v1.WmsGetOrdersResult.orders:type_name -> channel.app.sdk.v1.WmsOrder
 	200, // 234: channel.app.sdk.v1.WmsGetOrderResult.order:type_name -> channel.app.sdk.v1.WmsOrder
-	355, // 235: channel.app.sdk.v1.WmsGetShopIDResult.shop_id:type_name -> google.protobuf.Value
+	365, // 235: channel.app.sdk.v1.WmsGetShopIDResult.shop_id:type_name -> google.protobuf.Value
 	213, // 236: channel.app.sdk.v1.WmsOrderV2.buyer:type_name -> channel.app.sdk.v1.Buyer
 	215, // 237: channel.app.sdk.v1.WmsOrderV2.items:type_name -> channel.app.sdk.v1.WmsOrderItemV2
 	214, // 238: channel.app.sdk.v1.WmsOrderV2.deliveries:type_name -> channel.app.sdk.v1.WmsDeliveryV2
 	132, // 239: channel.app.sdk.v1.WmsOrderV2.shipping_address:type_name -> channel.app.sdk.v1.OrderAddress
 	217, // 240: channel.app.sdk.v1.WmsOrderGetOrdersRequest.identifier:type_name -> channel.app.sdk.v1.WmsIdentifier
-	355, // 241: channel.app.sdk.v1.WmsOrderGetOrdersRequest.search_filter:type_name -> google.protobuf.Value
+	365, // 241: channel.app.sdk.v1.WmsOrderGetOrdersRequest.search_filter:type_name -> google.protobuf.Value
 	216, // 242: channel.app.sdk.v1.WmsOrderGetOrdersResult.orders:type_name -> channel.app.sdk.v1.WmsOrderV2
 	217, // 243: channel.app.sdk.v1.WmsOrderActionRequest.identifier:type_name -> channel.app.sdk.v1.WmsIdentifier
 	217, // 244: channel.app.sdk.v1.WmsOrderCancelRequest.identifier:type_name -> channel.app.sdk.v1.WmsIdentifier
@@ -25855,7 +26780,7 @@ var file_channel_app_sdk_v1_extension_proto_depIdxs = []int32{
 	132, // 257: channel.app.sdk.v1.WmsOrderChangeShippingAddressInput.new_address:type_name -> channel.app.sdk.v1.OrderAddress
 	231, // 258: channel.app.sdk.v1.WmsOrderActionResult.result:type_name -> channel.app.sdk.v1.WmsOrderResultBody
 	148, // 259: channel.app.sdk.v1.WmsFieldConfig.allowed_values:type_name -> channel.app.sdk.v1.OrderAllowedValue
-	351, // 260: channel.app.sdk.v1.WmsOperationOptions.field_configs:type_name -> channel.app.sdk.v1.WmsOperationOptions.FieldConfigsEntry
+	361, // 260: channel.app.sdk.v1.WmsOperationOptions.field_configs:type_name -> channel.app.sdk.v1.WmsOperationOptions.FieldConfigsEntry
 	234, // 261: channel.app.sdk.v1.WmsAppCapabilities.get_orders_options:type_name -> channel.app.sdk.v1.WmsOperationOptions
 	234, // 262: channel.app.sdk.v1.WmsAppCapabilities.request_cancel_order_options:type_name -> channel.app.sdk.v1.WmsOperationOptions
 	234, // 263: channel.app.sdk.v1.WmsAppCapabilities.restore_canceled_order_options:type_name -> channel.app.sdk.v1.WmsOperationOptions
@@ -25866,101 +26791,118 @@ var file_channel_app_sdk_v1_extension_proto_depIdxs = []int32{
 	234, // 268: channel.app.sdk.v1.WmsAppCapabilities.change_shipping_address_options:type_name -> channel.app.sdk.v1.WmsOperationOptions
 	234, // 269: channel.app.sdk.v1.WmsAppCapabilities.get_exchangeable_items_options:type_name -> channel.app.sdk.v1.WmsOperationOptions
 	235, // 270: channel.app.sdk.v1.WmsGetAppConfigsOutput.app_capabilities:type_name -> channel.app.sdk.v1.WmsAppCapabilities
-	356, // 271: channel.app.sdk.v1.MessagingOnMediumMessageCreatedInput.user_chat:type_name -> channel.app.sdk.v1.ChannelUserChat
-	357, // 272: channel.app.sdk.v1.MessagingOnMediumMessageCreatedInput.message:type_name -> channel.app.sdk.v1.ChannelMessage
+	366, // 271: channel.app.sdk.v1.MessagingOnMediumMessageCreatedInput.user_chat:type_name -> channel.app.sdk.v1.ChannelUserChat
+	367, // 272: channel.app.sdk.v1.MessagingOnMediumMessageCreatedInput.message:type_name -> channel.app.sdk.v1.ChannelMessage
 	239, // 273: channel.app.sdk.v1.MessagingOnMediumMessageCreatedOutput.send_result:type_name -> channel.app.sdk.v1.MessagingSendResult
-	356, // 274: channel.app.sdk.v1.MessagingInboxOnMediumUserChatClosedInput.user_chat:type_name -> channel.app.sdk.v1.ChannelUserChat
-	356, // 275: channel.app.sdk.v1.MessagingInboxGetWritingTypesInput.user_chat:type_name -> channel.app.sdk.v1.ChannelUserChat
-	358, // 276: channel.app.sdk.v1.MessagingInboxGetWritingTypesOutput.writing_type_map:type_name -> channel.app.sdk.v1.WritingTypeMap
-	359, // 277: channel.app.sdk.v1.MessagingInboxGetCustomEditorWamInput.user:type_name -> channel.app.sdk.v1.ChannelUser
-	356, // 278: channel.app.sdk.v1.MessagingInboxGetCustomEditorWamInput.user_chat:type_name -> channel.app.sdk.v1.ChannelUserChat
-	357, // 279: channel.app.sdk.v1.MessagingInboxGetCustomEditorWamInput.message:type_name -> channel.app.sdk.v1.ChannelMessage
-	359, // 280: channel.app.sdk.v1.MessagingInboxGetMediumTopicSelectorWamInput.user:type_name -> channel.app.sdk.v1.ChannelUser
-	356, // 281: channel.app.sdk.v1.MessagingInboxGetMediumMessageErrorReasonInput.user_chat:type_name -> channel.app.sdk.v1.ChannelUserChat
-	357, // 282: channel.app.sdk.v1.MessagingInboxGetMediumMessageErrorReasonInput.message:type_name -> channel.app.sdk.v1.ChannelMessage
-	358, // 283: channel.app.sdk.v1.MessagingPrebuiltGetWritingTypesOutput.writing_type_map:type_name -> channel.app.sdk.v1.WritingTypeMap
-	360, // 284: channel.app.sdk.v1.MessagingPrebuiltValidateEntityInput.message:type_name -> channel.app.sdk.v1.PrebuiltMessage
-	361, // 285: channel.app.sdk.v1.MessagingPrebuiltValidateEntityOutput.reasons:type_name -> channel.app.sdk.v1.UnavailableReason
-	360, // 286: channel.app.sdk.v1.MessagingPrebuiltGetCustomEditorWamInput.message:type_name -> channel.app.sdk.v1.PrebuiltMessage
-	354, // 287: channel.app.sdk.v1.MessagingPrebuiltGetCustomEditorWamInput.trigger_event_name_i18n_map:type_name -> google.protobuf.Struct
-	359, // 288: channel.app.sdk.v1.MessagingPrebuiltBuildMediumTopicsInput.user:type_name -> channel.app.sdk.v1.ChannelUser
-	362, // 289: channel.app.sdk.v1.MessagingPrebuiltBuildMediumTopicsOutput.medium_profile:type_name -> channel.app.sdk.v1.MediumProfile
-	354, // 290: channel.app.sdk.v1.MessagingDefaultOptions.campaign_user_query:type_name -> google.protobuf.Struct
-	354, // 291: channel.app.sdk.v1.MessagingDefaultOptions.one_time_msg_user_query:type_name -> google.protobuf.Struct
-	258, // 292: channel.app.sdk.v1.MessagingPrebuiltGetDefaultOptionsOutput.default_options:type_name -> channel.app.sdk.v1.MessagingDefaultOptions
-	354, // 293: channel.app.sdk.v1.AlfTaskWorkflowNode.config:type_name -> google.protobuf.Struct
-	260, // 294: channel.app.sdk.v1.AlfTaskPredefinedTask.memory_schema:type_name -> channel.app.sdk.v1.AlfTaskMemoryDefinition
-	261, // 295: channel.app.sdk.v1.AlfTaskPredefinedTask.nodes:type_name -> channel.app.sdk.v1.AlfTaskWorkflowNode
-	262, // 296: channel.app.sdk.v1.AlfTaskGetTasksOutput.predefined_tasks:type_name -> channel.app.sdk.v1.AlfTaskPredefinedTask
-	267, // 297: channel.app.sdk.v1.PollingGetTargetManagersOutput.targets:type_name -> channel.app.sdk.v1.PollingManagerTarget
-	270, // 298: channel.app.sdk.v1.DataSourceAuthorizeQueryInput.tables:type_name -> channel.app.sdk.v1.DataSourceQueryTableAccess
-	271, // 299: channel.app.sdk.v1.DataSourceAuthorizeQueryOutput.filters:type_name -> channel.app.sdk.v1.DataSourceQueryFilter
-	354, // 300: channel.app.sdk.v1.HookTeamChatMessageCreatedInput.snapshot:type_name -> google.protobuf.Struct
-	354, // 301: channel.app.sdk.v1.ConfigActionResult.values_patch:type_name -> google.protobuf.Struct
-	280, // 302: channel.app.sdk.v1.ConfigActionResult.redirect:type_name -> channel.app.sdk.v1.ConfigActionRedirect
-	282, // 303: channel.app.sdk.v1.ExternalIssue.provider_state:type_name -> channel.app.sdk.v1.IssueProviderState
-	283, // 304: channel.app.sdk.v1.ExternalIssue.container:type_name -> channel.app.sdk.v1.IssueContainer
-	284, // 305: channel.app.sdk.v1.ExternalIssue.closed_by:type_name -> channel.app.sdk.v1.IssueActor
-	287, // 306: channel.app.sdk.v1.IssueError.field_errors:type_name -> channel.app.sdk.v1.IssueFieldError
-	288, // 307: channel.app.sdk.v1.IssueError.recovery:type_name -> channel.app.sdk.v1.IssueRecovery
-	355, // 308: channel.app.sdk.v1.IssueTransitionField.enum:type_name -> google.protobuf.Value
-	352, // 309: channel.app.sdk.v1.IssueTransitionInput.properties:type_name -> channel.app.sdk.v1.IssueTransitionInput.PropertiesEntry
-	282, // 310: channel.app.sdk.v1.IssueTransition.target_provider_state:type_name -> channel.app.sdk.v1.IssueProviderState
-	290, // 311: channel.app.sdk.v1.IssueTransition.input_schema:type_name -> channel.app.sdk.v1.IssueTransitionInput
-	285, // 312: channel.app.sdk.v1.IssueSearchIssuesOutput.issues:type_name -> channel.app.sdk.v1.ExternalIssue
-	285, // 313: channel.app.sdk.v1.IssueGetIssueOutput.issue:type_name -> channel.app.sdk.v1.ExternalIssue
-	285, // 314: channel.app.sdk.v1.IssueGetIssuesResult.issue:type_name -> channel.app.sdk.v1.ExternalIssue
-	286, // 315: channel.app.sdk.v1.IssueGetIssuesResult.error:type_name -> channel.app.sdk.v1.IssueError
-	297, // 316: channel.app.sdk.v1.IssueGetIssuesOutput.results:type_name -> channel.app.sdk.v1.IssueGetIssuesResult
-	355, // 317: channel.app.sdk.v1.IssueCreateChoice.value:type_name -> google.protobuf.Value
-	355, // 318: channel.app.sdk.v1.IssueCreateFieldValue.value:type_name -> google.protobuf.Value
-	355, // 319: channel.app.sdk.v1.IssueCreateFormField.default_value:type_name -> google.protobuf.Value
-	299, // 320: channel.app.sdk.v1.IssueCreateFormField.choices:type_name -> channel.app.sdk.v1.IssueCreateChoice
-	300, // 321: channel.app.sdk.v1.IssueCreateValues.fields:type_name -> channel.app.sdk.v1.IssueCreateFieldValue
-	300, // 322: channel.app.sdk.v1.IssueCreateSelectedValues.fields:type_name -> channel.app.sdk.v1.IssueCreateFieldValue
-	303, // 323: channel.app.sdk.v1.IssueGetCreateSchemaInput.selected:type_name -> channel.app.sdk.v1.IssueCreateSelectedValues
-	304, // 324: channel.app.sdk.v1.IssueGetCreateSchemaInput.page:type_name -> channel.app.sdk.v1.IssueCreateSchemaPage
-	301, // 325: channel.app.sdk.v1.IssueGetCreateSchemaOutput.fields:type_name -> channel.app.sdk.v1.IssueCreateFormField
-	300, // 326: channel.app.sdk.v1.IssueCreateIssueInput.fields:type_name -> channel.app.sdk.v1.IssueCreateFieldValue
-	285, // 327: channel.app.sdk.v1.IssueCreateIssueOutput.issue:type_name -> channel.app.sdk.v1.ExternalIssue
-	291, // 328: channel.app.sdk.v1.IssueGetIssueTransitionsOutput.transitions:type_name -> channel.app.sdk.v1.IssueTransition
-	354, // 329: channel.app.sdk.v1.IssueExecuteIssueTransitionInput.fields:type_name -> google.protobuf.Struct
-	285, // 330: channel.app.sdk.v1.IssueExecuteIssueTransitionOutput.issue:type_name -> channel.app.sdk.v1.ExternalIssue
-	285, // 331: channel.app.sdk.v1.IssueSubscriptionStartOutput.issue:type_name -> channel.app.sdk.v1.ExternalIssue
-	321, // 332: channel.app.sdk.v1.OAuthConnectionConfig.config_binding:type_name -> channel.app.sdk.v1.OAuthConfigBinding
-	323, // 333: channel.app.sdk.v1.OAuthResolveAuthConfigInput.config_target:type_name -> channel.app.sdk.v1.OAuthConfigTarget
-	355, // 334: channel.app.sdk.v1.OAuthResolveAuthConfigOutput.authorization_url:type_name -> google.protobuf.Value
-	355, // 335: channel.app.sdk.v1.OAuthResolveAuthConfigOutput.token_url:type_name -> google.protobuf.Value
-	355, // 336: channel.app.sdk.v1.OAuthResolveAuthConfigOutput.refresh_token_url:type_name -> google.protobuf.Value
-	353, // 337: channel.app.sdk.v1.OAuthResolveAuthConfigOutput.additional_params:type_name -> channel.app.sdk.v1.OAuthResolveAuthConfigOutput.AdditionalParamsEntry
-	10,  // 338: channel.app.sdk.v1.ConfigChoice.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
-	10,  // 339: channel.app.sdk.v1.ConfigInlineLink.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
-	10,  // 340: channel.app.sdk.v1.ConfigValidationNotice.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
-	10,  // 341: channel.app.sdk.v1.ConfigOverview.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
-	10,  // 342: channel.app.sdk.v1.ConfigDefaultSelector.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
-	10,  // 343: channel.app.sdk.v1.ConfigSettings.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
-	10,  // 344: channel.app.sdk.v1.ConfigField.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
-	10,  // 345: channel.app.sdk.v1.ConfigBlock.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
-	10,  // 346: channel.app.sdk.v1.ConfigGetConfigSchemaOutput.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
-	10,  // 347: channel.app.sdk.v1.ConfigValidationError.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
-	37,  // 348: channel.app.sdk.v1.OAuthStepDisplay.I18nMapEntry.value:type_name -> channel.app.sdk.v1.OAuthStepLocalizedText
-	35,  // 349: channel.app.sdk.v1.OAuthProvider.I18nMapEntry.value:type_name -> channel.app.sdk.v1.OAuthProviderLocalizedText
-	315, // 350: channel.app.sdk.v1.OAuthProvider.ScopedAdditionalParamsEntry.value:type_name -> channel.app.sdk.v1.OAuthScopedParamValue
-	60,  // 351: channel.app.sdk.v1.CommandChoice.NameDescI18nMapEntry.value:type_name -> channel.app.sdk.v1.CommandNameDescI18n
-	61,  // 352: channel.app.sdk.v1.CommandParamDefinition.NameDescI18nMapEntry.value:type_name -> channel.app.sdk.v1.CommandParamDefI18n
-	59,  // 353: channel.app.sdk.v1.CommandConfig.ButtonNameI18nMapEntry.value:type_name -> channel.app.sdk.v1.CommandNameI18n
-	60,  // 354: channel.app.sdk.v1.CommandConfig.NameDescI18nMapEntry.value:type_name -> channel.app.sdk.v1.CommandNameDescI18n
-	73,  // 355: channel.app.sdk.v1.WidgetConfig.DefaultNameDescI18nMapEntry.value:type_name -> channel.app.sdk.v1.WidgetNameDescI18n
-	79,  // 356: channel.app.sdk.v1.CustomTabConfig.NameI18nMapEntry.value:type_name -> channel.app.sdk.v1.CustomTabNameI18n
-	110, // 357: channel.app.sdk.v1.StoreGetProfileOutput.I18nMapEntry.value:type_name -> channel.app.sdk.v1.StoreProfileLocalizedContent
-	149, // 358: channel.app.sdk.v1.OrderOperationOptions.FieldConfigsEntry.value:type_name -> channel.app.sdk.v1.OrderFieldConfig
-	233, // 359: channel.app.sdk.v1.WmsOperationOptions.FieldConfigsEntry.value:type_name -> channel.app.sdk.v1.WmsFieldConfig
-	289, // 360: channel.app.sdk.v1.IssueTransitionInput.PropertiesEntry.value:type_name -> channel.app.sdk.v1.IssueTransitionField
-	361, // [361:361] is the sub-list for method output_type
-	361, // [361:361] is the sub-list for method input_type
-	361, // [361:361] is the sub-list for extension type_name
-	361, // [361:361] is the sub-list for extension extendee
-	0,   // [0:361] is the sub-list for field type_name
+	366, // 274: channel.app.sdk.v1.MessagingInboxOnMediumUserChatClosedInput.user_chat:type_name -> channel.app.sdk.v1.ChannelUserChat
+	366, // 275: channel.app.sdk.v1.MessagingInboxGetWritingTypesInput.user_chat:type_name -> channel.app.sdk.v1.ChannelUserChat
+	368, // 276: channel.app.sdk.v1.MessagingInboxGetWritingTypesInput.user:type_name -> channel.app.sdk.v1.ChannelUser
+	369, // 277: channel.app.sdk.v1.MessagingInboxGetWritingTypesInput.contacts:type_name -> channel.app.sdk.v1.ChannelContact
+	370, // 278: channel.app.sdk.v1.MessagingInboxGetWritingTypesOutput.writing_type_map:type_name -> channel.app.sdk.v1.WritingTypeMap
+	368, // 279: channel.app.sdk.v1.MessagingInboxGetCustomEditorWamInput.user:type_name -> channel.app.sdk.v1.ChannelUser
+	366, // 280: channel.app.sdk.v1.MessagingInboxGetCustomEditorWamInput.user_chat:type_name -> channel.app.sdk.v1.ChannelUserChat
+	367, // 281: channel.app.sdk.v1.MessagingInboxGetCustomEditorWamInput.message:type_name -> channel.app.sdk.v1.ChannelMessage
+	368, // 282: channel.app.sdk.v1.MessagingInboxGetMediumTopicSelectorWamInput.user:type_name -> channel.app.sdk.v1.ChannelUser
+	366, // 283: channel.app.sdk.v1.MessagingInboxGetMediumMessageErrorReasonInput.user_chat:type_name -> channel.app.sdk.v1.ChannelUserChat
+	367, // 284: channel.app.sdk.v1.MessagingInboxGetMediumMessageErrorReasonInput.message:type_name -> channel.app.sdk.v1.ChannelMessage
+	370, // 285: channel.app.sdk.v1.MessagingPrebuiltGetWritingTypesOutput.writing_type_map:type_name -> channel.app.sdk.v1.WritingTypeMap
+	371, // 286: channel.app.sdk.v1.MessagingPrebuiltValidateEntityInput.message:type_name -> channel.app.sdk.v1.PrebuiltMessage
+	364, // 287: channel.app.sdk.v1.MessagingPrebuiltValidateEntityInput.one_time_msg:type_name -> google.protobuf.Struct
+	364, // 288: channel.app.sdk.v1.MessagingPrebuiltValidateEntityInput.campaign:type_name -> google.protobuf.Struct
+	364, // 289: channel.app.sdk.v1.MessagingPrebuiltValidateEntityInput.campaign_msg:type_name -> google.protobuf.Struct
+	372, // 290: channel.app.sdk.v1.MessagingPrebuiltValidateEntityOutput.reasons:type_name -> channel.app.sdk.v1.UnavailableReason
+	371, // 291: channel.app.sdk.v1.MessagingPrebuiltGetCustomEditorWamInput.message:type_name -> channel.app.sdk.v1.PrebuiltMessage
+	364, // 292: channel.app.sdk.v1.MessagingPrebuiltGetCustomEditorWamInput.trigger_event_name_i18n_map:type_name -> google.protobuf.Struct
+	368, // 293: channel.app.sdk.v1.MessagingPrebuiltBuildMediumTopicsInput.user:type_name -> channel.app.sdk.v1.ChannelUser
+	373, // 294: channel.app.sdk.v1.MessagingPrebuiltBuildMediumTopicsOutput.medium_profile:type_name -> channel.app.sdk.v1.MediumProfile
+	364, // 295: channel.app.sdk.v1.MessagingDefaultOptions.campaign_user_query:type_name -> google.protobuf.Struct
+	364, // 296: channel.app.sdk.v1.MessagingDefaultOptions.one_time_msg_user_query:type_name -> google.protobuf.Struct
+	260, // 297: channel.app.sdk.v1.MessagingPrebuiltGetDefaultOptionsOutput.default_options:type_name -> channel.app.sdk.v1.MessagingDefaultOptions
+	364, // 298: channel.app.sdk.v1.AlfTaskWorkflowNode.config:type_name -> google.protobuf.Struct
+	262, // 299: channel.app.sdk.v1.AlfTaskPredefinedTask.memory_schema:type_name -> channel.app.sdk.v1.AlfTaskMemoryDefinition
+	263, // 300: channel.app.sdk.v1.AlfTaskPredefinedTask.nodes:type_name -> channel.app.sdk.v1.AlfTaskWorkflowNode
+	264, // 301: channel.app.sdk.v1.AlfTaskGetTasksOutput.predefined_tasks:type_name -> channel.app.sdk.v1.AlfTaskPredefinedTask
+	269, // 302: channel.app.sdk.v1.PollingGetTargetManagersOutput.targets:type_name -> channel.app.sdk.v1.PollingManagerTarget
+	272, // 303: channel.app.sdk.v1.DataSourceAuthorizeQueryInput.tables:type_name -> channel.app.sdk.v1.DataSourceQueryTableAccess
+	273, // 304: channel.app.sdk.v1.DataSourceAuthorizeQueryOutput.filters:type_name -> channel.app.sdk.v1.DataSourceQueryFilter
+	364, // 305: channel.app.sdk.v1.HookTeamChatMessageCreatedInput.snapshot:type_name -> google.protobuf.Struct
+	364, // 306: channel.app.sdk.v1.ConfigActionResult.values_patch:type_name -> google.protobuf.Struct
+	282, // 307: channel.app.sdk.v1.ConfigActionResult.redirect:type_name -> channel.app.sdk.v1.ConfigActionRedirect
+	284, // 308: channel.app.sdk.v1.ExternalIssue.provider_state:type_name -> channel.app.sdk.v1.IssueProviderState
+	285, // 309: channel.app.sdk.v1.ExternalIssue.container:type_name -> channel.app.sdk.v1.IssueContainer
+	286, // 310: channel.app.sdk.v1.ExternalIssue.closed_by:type_name -> channel.app.sdk.v1.IssueActor
+	286, // 311: channel.app.sdk.v1.ExternalIssue.assignees:type_name -> channel.app.sdk.v1.IssueActor
+	287, // 312: channel.app.sdk.v1.ExternalIssue.tags:type_name -> channel.app.sdk.v1.IssueTag
+	288, // 313: channel.app.sdk.v1.ExternalIssue.priority:type_name -> channel.app.sdk.v1.IssuePriority
+	291, // 314: channel.app.sdk.v1.IssueError.field_errors:type_name -> channel.app.sdk.v1.IssueFieldError
+	292, // 315: channel.app.sdk.v1.IssueError.recovery:type_name -> channel.app.sdk.v1.IssueRecovery
+	365, // 316: channel.app.sdk.v1.IssueTransitionField.enum:type_name -> google.protobuf.Value
+	362, // 317: channel.app.sdk.v1.IssueTransitionInput.properties:type_name -> channel.app.sdk.v1.IssueTransitionInput.PropertiesEntry
+	284, // 318: channel.app.sdk.v1.IssueTransition.target_provider_state:type_name -> channel.app.sdk.v1.IssueProviderState
+	294, // 319: channel.app.sdk.v1.IssueTransition.input_schema:type_name -> channel.app.sdk.v1.IssueTransitionInput
+	289, // 320: channel.app.sdk.v1.IssueSearchIssuesOutput.issues:type_name -> channel.app.sdk.v1.ExternalIssue
+	289, // 321: channel.app.sdk.v1.IssueGetIssueOutput.issue:type_name -> channel.app.sdk.v1.ExternalIssue
+	289, // 322: channel.app.sdk.v1.IssueGetIssuesResult.issue:type_name -> channel.app.sdk.v1.ExternalIssue
+	290, // 323: channel.app.sdk.v1.IssueGetIssuesResult.error:type_name -> channel.app.sdk.v1.IssueError
+	301, // 324: channel.app.sdk.v1.IssueGetIssuesOutput.results:type_name -> channel.app.sdk.v1.IssueGetIssuesResult
+	365, // 325: channel.app.sdk.v1.IssueCreateChoice.value:type_name -> google.protobuf.Value
+	365, // 326: channel.app.sdk.v1.IssueCreateFieldValue.value:type_name -> google.protobuf.Value
+	365, // 327: channel.app.sdk.v1.IssueCreateFormField.default_value:type_name -> google.protobuf.Value
+	303, // 328: channel.app.sdk.v1.IssueCreateFormField.choices:type_name -> channel.app.sdk.v1.IssueCreateChoice
+	304, // 329: channel.app.sdk.v1.IssueCreateValues.fields:type_name -> channel.app.sdk.v1.IssueCreateFieldValue
+	304, // 330: channel.app.sdk.v1.IssueCreateSelectedValues.fields:type_name -> channel.app.sdk.v1.IssueCreateFieldValue
+	307, // 331: channel.app.sdk.v1.IssueGetCreateSchemaInput.selected:type_name -> channel.app.sdk.v1.IssueCreateSelectedValues
+	308, // 332: channel.app.sdk.v1.IssueGetCreateSchemaInput.page:type_name -> channel.app.sdk.v1.IssueCreateSchemaPage
+	305, // 333: channel.app.sdk.v1.IssueGetCreateSchemaOutput.fields:type_name -> channel.app.sdk.v1.IssueCreateFormField
+	304, // 334: channel.app.sdk.v1.IssueCreateIssueInput.fields:type_name -> channel.app.sdk.v1.IssueCreateFieldValue
+	289, // 335: channel.app.sdk.v1.IssueCreateIssueOutput.issue:type_name -> channel.app.sdk.v1.ExternalIssue
+	365, // 336: channel.app.sdk.v1.IssueUpdateFormField.current_value:type_name -> google.protobuf.Value
+	303, // 337: channel.app.sdk.v1.IssueUpdateFormField.choices:type_name -> channel.app.sdk.v1.IssueCreateChoice
+	365, // 338: channel.app.sdk.v1.IssueUpdateFieldPatch.value:type_name -> google.protobuf.Value
+	365, // 339: channel.app.sdk.v1.IssueUpdateFieldPatch.add:type_name -> google.protobuf.Value
+	365, // 340: channel.app.sdk.v1.IssueUpdateFieldPatch.remove:type_name -> google.protobuf.Value
+	308, // 341: channel.app.sdk.v1.IssueGetUpdateSchemaInput.page:type_name -> channel.app.sdk.v1.IssueCreateSchemaPage
+	315, // 342: channel.app.sdk.v1.IssueGetUpdateSchemaOutput.fields:type_name -> channel.app.sdk.v1.IssueUpdateFormField
+	316, // 343: channel.app.sdk.v1.IssueUpdateIssueInput.fields:type_name -> channel.app.sdk.v1.IssueUpdateFieldPatch
+	289, // 344: channel.app.sdk.v1.IssueUpdateIssueOutput.issue:type_name -> channel.app.sdk.v1.ExternalIssue
+	295, // 345: channel.app.sdk.v1.IssueGetIssueTransitionsOutput.transitions:type_name -> channel.app.sdk.v1.IssueTransition
+	364, // 346: channel.app.sdk.v1.IssueExecuteIssueTransitionInput.fields:type_name -> google.protobuf.Struct
+	289, // 347: channel.app.sdk.v1.IssueExecuteIssueTransitionOutput.issue:type_name -> channel.app.sdk.v1.ExternalIssue
+	289, // 348: channel.app.sdk.v1.IssueSubscriptionStartOutput.issue:type_name -> channel.app.sdk.v1.ExternalIssue
+	331, // 349: channel.app.sdk.v1.OAuthConnectionConfig.config_binding:type_name -> channel.app.sdk.v1.OAuthConfigBinding
+	333, // 350: channel.app.sdk.v1.OAuthResolveAuthConfigInput.config_target:type_name -> channel.app.sdk.v1.OAuthConfigTarget
+	365, // 351: channel.app.sdk.v1.OAuthResolveAuthConfigOutput.authorization_url:type_name -> google.protobuf.Value
+	365, // 352: channel.app.sdk.v1.OAuthResolveAuthConfigOutput.token_url:type_name -> google.protobuf.Value
+	365, // 353: channel.app.sdk.v1.OAuthResolveAuthConfigOutput.refresh_token_url:type_name -> google.protobuf.Value
+	363, // 354: channel.app.sdk.v1.OAuthResolveAuthConfigOutput.additional_params:type_name -> channel.app.sdk.v1.OAuthResolveAuthConfigOutput.AdditionalParamsEntry
+	10,  // 355: channel.app.sdk.v1.ConfigChoice.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
+	10,  // 356: channel.app.sdk.v1.ConfigInlineLink.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
+	10,  // 357: channel.app.sdk.v1.ConfigValidationNotice.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
+	10,  // 358: channel.app.sdk.v1.ConfigOverview.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
+	10,  // 359: channel.app.sdk.v1.ConfigDefaultSelector.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
+	10,  // 360: channel.app.sdk.v1.ConfigSettings.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
+	10,  // 361: channel.app.sdk.v1.ConfigField.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
+	10,  // 362: channel.app.sdk.v1.ConfigBlock.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
+	10,  // 363: channel.app.sdk.v1.ConfigGetConfigSchemaOutput.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
+	10,  // 364: channel.app.sdk.v1.ConfigValidationError.I18nMapEntry.value:type_name -> channel.app.sdk.v1.ConfigLocalizedText
+	37,  // 365: channel.app.sdk.v1.OAuthStepDisplay.I18nMapEntry.value:type_name -> channel.app.sdk.v1.OAuthStepLocalizedText
+	35,  // 366: channel.app.sdk.v1.OAuthProvider.I18nMapEntry.value:type_name -> channel.app.sdk.v1.OAuthProviderLocalizedText
+	325, // 367: channel.app.sdk.v1.OAuthProvider.ScopedAdditionalParamsEntry.value:type_name -> channel.app.sdk.v1.OAuthScopedParamValue
+	60,  // 368: channel.app.sdk.v1.CommandChoice.NameDescI18nMapEntry.value:type_name -> channel.app.sdk.v1.CommandNameDescI18n
+	61,  // 369: channel.app.sdk.v1.CommandParamDefinition.NameDescI18nMapEntry.value:type_name -> channel.app.sdk.v1.CommandParamDefI18n
+	59,  // 370: channel.app.sdk.v1.CommandConfig.ButtonNameI18nMapEntry.value:type_name -> channel.app.sdk.v1.CommandNameI18n
+	60,  // 371: channel.app.sdk.v1.CommandConfig.NameDescI18nMapEntry.value:type_name -> channel.app.sdk.v1.CommandNameDescI18n
+	73,  // 372: channel.app.sdk.v1.WidgetConfig.DefaultNameDescI18nMapEntry.value:type_name -> channel.app.sdk.v1.WidgetNameDescI18n
+	79,  // 373: channel.app.sdk.v1.CustomTabConfig.NameI18nMapEntry.value:type_name -> channel.app.sdk.v1.CustomTabNameI18n
+	110, // 374: channel.app.sdk.v1.StoreGetProfileOutput.I18nMapEntry.value:type_name -> channel.app.sdk.v1.StoreProfileLocalizedContent
+	149, // 375: channel.app.sdk.v1.OrderOperationOptions.FieldConfigsEntry.value:type_name -> channel.app.sdk.v1.OrderFieldConfig
+	233, // 376: channel.app.sdk.v1.WmsOperationOptions.FieldConfigsEntry.value:type_name -> channel.app.sdk.v1.WmsFieldConfig
+	293, // 377: channel.app.sdk.v1.IssueTransitionInput.PropertiesEntry.value:type_name -> channel.app.sdk.v1.IssueTransitionField
+	378, // [378:378] is the sub-list for method output_type
+	378, // [378:378] is the sub-list for method input_type
+	378, // [378:378] is the sub-list for extension type_name
+	378, // [378:378] is the sub-list for extension extendee
+	0,   // [0:378] is the sub-list for field type_name
 }
 
 func init() { file_channel_app_sdk_v1_extension_proto_init() }
@@ -25998,34 +26940,39 @@ func file_channel_app_sdk_v1_extension_proto_init() {
 	file_channel_app_sdk_v1_extension_proto_msgTypes[196].OneofWrappers = []any{}
 	file_channel_app_sdk_v1_extension_proto_msgTypes[228].OneofWrappers = []any{}
 	file_channel_app_sdk_v1_extension_proto_msgTypes[239].OneofWrappers = []any{}
-	file_channel_app_sdk_v1_extension_proto_msgTypes[275].OneofWrappers = []any{}
 	file_channel_app_sdk_v1_extension_proto_msgTypes[277].OneofWrappers = []any{}
-	file_channel_app_sdk_v1_extension_proto_msgTypes[282].OneofWrappers = []any{}
+	file_channel_app_sdk_v1_extension_proto_msgTypes[279].OneofWrappers = []any{}
 	file_channel_app_sdk_v1_extension_proto_msgTypes[284].OneofWrappers = []any{}
-	file_channel_app_sdk_v1_extension_proto_msgTypes[285].OneofWrappers = []any{}
 	file_channel_app_sdk_v1_extension_proto_msgTypes[286].OneofWrappers = []any{}
 	file_channel_app_sdk_v1_extension_proto_msgTypes[288].OneofWrappers = []any{}
 	file_channel_app_sdk_v1_extension_proto_msgTypes[289].OneofWrappers = []any{}
-	file_channel_app_sdk_v1_extension_proto_msgTypes[291].OneofWrappers = []any{}
+	file_channel_app_sdk_v1_extension_proto_msgTypes[290].OneofWrappers = []any{}
 	file_channel_app_sdk_v1_extension_proto_msgTypes[292].OneofWrappers = []any{}
 	file_channel_app_sdk_v1_extension_proto_msgTypes[293].OneofWrappers = []any{}
-	file_channel_app_sdk_v1_extension_proto_msgTypes[294].OneofWrappers = []any{}
-	file_channel_app_sdk_v1_extension_proto_msgTypes[301].OneofWrappers = []any{}
-	file_channel_app_sdk_v1_extension_proto_msgTypes[302].OneofWrappers = []any{}
-	file_channel_app_sdk_v1_extension_proto_msgTypes[303].OneofWrappers = []any{}
+	file_channel_app_sdk_v1_extension_proto_msgTypes[295].OneofWrappers = []any{}
+	file_channel_app_sdk_v1_extension_proto_msgTypes[296].OneofWrappers = []any{}
+	file_channel_app_sdk_v1_extension_proto_msgTypes[297].OneofWrappers = []any{}
+	file_channel_app_sdk_v1_extension_proto_msgTypes[298].OneofWrappers = []any{}
+	file_channel_app_sdk_v1_extension_proto_msgTypes[305].OneofWrappers = []any{}
 	file_channel_app_sdk_v1_extension_proto_msgTypes[306].OneofWrappers = []any{}
 	file_channel_app_sdk_v1_extension_proto_msgTypes[307].OneofWrappers = []any{}
-	file_channel_app_sdk_v1_extension_proto_msgTypes[309].OneofWrappers = []any{}
 	file_channel_app_sdk_v1_extension_proto_msgTypes[310].OneofWrappers = []any{}
+	file_channel_app_sdk_v1_extension_proto_msgTypes[311].OneofWrappers = []any{}
+	file_channel_app_sdk_v1_extension_proto_msgTypes[313].OneofWrappers = []any{}
+	file_channel_app_sdk_v1_extension_proto_msgTypes[314].OneofWrappers = []any{}
 	file_channel_app_sdk_v1_extension_proto_msgTypes[315].OneofWrappers = []any{}
 	file_channel_app_sdk_v1_extension_proto_msgTypes[316].OneofWrappers = []any{}
+	file_channel_app_sdk_v1_extension_proto_msgTypes[318].OneofWrappers = []any{}
+	file_channel_app_sdk_v1_extension_proto_msgTypes[319].OneofWrappers = []any{}
+	file_channel_app_sdk_v1_extension_proto_msgTypes[325].OneofWrappers = []any{}
+	file_channel_app_sdk_v1_extension_proto_msgTypes[326].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_channel_app_sdk_v1_extension_proto_rawDesc), len(file_channel_app_sdk_v1_extension_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   354,
+			NumMessages:   364,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

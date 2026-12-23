@@ -273,9 +273,14 @@ message ChannelMessage {
   WritingType writing_type = 28;
   CustomPayload custom_payload = 29;
   string inbound_email_id = 30;
-  string error_code = 31;
+  // Delivery error code stored on the message. Channel sends it as a JSON
+  // number and 0 when the message has no error.
+  int32 error_code = 31;
 }
 
+// A message that is still being written, as prebuilt Functions receive it. Channel
+// sends only its content (blocks, buttons, files, custom_payload). The chat metadata
+// fields stay for compatibility, but Channel does not send them, so they are empty.
 message PrebuiltMessage {
   string id = 1;
   repeated MessageFile files = 2;
@@ -394,6 +399,23 @@ message ChannelUser {
   bool unsubscribe_email = 32;
   bool unsubscribe_texting = 33;
   bool mobile_number_qualified = 34;
+}
+
+// A user's contact on a medium. The address identifies the user inside that
+// medium; one user can have several contacts on the same medium.
+message ChannelContact {
+  string id = 1;
+  string channel_id = 2;
+  string user_id = 3;
+  string user_type = 4;
+  string medium_type = 5;
+  string medium_id = 6;
+  string address = 7;
+  string last_seen_at = 8;
+  string created_at = 9;
+  string updated_at = 10;
+  uint64 user_version = 11;
+  uint64 version = 12;
 }
 
 message WamAttributes {

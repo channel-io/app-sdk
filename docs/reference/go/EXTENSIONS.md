@@ -199,6 +199,24 @@ For rollout or app-specific gaps, the messaging builder still supports
 `Function(...)` and `ExtensionFunction(...)` so SDK-based and existing handlers
 can be mixed in one app.
 
+The messaging payload rules are described in the
+[TypeScript contract details](../typescript/extensions/messaging.md#contract-details).
+A few of them read differently in Go:
+
+- `InboxGetReplyMode` returns `messaging.ReplyModeSingle` or
+  `messaging.ReplyModeMultiple`. Channel calls it without a channel, so
+  `fnCtx.Channel.ID` is empty.
+- In the `InboxGetWritingTypes` input, `GetUser()` is nil when the user is not
+  provided. `GetContacts()` cannot tell an absent list from an empty one. When it
+  is empty, look the contacts up yourself.
+- `GetMediumTopicBuildKey()` is empty for `campaign` and `oneTimeMsg` entities
+  that have no topic key. In `PrebuiltValidateEntity`, `GetOneTimeMsg()`,
+  `GetCampaign()`, and `GetCampaignMsg()` return the snapshots as
+  `*structpb.Struct`, or nil when Channel does not provide them.
+- The prebuilt `GetMessage()` carries only the content of a message being
+  written: blocks, buttons, files, and custom payload. Chat metadata getters such
+  as `GetId()` and `GetChatId()` return empty strings.
+
 ## Commerce Extension
 
 Use `extension/commerce` for new commerce order-management apps:
@@ -426,3 +444,17 @@ no record must not cause a new write. Do not resend a write whose outcome is unk
 recover the recorded result instead. Provider-specific behavior belongs in the adapter,
 not the wire contract. The SDK definition requires the corresponding platform function
 definition before invocation.
+
+## Issue updates, metadata, and search filters
+
+`extension.issue.core.getUpdateSchema` and `extension.issue.core.updateIssue` form an optional pair
+on the Issue builder (`GetUpdateSchema` / `UpdateIssue`). `ExternalIssue` additionally supports
+optional `Assignees`, `Tags`, and `Priority`, and `SearchIssuesRequest` supports optional
+`AssigneeIds`, `States`, and `TagIds` filters.
+
+In the `UpdateIssue` handler, check `req.GetRecoveryOnly()` before applying any changes. If true,
+return the recorded result for the original request or `outcomeUnknown` without writing, even
+when the request includes changes. For ordinary updates, reject a stale `StateToken` with
+`conflict`. The caller must call `getUpdateSchema` again before retrying. See the
+[Issue extension reference](../typescript/extensions/issue.md#handling-update-requests)
+for the full handling rules.

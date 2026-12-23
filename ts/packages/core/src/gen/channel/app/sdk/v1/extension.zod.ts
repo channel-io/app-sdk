@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import type * as pb from "./extension.js";
-import { ChannelMessageProtoSchema, ChannelUserChatProtoSchema, ChannelUserProtoSchema, MediumProfileProtoSchema, PrebuiltMessageProtoSchema, UnavailableReasonProtoSchema, WritingTypeMapProtoSchema } from "./common.zod.js";
+import { ChannelContactProtoSchema, ChannelMessageProtoSchema, ChannelUserChatProtoSchema, ChannelUserProtoSchema, MediumProfileProtoSchema, PrebuiltMessageProtoSchema, UnavailableReasonProtoSchema, WritingTypeMapProtoSchema } from "./common.zod.js";
 
 export const ExtensionEmptyInputProtoSchema = z.object({}) satisfies z.ZodType<pb.ExtensionEmptyInput>;
 export type ExtensionEmptyInputProto = z.infer<typeof ExtensionEmptyInputProtoSchema>;
@@ -1425,6 +1425,7 @@ export const CommerceOrderItemProtoSchema = z.object({
   trackingCompanyName: z.string().optional(),
   shippingCode: z.string().optional(),
   productCode: z.string().optional(),
+  discountAmount: z.number().optional(),
 }) satisfies z.ZodType<pb.CommerceOrderItem>;
 export type CommerceOrderItemProto = z.infer<typeof CommerceOrderItemProtoSchema>;
 
@@ -2080,6 +2081,8 @@ export type MessagingInboxOnMediumUserChatClosedOutputProto = z.infer<typeof Mes
 
 export const MessagingInboxGetWritingTypesInputProtoSchema = z.object({
   userChat: ChannelUserChatProtoSchema.optional(),
+  user: ChannelUserProtoSchema.optional(),
+  contacts: z.array(ChannelContactProtoSchema).optional(),
 }) satisfies z.ZodType<pb.MessagingInboxGetWritingTypesInput>;
 export type MessagingInboxGetWritingTypesInputProto = z.infer<typeof MessagingInboxGetWritingTypesInputProtoSchema>;
 
@@ -2114,6 +2117,14 @@ export const MessagingInboxGetMediumMessageErrorReasonOutputProtoSchema = z.obje
 }) satisfies z.ZodType<pb.MessagingInboxGetMediumMessageErrorReasonOutput>;
 export type MessagingInboxGetMediumMessageErrorReasonOutputProto = z.infer<typeof MessagingInboxGetMediumMessageErrorReasonOutputProtoSchema>;
 
+export const MessagingInboxGetReplyModeInputProtoSchema = z.object({}) satisfies z.ZodType<pb.MessagingInboxGetReplyModeInput>;
+export type MessagingInboxGetReplyModeInputProto = z.infer<typeof MessagingInboxGetReplyModeInputProtoSchema>;
+
+export const MessagingInboxGetReplyModeOutputProtoSchema = z.object({
+  replyMode: z.string().optional(),
+}) satisfies z.ZodType<pb.MessagingInboxGetReplyModeOutput>;
+export type MessagingInboxGetReplyModeOutputProto = z.infer<typeof MessagingInboxGetReplyModeOutputProtoSchema>;
+
 export const MessagingPrebuiltGetWritingTypesInputProtoSchema = z.object({}) satisfies z.ZodType<pb.MessagingPrebuiltGetWritingTypesInput>;
 export type MessagingPrebuiltGetWritingTypesInputProto = z.infer<typeof MessagingPrebuiltGetWritingTypesInputProtoSchema>;
 
@@ -2128,6 +2139,9 @@ export const MessagingPrebuiltValidateEntityInputProtoSchema = z.object({
   entityId: z.string().optional(),
   mediumTopicBuildKey: z.string().optional(),
   mediumTopicBuildLabels: z.array(z.string()).optional(),
+  oneTimeMsg: z.record(z.string(), z.any()).optional(),
+  campaign: z.record(z.string(), z.any()).optional(),
+  campaignMsg: z.record(z.string(), z.any()).optional(),
 }) satisfies z.ZodType<pb.MessagingPrebuiltValidateEntityInput>;
 export type MessagingPrebuiltValidateEntityInputProto = z.infer<typeof MessagingPrebuiltValidateEntityInputProtoSchema>;
 
@@ -2361,6 +2375,19 @@ export const IssueActorProtoSchema = z.object({
 }) satisfies z.ZodType<pb.IssueActor>;
 export type IssueActorProto = z.infer<typeof IssueActorProtoSchema>;
 
+export const IssueTagProtoSchema = z.object({
+  id: z.string().optional(),
+  name: z.string().optional(),
+}) satisfies z.ZodType<pb.IssueTag>;
+export type IssueTagProto = z.infer<typeof IssueTagProtoSchema>;
+
+export const IssuePriorityProtoSchema = z.object({
+  name: z.string().optional(),
+  id: z.string().optional(),
+  value: z.number().optional(),
+}) satisfies z.ZodType<pb.IssuePriority>;
+export type IssuePriorityProto = z.infer<typeof IssuePriorityProtoSchema>;
+
 export const ExternalIssueProtoSchema = z.object({
   issueId: z.string().optional(),
   identifier: z.string().optional(),
@@ -2374,6 +2401,9 @@ export const ExternalIssueProtoSchema = z.object({
   updatedAt: z.string().optional(),
   closedAt: z.string().optional(),
   closedBy: z.lazy(() => IssueActorProtoSchema).optional(),
+  assignees: z.array(z.lazy(() => IssueActorProtoSchema)).optional(),
+  tags: z.array(z.lazy(() => IssueTagProtoSchema)).optional(),
+  priority: z.lazy(() => IssuePriorityProtoSchema).optional(),
 }) satisfies z.ZodType<pb.ExternalIssue>;
 export type ExternalIssueProto = z.infer<typeof ExternalIssueProtoSchema>;
 
@@ -2433,6 +2463,9 @@ export const IssueSearchIssuesInputProtoSchema = z.object({
   limit: z.number().int().optional(),
   orderBy: z.string().optional(),
   orderDirection: z.string().optional(),
+  assigneeIds: z.array(z.string()).optional(),
+  states: z.array(z.string()).optional(),
+  tagIds: z.array(z.string()).optional(),
 }) satisfies z.ZodType<pb.IssueSearchIssuesInput>;
 export type IssueSearchIssuesInputProto = z.infer<typeof IssueSearchIssuesInputProtoSchema>;
 
@@ -2570,6 +2603,66 @@ export const IssueCreateCommentOutputProtoSchema = z.object({
   url: z.string().optional(),
 }) satisfies z.ZodType<pb.IssueCreateCommentOutput>;
 export type IssueCreateCommentOutputProto = z.infer<typeof IssueCreateCommentOutputProtoSchema>;
+
+export const IssueUpdateFormFieldProtoSchema = z.object({
+  key: z.string().optional(),
+  label: z.string().optional(),
+  required: z.boolean().optional(),
+  readOnly: z.boolean().optional(),
+  currentValue: z.any().optional(),
+  description: z.string().optional(),
+  type: z.string().optional(),
+  choices: z.array(z.lazy(() => IssueCreateChoiceProtoSchema)).optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+  maxLength: z.number().int().optional(),
+  maxItems: z.number().int().optional(),
+  next: z.string().optional(),
+  supportsPatch: z.boolean().optional(),
+}) satisfies z.ZodType<pb.IssueUpdateFormField>;
+export type IssueUpdateFormFieldProto = z.infer<typeof IssueUpdateFormFieldProtoSchema>;
+
+export const IssueUpdateFieldPatchProtoSchema = z.object({
+  key: z.string().optional(),
+  value: z.any().optional(),
+  clear: z.boolean().optional(),
+  add: z.array(z.any()).optional(),
+  remove: z.array(z.any()).optional(),
+}) satisfies z.ZodType<pb.IssueUpdateFieldPatch>;
+export type IssueUpdateFieldPatchProto = z.infer<typeof IssueUpdateFieldPatchProtoSchema>;
+
+export const IssueGetUpdateSchemaInputProtoSchema = z.object({
+  issueId: z.string().optional(),
+  page: z.lazy(() => IssueCreateSchemaPageProtoSchema).optional(),
+}) satisfies z.ZodType<pb.IssueGetUpdateSchemaInput>;
+export type IssueGetUpdateSchemaInputProto = z.infer<typeof IssueGetUpdateSchemaInputProtoSchema>;
+
+export const IssueGetUpdateSchemaOutputProtoSchema = z.object({
+  availability: z.string().optional(),
+  accountRef: z.string().optional(),
+  stateToken: z.string().optional(),
+  fields: z.array(z.lazy(() => IssueUpdateFormFieldProtoSchema)).optional(),
+  reason: z.string().optional(),
+  externalUrl: z.string().optional(),
+}) satisfies z.ZodType<pb.IssueGetUpdateSchemaOutput>;
+export type IssueGetUpdateSchemaOutputProto = z.infer<typeof IssueGetUpdateSchemaOutputProtoSchema>;
+
+export const IssueUpdateIssueInputProtoSchema = z.object({
+  issueId: z.string().optional(),
+  accountRef: z.string().optional(),
+  stateToken: z.string().optional(),
+  requestId: z.string().optional(),
+  recoveryOnly: z.boolean().optional(),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  fields: z.array(z.lazy(() => IssueUpdateFieldPatchProtoSchema)).optional(),
+}) satisfies z.ZodType<pb.IssueUpdateIssueInput>;
+export type IssueUpdateIssueInputProto = z.infer<typeof IssueUpdateIssueInputProtoSchema>;
+
+export const IssueUpdateIssueOutputProtoSchema = z.object({
+  issue: z.lazy(() => ExternalIssueProtoSchema).optional(),
+}) satisfies z.ZodType<pb.IssueUpdateIssueOutput>;
+export type IssueUpdateIssueOutputProto = z.infer<typeof IssueUpdateIssueOutputProtoSchema>;
 
 export const IssueGetIssueTransitionsInputProtoSchema = z.object({
   issueId: z.string().optional(),

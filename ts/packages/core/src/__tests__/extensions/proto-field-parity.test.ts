@@ -11,6 +11,15 @@ import {
   IssueGetCreateSchemaOutputSchema,
   IssueCreateIssueInputSchema,
   IssueCreateIssueOutputSchema,
+  IssueUpdateFormFieldSchema,
+  IssueUpdateFieldPatchSchema,
+  IssueGetUpdateSchemaInputSchema,
+  IssueGetUpdateSchemaOutputSchema,
+  IssueUpdateIssueInputSchema,
+  IssueUpdateIssueOutputSchema,
+  IssueActorSchema,
+  IssueTagSchema,
+  IssuePrioritySchema,
   IssueFieldErrorSchema,
   IssueRecoverySchema,
   IssueSubscriptionStartInputSchema,
@@ -135,6 +144,8 @@ import {
   InboxGetMediumMessageErrorReasonInputSchema,
   InboxGetMediumMessageErrorReasonOutputSchema,
   InboxGetMediumTopicSelectorWamInputSchema,
+  InboxGetReplyModeInputSchema,
+  InboxGetReplyModeOutputSchema,
   InboxGetWritingTypesInputSchema,
   InboxGetWritingTypesOutputSchema,
   InboxOnMediumUserChatClosedInputSchema,
@@ -151,6 +162,7 @@ import {
   MailRelayReceiptSchema,
   MemoryDefinitionSchema,
   MessagingAlfSchema,
+  MessagingContactSchema,
   MessagingCustomPayloadSchema,
   MessagingMediumProfileSchema,
   MessagingMeetSchema,
@@ -331,6 +343,9 @@ const contracts: Contract[] = [
     "IssueSubscriptionStopOutput"
   ),
   contract("ExternalIssue", ExternalIssueSchema, "extension", "ExternalIssue"),
+  contract("IssueActor", IssueActorSchema, "extension", "IssueActor"),
+  contract("IssueTag", IssueTagSchema, "extension", "IssueTag"),
+  contract("IssuePriority", IssuePrioritySchema, "extension", "IssuePriority"),
   contract("IssueProviderState", IssueProviderStateSchema, "extension", "IssueProviderState"),
   contract("IssueError", IssueErrorSchema, "extension", "IssueError"),
   contract(
@@ -389,6 +404,37 @@ const contracts: Contract[] = [
     IssueCreateIssueOutputSchema,
     "extension",
     "IssueCreateIssueOutput"
+  ),
+  contract("IssueUpdateFormField", IssueUpdateFormFieldSchema, "extension", "IssueUpdateFormField"),
+  contract(
+    "IssueUpdateFieldPatch",
+    IssueUpdateFieldPatchSchema,
+    "extension",
+    "IssueUpdateFieldPatch"
+  ),
+  contract(
+    "IssueGetUpdateSchemaInput",
+    IssueGetUpdateSchemaInputSchema,
+    "extension",
+    "IssueGetUpdateSchemaInput"
+  ),
+  contract(
+    "IssueGetUpdateSchemaOutput",
+    IssueGetUpdateSchemaOutputSchema,
+    "extension",
+    "IssueGetUpdateSchemaOutput"
+  ),
+  contract(
+    "IssueUpdateIssueInput",
+    IssueUpdateIssueInputSchema,
+    "extension",
+    "IssueUpdateIssueInput"
+  ),
+  contract(
+    "IssueUpdateIssueOutput",
+    IssueUpdateIssueOutputSchema,
+    "extension",
+    "IssueUpdateIssueOutput"
   ),
   contract("IssueFieldError", IssueFieldErrorSchema, "extension", "IssueFieldError"),
   contract("IssueRecovery", IssueRecoverySchema, "extension", "IssueRecovery"),
@@ -1115,10 +1161,11 @@ const contracts: Contract[] = [
   contract("MessagingMessageThread", MessagingMessageThreadSchema, "common", "MessageThread"),
   contract("MessagingMessageButton", MessagingMessageButtonSchema, "common", "MessageButton"),
   contract("MessagingCustomPayload", MessagingCustomPayloadSchema, "common", "CustomPayload"),
-  contract("MessagingMessage", MessagingMessageSchema, "common", "ChannelMessage", ["errorCode"]),
+  contract("MessagingMessage", MessagingMessageSchema, "common", "ChannelMessage"),
   contract("MessagingPrebuiltMessage", MessagingPrebuiltMessageSchema, "common", "PrebuiltMessage"),
   contract("MessagingUserChat", MessagingUserChatSchema, "common", "ChannelUserChat"),
   contract("MessagingUser", MessagingUserSchema, "common", "ChannelUser"),
+  contract("MessagingContact", MessagingContactSchema, "common", "ChannelContact"),
   contract("MessagingWamResult", MessagingWamResultSchema, "common", "WamResult"),
   contract(
     "MessagingUnavailableReason",
@@ -1193,6 +1240,18 @@ const contracts: Contract[] = [
     InboxGetMediumMessageErrorReasonOutputSchema,
     "extension",
     "MessagingInboxGetMediumMessageErrorReasonOutput"
+  ),
+  contract(
+    "InboxGetReplyModeInput",
+    InboxGetReplyModeInputSchema,
+    "extension",
+    "MessagingInboxGetReplyModeInput"
+  ),
+  contract(
+    "InboxGetReplyModeOutput",
+    InboxGetReplyModeOutputSchema,
+    "extension",
+    "MessagingInboxGetReplyModeOutput"
   ),
   contract(
     "PrebuiltGetWritingTypesInput",

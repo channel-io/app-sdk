@@ -5,6 +5,8 @@ import {
   InboxGetMediumMessageErrorReasonOutputSchema,
   InboxGetMediumTopicSelectorWamInputSchema,
   InboxGetMediumTopicSelectorWamOutputSchema,
+  InboxGetReplyModeInputSchema,
+  InboxGetReplyModeOutputSchema,
   InboxGetWritingTypesInputSchema,
   InboxGetWritingTypesOutputSchema,
   InboxOnMediumUserChatClosedInputSchema,
@@ -78,6 +80,12 @@ export const Messaging = {
         MessagingFunctionNames.inbox.getMediumMessageErrorReason,
         InboxGetMediumMessageErrorReasonInputSchema,
         InboxGetMediumMessageErrorReasonOutputSchema
+      ),
+    getReplyMode: () =>
+      messagingFunction(
+        MessagingFunctionNames.inbox.getReplyMode,
+        InboxGetReplyModeInputSchema,
+        InboxGetReplyModeOutputSchema
       ),
   },
   prebuilt: {

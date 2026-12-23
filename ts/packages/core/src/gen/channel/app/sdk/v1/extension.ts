@@ -6,6 +6,7 @@
 
 /* eslint-disable */
 import type {
+  ChannelContact,
   ChannelMessage,
   ChannelUser,
   ChannelUserChat,
@@ -1303,7 +1304,9 @@ export interface OrderPayment {
     | number
     | undefined;
   /**
-   * discount_amount 는 아래 세 값의 합이다. 무엇으로 깎였는지 안내하려면 개별 값이 필요하다.
+   * discount_amount 는 주문에 적용된 전체 할인 합계다. 아래 세 값은 그중 무엇으로 깎였는지 안내하는
+   * 일부 내역이라, OrderPayment 안에 내역 필드가 없는 할인(상품별 할인·회원등급 할인 등)이 있으면 세 값의 합이
+   * discount_amount 보다 작다.
    * 금액 필드라 0 이 정상 값이고, 따라서 presence 가 필요하다.
    */
   pointAmount?: number | undefined;
@@ -1539,7 +1542,10 @@ export interface CommerceOrderItem {
   imageUrl?:
     | string
     | undefined;
-  /** 0 원 상품(사은품)이 정상이라 presence 가 필요하다. */
+  /**
+   * 할인 전 단가. 할인 적용 단가만 낼 수 있는 앱은 그 값을 여기 넣되 discount_amount 는 생략한다
+   * (할인을 두 번 빼지 않도록). 0 원 상품(사은품)이 정상이라 presence 가 필요하다.
+   */
   amount?: number | undefined;
   quantity?: number | undefined;
   option?: string | undefined;
@@ -1632,7 +1638,18 @@ export interface CommerceOrderItem {
    * 판매자가 직접 매긴 상품 단위 자체 코드는 이 자리에도 sku 에도 넣지 않는다 — 상품 단위 자리는
    * CommerceProduct.seller_product_code 이고, 주문 항목 쪽 자리는 지금 계약에 없다.
    */
-  productCode?: string | undefined;
+  productCode?:
+    | string
+    | undefined;
+  /**
+   * 이 상품 줄의 할인 총액. amount(할인 전 단가) × quantity 에서 빠진 금액이며 단가가 아니라 줄 합계다.
+   * 상품에 귀속되는 할인(상품 할인·상품 쿠폰 등)만 담고 주문 단위 할인(회원 등급·적립금·예치금)은 뺀다.
+   * 아이템 합계는 보통 payment.discount_amount 이하지만 취소·반품 뒤에는 넘을 수 있다(환불로 주문 할인은
+   * 줄어도 품목 값은 원래대로 남는다). 불변식으로 기대하지 않는다. payment.discount_amount 에 이미 포함된 값이라
+   * 둘을 더하지 않는다.
+   * 0(할인 없음 확정)과 생략(몰이 알 수 없음)은 다른 뜻이다.
+   */
+  discountAmount?: number | undefined;
 }
 
 /** 세트(번들) 상품의 구성품 한 줄. CommerceOrderItem 의 부분집합이라 이름·수량·금액 규약이 같다. */
@@ -2510,7 +2527,24 @@ export interface MessagingInboxOnMediumUserChatClosedOutput {
 }
 
 export interface MessagingInboxGetWritingTypesInput {
-  userChat?: ChannelUserChat | undefined;
+  userChat?:
+    | ChannelUserChat
+    | undefined;
+  /**
+   * Optional. The user of the chat, resolved in the chat's channel (the origin
+   * channel for a shared chat). When absent, look the user up yourself.
+   */
+  user?:
+    | ChannelUser
+    | undefined;
+  /**
+   * Optional. The user's contacts on this app's medium (mediumType "app",
+   * mediumId = app ID) in the user's channel, ordered by last_seen_at
+   * descending; contacts without last_seen_at come last. The list can hold
+   * contacts from several integrations of the app. In JSON an absent key means
+   * the list was not provided, and an empty array means the user has none.
+   */
+  contacts?: ChannelContact[] | undefined;
 }
 
 export interface MessagingInboxGetWritingTypesOutput {
@@ -2539,6 +2573,18 @@ export interface MessagingInboxGetMediumMessageErrorReasonOutput {
   errorMessage?: string | undefined;
 }
 
+/** App-level query without a channel; the input is always empty. */
+export interface MessagingInboxGetReplyModeInput {
+}
+
+export interface MessagingInboxGetReplyModeOutput {
+  /**
+   * "single": Channel can send one reply per chat the app creates (board-style).
+   * "multiple": Channel can reply any number of times (chat-style).
+   */
+  replyMode?: string | undefined;
+}
+
 export interface MessagingPrebuiltGetWritingTypesInput {
 }
 
@@ -2549,9 +2595,28 @@ export interface MessagingPrebuiltGetWritingTypesOutput {
 export interface MessagingPrebuiltValidateEntityInput {
   message?: PrebuiltMessage | undefined;
   entityType?: string | undefined;
-  entityId?: string | undefined;
+  entityId?:
+    | string
+    | undefined;
+  /** Always set for workflow. Campaign and oneTimeMsg can omit it or send null. */
   mediumTopicBuildKey?: string | undefined;
-  mediumTopicBuildLabels?: string[] | undefined;
+  mediumTopicBuildLabels?:
+    | string[]
+    | undefined;
+  /**
+   * Entity snapshots as they will be published (draft already merged); draft
+   * and statistics fields are left out. Each is omitted when not provided.
+   * Set when entity_type is oneTimeMsg.
+   */
+  oneTimeMsg?:
+    | { [key: string]: any }
+    | undefined;
+  /** Set when entity_type is campaign. */
+  campaign?:
+    | { [key: string]: any }
+    | undefined;
+  /** Set when entity_type is campaign; one campaign message per call. */
+  campaignMsg?: { [key: string]: any } | undefined;
 }
 
 export interface MessagingPrebuiltValidateEntityOutput {
@@ -2562,7 +2627,10 @@ export interface MessagingPrebuiltValidateEntityOutput {
 
 export interface MessagingPrebuiltGetCustomEditorWamInput {
   entityType?: string | undefined;
-  entityId?: string | undefined;
+  entityId?:
+    | string
+    | undefined;
+  /** Always set for workflow. Campaign and oneTimeMsg can omit it or send null. */
   mediumTopicBuildKey?: string | undefined;
   mediumTopicBuildLabels?: string[] | undefined;
   message?: PrebuiltMessage | undefined;
@@ -2762,6 +2830,17 @@ export interface IssueActor {
   type?: string | undefined;
 }
 
+export interface IssueTag {
+  id?: string | undefined;
+  name?: string | undefined;
+}
+
+export interface IssuePriority {
+  name?: string | undefined;
+  id?: string | undefined;
+  value?: number | undefined;
+}
+
 export interface ExternalIssue {
   issueId?: string | undefined;
   identifier?: string | undefined;
@@ -2775,6 +2854,9 @@ export interface ExternalIssue {
   updatedAt?: string | undefined;
   closedAt?: string | undefined;
   closedBy?: IssueActor | undefined;
+  assignees?: IssueActor[] | undefined;
+  tags?: IssueTag[] | undefined;
+  priority?: IssuePriority | undefined;
 }
 
 export interface IssueError {
@@ -2832,6 +2914,9 @@ export interface IssueSearchIssuesInput {
   limit?: number | undefined;
   orderBy?: string | undefined;
   orderDirection?: string | undefined;
+  assigneeIds?: string[] | undefined;
+  states?: string[] | undefined;
+  tagIds?: string[] | undefined;
 }
 
 export interface IssueSearchIssuesOutput {
@@ -2951,6 +3036,61 @@ export interface IssueCreateCommentInput {
 export interface IssueCreateCommentOutput {
   commentId?: string | undefined;
   url?: string | undefined;
+}
+
+/** Optional Issue update group; getUpdateSchema and updateIssue are registered together. */
+export interface IssueUpdateFormField {
+  key?: string | undefined;
+  label?: string | undefined;
+  required?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  currentValue?: any | undefined;
+  description?: string | undefined;
+  type?: string | undefined;
+  choices?: IssueCreateChoice[] | undefined;
+  min?: number | undefined;
+  max?: number | undefined;
+  maxLength?: number | undefined;
+  maxItems?: number | undefined;
+  next?: string | undefined;
+  supportsPatch?: boolean | undefined;
+}
+
+export interface IssueUpdateFieldPatch {
+  key?: string | undefined;
+  value?: any | undefined;
+  clear?: boolean | undefined;
+  add?: any[] | undefined;
+  remove?: any[] | undefined;
+}
+
+export interface IssueGetUpdateSchemaInput {
+  issueId?: string | undefined;
+  page?: IssueCreateSchemaPage | undefined;
+}
+
+export interface IssueGetUpdateSchemaOutput {
+  availability?: string | undefined;
+  accountRef?: string | undefined;
+  stateToken?: string | undefined;
+  fields?: IssueUpdateFormField[] | undefined;
+  reason?: string | undefined;
+  externalUrl?: string | undefined;
+}
+
+export interface IssueUpdateIssueInput {
+  issueId?: string | undefined;
+  accountRef?: string | undefined;
+  stateToken?: string | undefined;
+  requestId?: string | undefined;
+  recoveryOnly?: boolean | undefined;
+  title?: string | undefined;
+  description?: string | undefined;
+  fields?: IssueUpdateFieldPatch[] | undefined;
+}
+
+export interface IssueUpdateIssueOutput {
+  issue?: ExternalIssue | undefined;
 }
 
 export interface IssueGetIssueTransitionsInput {
