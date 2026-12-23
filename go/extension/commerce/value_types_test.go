@@ -21,8 +21,8 @@ const sdkProtoPackage = "channel.app.sdk.v1"
 // 별칭을 빠뜨리면 스키마에는 필드가 보이는데 앱이 그 값을 만들 방법이 없는 상태가 된다 —
 // 컴파일은 SDK 안에서 멀쩡히 통과해서 릴리즈 전까지 드러나지 않는다(#116).
 //
-// 아래 목록을 손으로 관리하지만, 진실의 원천은 proto 디스크립터다. Order·Product·ExchangeableItem
-// 에서 도달 가능한 메시지를 걸어 목록과 대조하므로, 새 메시지를 추가하고 이 목록을 갱신하지 않으면
+// 아래 목록을 손으로 관리하지만, 진실의 원천은 proto 디스크립터다. Order·Product·ExchangeableItem·
+// CreateOrderInput·CreateOrderOutput 에서 도달 가능한 메시지를 걸어 목록과 대조하므로, 새 메시지를 추가하고 이 목록을 갱신하지 않으면
 // 실패한다. 값은 별칭 자체를 참조하므로 별칭이 없으면 컴파일도 되지 않는다.
 func TestCommerceValueTypesAreAliased(t *testing.T) {
 	aliases := map[string]any{
@@ -46,13 +46,25 @@ func TestCommerceValueTypesAreAliased(t *testing.T) {
 		"CommerceVariantOption":       commerce.VariantOption{},
 		"CommerceExchangeableItem":    commerce.ExchangeableItem{},
 		"CommerceExchangeableVariant": commerce.ExchangeableVariant{},
+		"CommerceIdentifier":          commerce.Identifier{},
+		"OrderBankAccount":            commerce.BankAccount{},
+		"CommerceResultBody":          commerce.ResultBody{},
+		"CommerceCreateOrderInput":    commerce.CreateOrderInput{},
+		"CommerceCreateOrderOutput":   commerce.CreateOrderOutput{},
+		"CommerceCreateOrderItem":     commerce.CreateOrderItem{},
+		"CommerceCreateOrderOrderer":  commerce.CreateOrderOrderer{},
+		"CommerceCreateOrderReceiver": commerce.CreateOrderReceiver{},
+		"CommerceCreateOrderPayment":  commerce.CreateOrderPayment{},
+		"CommerceCreatedOrder":        commerce.CreatedOrder{},
 	}
 
 	reachable := map[string]protoreflect.MessageDescriptor{}
 	collectMessages((&commerce.Order{}).ProtoReflect().Descriptor(), reachable)
-	// 상품 카탈로그와 교환 후보는 주문에서 도달하지 않는 별도 루트다.
+	// 상품 카탈로그·교환 후보·주문 생성은 주문에서 도달하지 않는 별도 루트다.
 	collectMessages((&commerce.Product{}).ProtoReflect().Descriptor(), reachable)
 	collectMessages((&commerce.ExchangeableItem{}).ProtoReflect().Descriptor(), reachable)
+	collectMessages((&commerce.CreateOrderInput{}).ProtoReflect().Descriptor(), reachable)
+	collectMessages((&commerce.CreateOrderOutput{}).ProtoReflect().Descriptor(), reachable)
 
 	for name := range reachable {
 		if _, ok := aliases[name]; !ok {

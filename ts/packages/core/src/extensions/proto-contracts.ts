@@ -223,6 +223,13 @@ import type {
   CommerceGetExchangeableItemsInput as ProtoCommerceGetExchangeableItemsInput,
   CommerceGetExchangeableItemsOutput as ProtoCommerceGetExchangeableItemsOutput,
   CommerceChangeShippingAddressInput as ProtoCommerceChangeShippingAddressInput,
+  CommerceCreateOrderItem as ProtoCommerceCreateOrderItem,
+  CommerceCreateOrderOrderer as ProtoCommerceCreateOrderOrderer,
+  CommerceCreateOrderReceiver as ProtoCommerceCreateOrderReceiver,
+  CommerceCreateOrderPayment as ProtoCommerceCreateOrderPayment,
+  CommerceCreateOrderInput as ProtoCommerceCreateOrderInput,
+  CommerceCreatedOrder as ProtoCommerceCreatedOrder,
+  CommerceCreateOrderOutput as ProtoCommerceCreateOrderOutput,
   CommerceGetProductsInput as ProtoCommerceGetProductsInput,
   CommerceGetProductsOutput as ProtoCommerceGetProductsOutput,
   CommerceProduct as ProtoCommerceProduct,
@@ -1099,6 +1106,48 @@ export type ExtensionProtoSchemaContracts = [
     SchemaOutputExtendsProto<
       typeof CommerceSchemas.CommerceChangeShippingAddressInputSchema,
       ProtoCommerceChangeShippingAddressInput
+    >
+  >,
+  Expect<
+    SchemaOutputExtendsProto<
+      typeof CommerceSchemas.CommerceCreateOrderItemSchema,
+      ProtoCommerceCreateOrderItem
+    >
+  >,
+  Expect<
+    SchemaOutputExtendsProto<
+      typeof CommerceSchemas.CommerceCreateOrderOrdererSchema,
+      ProtoCommerceCreateOrderOrderer
+    >
+  >,
+  Expect<
+    SchemaOutputExtendsProto<
+      typeof CommerceSchemas.CommerceCreateOrderReceiverSchema,
+      ProtoCommerceCreateOrderReceiver
+    >
+  >,
+  Expect<
+    SchemaOutputExtendsProto<
+      typeof CommerceSchemas.CommerceCreateOrderPaymentSchema,
+      ProtoCommerceCreateOrderPayment
+    >
+  >,
+  Expect<
+    SchemaOutputExtendsProto<
+      typeof CommerceSchemas.CommerceCreateOrderInputSchema,
+      ProtoCommerceCreateOrderInput
+    >
+  >,
+  Expect<
+    SchemaOutputExtendsProto<
+      typeof CommerceSchemas.CommerceCreatedOrderSchema,
+      ProtoCommerceCreatedOrder
+    >
+  >,
+  Expect<
+    SchemaOutputExtendsProto<
+      typeof CommerceSchemas.CommerceCreateOrderOutputSchema,
+      ProtoCommerceCreateOrderOutput
     >
   >,
   Expect<

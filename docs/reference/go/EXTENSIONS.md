@@ -231,6 +231,7 @@ app.Use(commerce.Extension().
   RequestExchangeOrder(handler.RequestExchangeOrder).
   GetExchangeableItems(handler.GetExchangeableItems).
   ChangeShippingAddress(handler.ChangeShippingAddress).
+  CreateOrder(handler.CreateOrder).
   GetProducts(handler.GetProducts))
 ```
 

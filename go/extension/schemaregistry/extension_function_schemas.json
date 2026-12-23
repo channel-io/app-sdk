@@ -1591,6 +1591,83 @@
                   }
                 }
               }
+            },
+            "createOrderOptions": {
+              "type": "object",
+              "properties": {
+                "required": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "optional": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "fieldConfigs": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "enum"
+                          },
+                          "allowedValues": {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "label"
+                              ]
+                            }
+                          },
+                          "description": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "allowedValues"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "freeform"
+                          },
+                          "description": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "type"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
             }
           }
         }
@@ -1806,6 +1883,271 @@
           "required": [
             "success"
           ]
+        }
+      },
+      "required": [
+        "result"
+      ]
+    }
+  },
+  {
+    "name": "extension.commerce.order.createOrder",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "identifier": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "membership",
+                "phone",
+                "email"
+              ]
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        "items": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "productId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "variantId": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "productId",
+              "quantity"
+            ]
+          }
+        },
+        "orderer": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "phone": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            }
+          }
+        },
+        "receiver": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "phone": {
+              "type": "string"
+            },
+            "zipcode": {
+              "type": "string",
+              "minLength": 1
+            },
+            "address1": {
+              "type": "string",
+              "minLength": 1
+            },
+            "address2": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "zipcode",
+            "address1"
+          ]
+        },
+        "shippingMessage": {
+          "type": "string"
+        },
+        "payment": {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "minLength": 1
+            },
+            "depositorName": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "method"
+          ]
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "confirmationToken": {
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "items",
+        "receiver",
+        "payment"
+      ]
+    },
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "result": {
+          "type": "object",
+          "properties": {
+            "success": {
+              "type": "boolean"
+            },
+            "errorMessage": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "success"
+          ]
+        },
+        "reasonCode": {
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "duplicate": {
+          "type": "boolean"
+        },
+        "order": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "payment": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string"
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "totalAmount": {
+                  "type": "number"
+                },
+                "itemsAmount": {
+                  "type": "number"
+                },
+                "shippingAmount": {
+                  "type": "number"
+                },
+                "discountAmount": {
+                  "type": "number"
+                },
+                "methods": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "requireRefundBankAccount": {
+                  "type": "boolean"
+                },
+                "taxAmount": {
+                  "type": "number"
+                },
+                "pointAmount": {
+                  "type": "number"
+                },
+                "creditAmount": {
+                  "type": "number"
+                },
+                "couponDiscountAmount": {
+                  "type": "number"
+                },
+                "dueAmount": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "state",
+                "currency",
+                "totalAmount"
+              ]
+            },
+            "bankAccount": {
+              "type": "object",
+              "properties": {
+                "bankName": {
+                  "type": "string"
+                },
+                "accountNo": {
+                  "type": "string"
+                },
+                "accountHolder": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "bankName",
+                "accountNo",
+                "accountHolder"
+              ]
+            },
+            "depositorName": {
+              "type": "string"
+            },
+            "depositGuide": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        },
+        "requiresConfirmation": {
+          "type": "boolean"
+        },
+        "confirmationToken": {
+          "type": "string"
+        },
+        "confirmationExpiresAt": {
+          "type": "string"
+        },
+        "summaryText": {
+          "type": "string"
+        },
+        "retryAfterSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "idempotencyKey": {
+          "type": "string"
         }
       },
       "required": [

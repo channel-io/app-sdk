@@ -10,6 +10,13 @@ import type {
   CommerceAppCapabilities as ProtoCommerceAppCapabilities,
   CommerceCancelOrderInput as ProtoCommerceCancelOrderInput,
   CommerceChangeShippingAddressInput as ProtoCommerceChangeShippingAddressInput,
+  CommerceCreateOrderInput as ProtoCommerceCreateOrderInput,
+  CommerceCreateOrderItem as ProtoCommerceCreateOrderItem,
+  CommerceCreateOrderOrderer as ProtoCommerceCreateOrderOrderer,
+  CommerceCreateOrderOutput as ProtoCommerceCreateOrderOutput,
+  CommerceCreateOrderPayment as ProtoCommerceCreateOrderPayment,
+  CommerceCreateOrderReceiver as ProtoCommerceCreateOrderReceiver,
+  CommerceCreatedOrder as ProtoCommerceCreatedOrder,
   CommerceExchangeOrderInput as ProtoCommerceExchangeOrderInput,
   CommerceGetAppConfigsOutput as ProtoCommerceGetAppConfigsOutput,
   CommerceGetExchangeableItemsInput as ProtoCommerceGetExchangeableItemsInput,
@@ -225,6 +232,12 @@ export const CommerceAppCapabilitiesSchema = z.object({
   // label 은 그 키를 사람이 고를 때 보이는 표시 이름이다. 필터 없이 불러도 첫 페이지를 돌려주므로
   // required 는 비운다.
   getProductsOptions: OperationOptionsSchema.optional(),
+  // 다른 *Options 와 같은 어휘다(optional 의 confirmationToken 은 받는 칸이라는 뜻뿐이다). 결제 수단은
+  // fieldConfigs["payment.method"] 의 enum allowedValues 로 — value 는 표준 값(CommerceCreateOrderPaymentMethod)만,
+  // 몰 원문 이름은 label 에. 확인을 요구하는 조건은 fieldConfigs["confirmationToken"], items 원소(서로 다른
+  // 상품·옵션 줄) 수 상한은 fieldConfigs["items"] 의 freeform description 으로 알린다. 확인은 호출 단위라
+  // 호출자는 응답의 requiresConfirmation 으로 판단한다.
+  createOrderOptions: OperationOptionsSchema.optional(),
 });
 export type CommerceAppCapabilities = ProtoBacked<
   z.infer<typeof CommerceAppCapabilitiesSchema>,
@@ -371,6 +384,166 @@ export const CommerceChangeShippingAddressInputSchema = z.object({
 export type CommerceChangeShippingAddressInput = ProtoBacked<
   z.infer<typeof CommerceChangeShippingAddressInputSchema>,
   ProtoCommerceChangeShippingAddressInput
+>;
+
+// --- createOrder: 주문 생성 — 미결제 새 주문 ---
+
+export const CommerceCreateOrderPaymentMethod = {
+  bankTransfer: "bankTransfer",
+} as const;
+
+// 사유 코드 공용 목록. 출력의 reasonCode 는 열린 문자열이라 검증하지 않는다 — 오타 방지용 상수다.
+export const CommerceCreateOrderReasonCode = {
+  callerNotAllowed: "CALLER_NOT_ALLOWED",
+  featureDisabled: "FEATURE_DISABLED",
+  notConnected: "NOT_CONNECTED",
+  notConfigured: "NOT_CONFIGURED",
+  invalidRequest: "INVALID_REQUEST",
+  confirmationRequired: "CONFIRMATION_REQUIRED",
+  confirmationInvalid: "CONFIRMATION_INVALID",
+  confirmationExpired: "CONFIRMATION_EXPIRED",
+  confirmationTooEarly: "CONFIRMATION_TOO_EARLY",
+  confirmationUnavailable: "CONFIRMATION_UNAVAILABLE",
+  rateLimited: "RATE_LIMITED",
+  rateLimitUnavailable: "RATE_LIMIT_UNAVAILABLE",
+  invalidProduct: "INVALID_PRODUCT",
+  optionRequired: "OPTION_REQUIRED",
+  invalidVariant: "INVALID_VARIANT",
+  optionUnsupported: "OPTION_UNSUPPORTED",
+  outOfStock: "OUT_OF_STOCK",
+  amountMismatch: "AMOUNT_MISMATCH",
+  duplicateOrder: "DUPLICATE_ORDER",
+  inProgress: "IN_PROGRESS",
+  idempotencyKeyReused: "IDEMPOTENCY_KEY_REUSED",
+  unreachable: "UNREACHABLE",
+  unexpectedResponse: "UNEXPECTED_RESPONSE",
+  ambiguous: "AMBIGUOUS",
+} as const;
+
+export const CommerceCreateOrderItemSchema = z.object({
+  // getProducts 의 products[].id·variants[].id 와 같은 값이다.
+  productId: z.string().min(1),
+  variantId: z.string().optional(),
+  quantity: z.number().int().min(1).max(2147483647),
+});
+export type CommerceCreateOrderItem = ProtoBacked<
+  z.infer<typeof CommerceCreateOrderItemSchema>,
+  ProtoCommerceCreateOrderItem
+>;
+
+// 값이 온 칸은 그 값을 쓰고, 빈 칸(없음·빈 문자열·공백뿐)만 앱이 채운다. 무엇으로 채울지는 caller.type 으로 정한다.
+// user 는 호출 맥락의 고객 프로필로, manager 는 identifier 가 회원 ID 면 회원 조회로 채운다. 그 밖의 호출(system·app 등)은
+// 채우지 않는다 — user 가 아니라고 manager 로 보지 않는다. 입력에 적힌 ID 로 고객 프로필을 조회하지 않는다. 그래도 이름이나
+// 전화가 비면 주문하지 않고 INVALID_REQUEST 와 빠진 칸 이름으로 답한다. 조회 자체가 실패하면 빈 칸으로 보지 않고
+// UNREACHABLE(retryable true)로 답한다.
+export const CommerceCreateOrderOrdererSchema = z.object({
+  name: z.string().optional(),
+  phone: z.string().optional(),
+  email: z.string().optional(),
+});
+export type CommerceCreateOrderOrderer = ProtoBacked<
+  z.infer<typeof CommerceCreateOrderOrdererSchema>,
+  ProtoCommerceCreateOrderOrderer
+>;
+
+// name·phone 이 비면 앱이 (채운 뒤의) 주문자 이름·전화로 채운다.
+export const CommerceCreateOrderReceiverSchema = z.object({
+  name: z.string().optional(),
+  phone: z.string().optional(),
+  zipcode: z.string().min(1),
+  address1: z.string().min(1),
+  address2: z.string().optional(),
+});
+export type CommerceCreateOrderReceiver = ProtoBacked<
+  z.infer<typeof CommerceCreateOrderReceiverSchema>,
+  ProtoCommerceCreateOrderReceiver
+>;
+
+export const CommerceCreateOrderPaymentSchema = z.object({
+  // createOrderOptions 가 알린 표준 값 중 하나. 결제 수단이 늘 때 SDK 릴리즈 없이 광고만 바꾸도록 enum 으로 막지 않는다.
+  method: z.string().min(1),
+  // 비우면 (채운 뒤의) 주문자 이름으로 입금받는다.
+  depositorName: z.string().optional(),
+});
+export type CommerceCreateOrderPayment = ProtoBacked<
+  z.infer<typeof CommerceCreateOrderPaymentSchema>,
+  ProtoCommerceCreateOrderPayment
+>;
+
+export const CommerceCreateOrderInputSchema = z.object({
+  // 앱이 이 함수를 userAuthorization 보호 목록에 넣고 채널이 켜면 ALF 고객 호출에는 필수다.
+  identifier: CommerceIdentifierSchema.optional(),
+  items: z.array(CommerceCreateOrderItemSchema).min(1),
+  // orderer 를 먼저 채우고 receiver 를 채운다. 채운 값은 summaryText 에 보이고 확인 토큰은 그 값에 묶인다.
+  orderer: CommerceCreateOrderOrdererSchema.optional(),
+  receiver: CommerceCreateOrderReceiverSchema,
+  shippingMessage: z.string().optional(),
+  payment: CommerceCreateOrderPaymentSchema,
+  // 채널 단위. 앱은 몰에 제출을 시작할 때 이 키(확인 단계는 토큰)와, 키와 상관없는 같은 내용(키·토큰을 뺀 입력)으로
+  // 기록을 없을 때만 원자적으로 만들고, 있으면 그 기록대로 답한다. 같은 내용 기록에 막혀 IN_PROGRESS·AMBIGUOUS·
+  // DUPLICATE_ORDER 로 답한 호출도 자기 키(확인 단계는 토큰)에 같은 답을 남긴다. 잠금이 끝난 처리 중 기록은 AMBIGUOUS.
+  // 보관 하한은 키 24시간, 같은 내용 10분. 같은 키·다른 내용은 IDEMPOTENCY_KEY_REUSED. ASCII 로 전달한다.
+  // 같은 내용 기록은 orderer.name·receiver.name·shippingMessage·payment.depositorName 만 다른 호출도 같은 내용으로 볼 수
+  // 있고(의무는 아니다), 이미 만든 주문이 있으면 DUPLICATE_ORDER 로 답한다. 같은 키·토큰끼리 비교할 때는 값이 온 칸이면
+  // 빼지 않는다. 확인이 필요한 호출에서는 토큰이 키를 대신하므로 이 키로 기록을 만들지 않고, 누가 불렀든 응답에 되돌린다.
+  // 같은 내용은 orderer·receiver 를 채운 뒤의 값으로 비교한다. 같은 키의 기록은 채우기 전에 조회하고, 같은 키로 다시 온
+  // 호출의 빈 칸은 채우지 않고 비교에서도 뺀다.
+  idempotencyKey: z.string().max(128).optional(),
+  // 확인 2단계의 제출 토큰. 앞선 응답의 confirmationToken 을 그대로 넘긴다. 확인 단계는 이 토큰이 멱등 단위다 — 기록은
+  // 24시간이면서 토큰 만료 이후까지 남기고, 만료·무효 검사보다 먼저 조회한다. 같은 토큰·다른 내용은 CONFIRMATION_INVALID.
+  // 토큰은 발급받은 호출 주체(호출자와 상담 대화)에 묶고 기록에도 함께 남긴다. 기록이 없는 첫 제출도 포함해, 묶인 값을
+  // 쓰거나 기록대로 답하기 전에 먼저 대조한다 — 다르면 주문하지 않고 원래 주문도 싣지 않고 CONFIRMATION_INVALID.
+  // orderer·receiver 의 빈 칸은 다시 채우지 않고 토큰에 묶인 값을 쓴다.
+  confirmationToken: z.string().max(128).optional(),
+});
+export type CommerceCreateOrderInput = ProtoBacked<
+  z.infer<typeof CommerceCreateOrderInputSchema>,
+  ProtoCommerceCreateOrderInput
+>;
+
+export const CommerceCreatedOrderSchema = z.object({
+  // getOrders 의 orders[].id, 주문 변경 함수의 orderId 와 같은 값이다.
+  id: z.string(),
+  // 금액을 읽지 못하면 통째로 뺀다 — state·currency·totalAmount 를 지어내지 않는다. methods 는
+  // createOrderOptions 가 알린 표준 값(bankTransfer)이라 getOrders 의 몰 원문 이름과 다르다.
+  payment: PaymentSchema.optional(),
+  // 한 칸이라도 읽지 못하면 통째로 뺀다.
+  bankAccount: BankAccountSchema.optional(),
+  depositorName: z.string().optional(),
+  depositGuide: z.string().optional(),
+});
+export type CommerceCreatedOrder = ProtoBacked<
+  z.infer<typeof CommerceCreatedOrderSchema>,
+  ProtoCommerceCreatedOrder
+>;
+
+// 출력에는 enum·길이 제약을 걸지 않는다. 주문을 만든 뒤 응답 검증이 떨어지면 호출자가 실패로 보고
+// 다시 불러 중복 주문이 된다. retryAfterSeconds 만 예외다 — RATE_LIMITED·CONFIRMATION_TOO_EARLY·
+// RATE_LIMIT_UNAVAILABLE·CONFIRMATION_UNAVAILABLE 응답에만 싣고, 모두 주문이 없는 응답이다.
+export const CommerceCreateOrderOutputSchema = z.object({
+  result: CommerceResultSchema.shape.result,
+  reasonCode: z.string().optional(),
+  // requiresConfirmation 을 먼저 보고, 이 칸이 없으면 false 로 읽는다. AMBIGUOUS·CONFIRMATION_REQUIRED·
+  // IN_PROGRESS 는 false 다(IN_PROGRESS 는 같은 키(확인 단계는 같은 토큰)가 있을 때만 잠시 뒤 다시 묻고, 몇 번 물어도
+  // 같으면 AMBIGUOUS 처럼 다룬다).
+  retryable: z.boolean().optional(),
+  // 같은 키·토큰이면 원래 주문을 재전송하며 true(success true·원래 order). 키와 상관없이 같은 내용이면 이미 만든
+  // 주문이 있다는 뜻으로 true — 원래 order 를 싣지 않고 DUPLICATE_ORDER(success false·retryable false)로 답한다.
+  duplicate: z.boolean().optional(),
+  order: CommerceCreatedOrderSchema.optional(),
+  // true 면 이 호출은 확인 대기다(확인은 호출마다 정해진다) — result.success 가 false 여도 실패가 아니다.
+  requiresConfirmation: z.boolean().optional(),
+  confirmationToken: z.string().optional(),
+  // RFC 3339 시각.
+  confirmationExpiresAt: z.string().optional(),
+  summaryText: z.string().optional(),
+  // int32 정수 초. 위 네 코드의 응답에만 싣는다.
+  retryAfterSeconds: z.number().int().nonnegative().max(2147483647).optional(),
+  idempotencyKey: z.string().optional(),
+});
+export type CommerceCreateOrderOutput = ProtoBacked<
+  z.infer<typeof CommerceCreateOrderOutputSchema>,
+  ProtoCommerceCreateOrderOutput
 >;
 
 // --- product 그룹: 카탈로그 열람·ID 조회. 이름 검색은 받지 않는다 ---

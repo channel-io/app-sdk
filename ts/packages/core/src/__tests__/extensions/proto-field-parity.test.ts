@@ -294,6 +294,13 @@ import {
   CommerceExchangeableVariantSchema,
   CommerceVariantOptionSchema,
   CommerceChangeShippingAddressInputSchema,
+  CommerceCreateOrderItemSchema,
+  CommerceCreateOrderOrdererSchema,
+  CommerceCreateOrderReceiverSchema,
+  CommerceCreateOrderPaymentSchema,
+  CommerceCreateOrderInputSchema,
+  CommerceCreatedOrderSchema,
+  CommerceCreateOrderOutputSchema,
   CommerceProductVariantSchema,
   CommerceProductSchema,
   CommerceGetProductsInputSchema,
@@ -979,6 +986,43 @@ const contracts: Contract[] = [
     CommerceChangeShippingAddressInputSchema,
     "extension",
     "CommerceChangeShippingAddressInput"
+  ),
+  contract(
+    "CommerceCreateOrderItem",
+    CommerceCreateOrderItemSchema,
+    "extension",
+    "CommerceCreateOrderItem"
+  ),
+  contract(
+    "CommerceCreateOrderOrderer",
+    CommerceCreateOrderOrdererSchema,
+    "extension",
+    "CommerceCreateOrderOrderer"
+  ),
+  contract(
+    "CommerceCreateOrderReceiver",
+    CommerceCreateOrderReceiverSchema,
+    "extension",
+    "CommerceCreateOrderReceiver"
+  ),
+  contract(
+    "CommerceCreateOrderPayment",
+    CommerceCreateOrderPaymentSchema,
+    "extension",
+    "CommerceCreateOrderPayment"
+  ),
+  contract(
+    "CommerceCreateOrderInput",
+    CommerceCreateOrderInputSchema,
+    "extension",
+    "CommerceCreateOrderInput"
+  ),
+  contract("CommerceCreatedOrder", CommerceCreatedOrderSchema, "extension", "CommerceCreatedOrder"),
+  contract(
+    "CommerceCreateOrderOutput",
+    CommerceCreateOrderOutputSchema,
+    "extension",
+    "CommerceCreateOrderOutput"
   ),
   contract(
     "CommerceProductVariant",
