@@ -210,6 +210,7 @@ import type {
   WmsOrderV2 as ProtoWmsOrderV2,
   CommerceOrder as ProtoCommerceOrder,
   CommerceOrderItem as ProtoCommerceOrderItem,
+  CommerceOrderClaimability as ProtoCommerceOrderClaimability,
   CommerceIdentifier as ProtoCommerceIdentifier,
   CommerceGetOrdersInput as ProtoCommerceGetOrdersInput,
   CommerceGetOrdersOutput as ProtoCommerceGetOrdersOutput,
@@ -1024,6 +1025,12 @@ export type ExtensionProtoSchemaContracts = [
   Expect<SchemaOutputExtendsProto<typeof OrderSchemas.BuyerSchema, ProtoBuyer>>,
   Expect<
     SchemaOutputExtendsProto<typeof CommerceSchemas.CommerceOrderItemSchema, ProtoCommerceOrderItem>
+  >,
+  Expect<
+    SchemaOutputExtendsProto<
+      typeof CommerceSchemas.CommerceOrderClaimabilitySchema,
+      ProtoCommerceOrderClaimability
+    >
   >,
   Expect<SchemaOutputExtendsProto<typeof CommerceSchemas.CommerceOrderSchema, ProtoCommerceOrder>>,
   Expect<

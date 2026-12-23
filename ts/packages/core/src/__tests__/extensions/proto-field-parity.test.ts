@@ -276,6 +276,7 @@ import {
 } from "../../extensions/wms.js";
 import {
   CommerceOrderBundleItemSchema,
+  CommerceOrderClaimabilitySchema,
   CommerceOrderItemSchema,
   CommerceOrderSchema,
   CommerceIdentifierSchema,
@@ -892,6 +893,12 @@ const contracts: Contract[] = [
     CommerceOrderBundleItemSchema,
     "extension",
     "CommerceOrderBundleItem"
+  ),
+  contract(
+    "CommerceOrderClaimability",
+    CommerceOrderClaimabilitySchema,
+    "extension",
+    "CommerceOrderClaimability"
   ),
   contract("CommerceOrder", CommerceOrderSchema, "extension", "CommerceOrder"),
   contract("CommerceIdentifier", CommerceIdentifierSchema, "extension", "CommerceIdentifier"),

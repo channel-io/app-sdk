@@ -22,6 +22,9 @@ const (
 type Order = sdkv1.CommerceOrder
 type OrderItem = sdkv1.CommerceOrderItem
 type OrderBundleItem = sdkv1.CommerceOrderBundleItem
+
+// 주문 단위 클레임 가능 여부. 상품 단위 판정은 Claimability 다.
+type OrderClaimability = sdkv1.CommerceOrderClaimability
 type Identifier = sdkv1.CommerceIdentifier
 type AppCapabilities = sdkv1.CommerceAppCapabilities
 type GetOrdersInput = sdkv1.CommerceGetOrdersInput

@@ -49,6 +49,17 @@ value is already part of `payment.discountAmount`, so do not add the two. An app
 discounted unit price as `amount` omits `discountAmount`, so the discount is not taken off twice. Send `0`
 when the item has no discount, and omit the field when the app cannot tell the item's discount.
 
+An order may carry `claimability` for constraints that apply to the whole order. Set
+`claimability.partialCancelable` to `false` when the order can only be canceled as a whole (for
+example, an unpaid order whose mall cancels only when every item is requested), and put the reason
+a manager sees in `nonPartialCancelableReason`. Leave `partialCancelable` unset when the app does
+not judge it; an unset value and `false` mean different things. Per-item constraints stay in
+`items[].claimability`.
+
+An `allowedValues` entry in an action's `fieldConfigs` may set `descriptionRequired: true`. It means
+that choosing this value makes the paired detail input required: for `reason.type`, that is
+`reason.description`. Omit it for values whose detail input stays optional.
+
 `getProducts` is a catalog read, not a search. Its `searchFilter` accepts `productId` (one id or
 several), `state`, and `createdAt`; advertise the keys you accept as the enum `allowedValues` of
 `getProductsOptions.fieldConfigs["searchFilter.key"]`, reject any other key, and do not accept

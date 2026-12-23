@@ -1418,7 +1418,14 @@ export interface Order {
 
 export interface OrderAllowedValue {
   value?: string | undefined;
-  label?: string | undefined;
+  label?:
+    | string
+    | undefined;
+  /**
+   * 이 값을 고르면 짝이 되는 상세 입력이 필수다(reason.type 이면 reason.description).
+   * 비어 있으면 상세 입력은 선택이다.
+   */
+  descriptionRequired?: boolean | undefined;
 }
 
 export interface OrderFieldConfig {
@@ -1669,6 +1676,19 @@ export interface CommerceOrderBundleItem {
   productCode?: string | undefined;
 }
 
+/** 주문 단위로만 판정되는 클레임 가능 여부. 상품 단위 판정은 CommerceOrderItem.claimability 다. */
+export interface CommerceOrderClaimability {
+  /**
+   * false 면 이 주문은 일부 상품만 취소할 수 없고 주문 전체만 취소할 수 있다. 상품 단위
+   * cancelable 과 같은 이유로 optional 이다: 비어 있으면 앱이 판정하지 않았다는 뜻이다.
+   */
+  partialCancelable?:
+    | boolean
+    | undefined;
+  /** partial_cancelable 이 false 일 때 매니저에게 보일 사유. 사유를 주지 않으면 비운다. */
+  nonPartialCancelableReason?: string | undefined;
+}
+
 export interface CommerceOrder {
   id?: string | undefined;
   title?: string | undefined;
@@ -1730,6 +1750,7 @@ export interface CommerceOrder {
    * CommerceProduct.tags 로 따로 나간다.
    */
   tags?: string[] | undefined;
+  claimability?: CommerceOrderClaimability | undefined;
 }
 
 export interface CommerceGetOrdersInput {

@@ -48,6 +48,16 @@ err := app.Use(commerce.Extension().
 省略します。割引がないと分かっているときは `0` を、アイテムの割引を app が知り得ない
 ときはフィールドを省略します。
 
+注文全体にかかる制約は注文の `claimability` に載せます。注文全体でしかキャンセルできない注文
+（例: すべての品目を指定しないとキャンセルできない入金前の注文）では `claimability.partialCancelable`
+を `false` にし、マネージャーに見せる理由を `nonPartialCancelableReason` に入れます。app が判定しない
+場合は `partialCancelable` を空のままにします。空と `false` は意味が異なります。品目単位の制約は
+引き続き `items[].claimability` に載せます。
+
+アクションの `fieldConfigs` の `allowedValues` 項目には `descriptionRequired: true` を置けます。その値を
+選ぶと対になる詳細入力が必須になるという意味です。`reason.type` なら `reason.description` です。
+詳細入力が任意の値では省略します。
+
 `getProducts` は検索ではなくカタログ取得です。`searchFilter` は `productId`（単一・複数 id）・
 `state`・`createdAt` を受け取ります。受け取るキーは `getProductsOptions.fieldConfigs["searchFilter.key"]`
 の enum `allowedValues` で告知し、それ以外のキーは拒否し、`name` は受け取りません。`since` には

@@ -205,3 +205,64 @@ func TestGetProductsKeepsZeroValuesAndOmitsUnsetFields(t *testing.T) {
 		t.Fatalf("expected explicit useInventory false kept, got %+v", unmanagedVariant)
 	}
 }
+
+func TestOrderClaimabilityAndDescriptionRequiredSerialize(t *testing.T) {
+	notPartial := false
+	required := true
+	app := appsdk.New(appsdk.Options{AppID: "app"})
+	if err := app.Use(commerce.Extension().
+		GetAppConfigs(func(_ context.Context, _ appsdk.Context, _ *commerce.GetAppConfigsInput) (*commerce.GetAppConfigsOutput, error) {
+			return &commerce.GetAppConfigsOutput{AppCapabilities: &commerce.AppCapabilities{
+				RequestCancelOrderOptions: &commerce.OperationOptions{
+					FieldConfigs: map[string]*commerce.FieldConfig{
+						"reason.type": {Type: "enum", AllowedValues: []*commerce.AllowedValue{
+							{Value: "change_mind", Label: "Changed mind"},
+							{Value: "etc", Label: "Other", DescriptionRequired: &required},
+						}},
+					},
+				},
+			}}, nil
+		}).
+		GetOrders(func(_ context.Context, _ appsdk.Context, _ *commerce.GetOrdersInput) (*commerce.GetOrdersOutput, error) {
+			return &commerce.GetOrdersOutput{Orders: []*commerce.Order{
+				{Id: "unjudged"},
+				{Id: "whole-only", Claimability: &commerce.OrderClaimability{
+					PartialCancelable:          &notPartial,
+					NonPartialCancelableReason: "unpaid orders cancel as a whole",
+				}},
+			}}, nil
+		}),
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	call := func(method string) map[string]any {
+		res := app.HandleRequest(context.Background(), appsdk.FunctionRequest{Method: method, Params: json.RawMessage(`{}`)})
+		if res.Error != nil {
+			t.Fatalf("unexpected error: %+v", res.Error)
+		}
+		var out map[string]any
+		if err := json.Unmarshal(res.Result, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	orders := call(commerce.FunctionGetOrders)["orders"].([]any)
+	if _, present := orders[0].(map[string]any)["claimability"]; present {
+		t.Fatalf("expected unset claimability omitted, got %+v", orders[0])
+	}
+	got := orders[1].(map[string]any)["claimability"]
+	want := map[string]any{"partialCancelable": false, "nonPartialCancelableReason": "unpaid orders cancel as a whole"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("expected explicit false kept under camelCase keys, got %+v", got)
+	}
+
+	values := call(commerce.FunctionGetAppConfigs)["appCapabilities"].(map[string]any)["requestCancelOrderOptions"].(map[string]any)["fieldConfigs"].(map[string]any)["reason.type"].(map[string]any)["allowedValues"].([]any)
+	if _, present := values[0].(map[string]any)["descriptionRequired"]; present {
+		t.Fatalf("expected unset descriptionRequired omitted, got %+v", values[0])
+	}
+	if values[1].(map[string]any)["descriptionRequired"] != true {
+		t.Fatalf("expected descriptionRequired on etc, got %+v", values[1])
+	}
+}

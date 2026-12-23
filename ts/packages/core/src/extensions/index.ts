@@ -517,6 +517,7 @@ export {
 // Commerce Extension Schemas (v1)
 export {
   CommerceOrderItemSchema,
+  CommerceOrderClaimabilitySchema,
   CommerceOrderSchema,
   CommerceIdentifierSchema,
   CommerceGetOrdersInputSchema,
@@ -551,6 +552,7 @@ export {
   type CommerceSearchProductOutput,
   CommerceGetProductsOutputSchema,
   type CommerceOrderItem,
+  type CommerceOrderClaimability,
   type CommerceOrder,
   type CommerceIdentifier,
   type CommerceGetOrdersInput,
