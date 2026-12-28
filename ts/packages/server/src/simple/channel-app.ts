@@ -14,7 +14,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { z } from "zod";
-import { zodToJsonSchema } from "@channel.io/app-sdk-core";
+import { getExtensionInputJsonSchema } from "@channel.io/app-sdk-core";
 import type {
   Context,
   FunctionCallRequest,
@@ -133,7 +133,8 @@ export class ChannelApp {
     options: { description?: string } | undefined,
     test: boolean
   ): this {
-    const inputJsonSchema = zodToJsonSchema(inputSchema);
+    const fullName = name.startsWith("extension.") ? name : `extension.${name}`;
+    const inputJsonSchema = getExtensionInputJsonSchema(fullName, inputSchema);
 
     const def: SimpleFunctionDefinition = {
       name,
@@ -141,7 +142,6 @@ export class ChannelApp {
       inputJsonSchema,
       test,
       handler: async (ctx, params) => {
-        const fullName = name.startsWith("extension.") ? name : `extension.${name}`;
         const validated = parseFunctionInputParams(fullName, inputSchema, params);
         return handler(ctx, validated);
       },
@@ -304,7 +304,7 @@ class ChannelAppSimpleService implements OnModuleInit {
 
     for (const func of functionDefinitions) {
       const schema: FunctionSchema = {
-        name: `extension.${func.name}`,
+        name: func.name.startsWith("extension.") ? func.name : `extension.${func.name}`,
         inputSchema: func.inputJsonSchema,
       };
 

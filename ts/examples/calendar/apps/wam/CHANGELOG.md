@@ -1,5 +1,11 @@
 # @calendar-example/wam
 
+## 0.0.47
+
+### Patch Changes
+
+- @channel.io/app-sdk-wam@0.49.0
+
 ## 0.0.46
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 import { Injectable, type OnModuleInit, Logger, type Type } from "@nestjs/common";
 import { DiscoveryService, Reflector } from "@nestjs/core";
-import { zodToJsonSchema } from "@channel.io/app-sdk-core";
+import { getExtensionInputJsonSchema, zodToJsonSchema } from "@channel.io/app-sdk-core";
 import type { z } from "zod";
 import {
   EXTENSION_METADATA,
@@ -156,7 +156,9 @@ export class ExtensionDiscoveryService implements OnModuleInit {
       const fullName = namePrefix ? `${namePrefix}.${funcMeta.name}` : funcMeta.name;
 
       // Convert schemas to JSON Schema
-      const inputJsonSchema = inputSchema ? zodToJsonSchema(inputSchema) : undefined;
+      const inputJsonSchema = inputSchema
+        ? getExtensionInputJsonSchema(fullName, inputSchema)
+        : undefined;
       const outputJsonSchema = outputSchema ? zodToJsonSchema(outputSchema) : undefined;
 
       // Create bound handler with parameter injection

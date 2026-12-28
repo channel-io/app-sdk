@@ -6,6 +6,10 @@ import type {
   IssueGetCreateSchemaOutput,
   IssueCreateIssueInput,
   IssueCreateIssueOutput,
+  IssueGetUpdateSchemaInput,
+  IssueGetUpdateSchemaOutput,
+  IssueUpdateIssueInput,
+  IssueUpdateIssueOutput,
   IssueSubscriptionStartInput,
   IssueSubscriptionStartOutput,
   IssueSubscriptionStopInput,
@@ -54,4 +58,13 @@ export interface IssueCreateExtensionInterface {
 /** Optional function, implemented independently of the creation group. */
 export interface IssueCommentExtensionInterface {
   createComment(ctx: Context, input: IssueCreateCommentInput): Promise<IssueCreateCommentOutput>;
+}
+
+/** Optional group, implemented in addition to IssueExtensionInterface. */
+export interface IssueUpdateExtensionInterface {
+  getUpdateSchema(
+    ctx: Context,
+    input: IssueGetUpdateSchemaInput
+  ): Promise<IssueGetUpdateSchemaOutput>;
+  updateIssue(ctx: Context, input: IssueUpdateIssueInput): Promise<IssueUpdateIssueOutput>;
 }
