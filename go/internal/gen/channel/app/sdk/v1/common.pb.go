@@ -379,6 +379,8 @@ const (
 	MessageOption_MESSAGE_OPTION_SILENT_TO_MANAGER MessageOption = 9
 	// buf:lint:ignore ENUM_VALUE_PREFIX
 	MessageOption_MESSAGE_OPTION_SILENT_TO_USER MessageOption = 10
+	// buf:lint:ignore ENUM_VALUE_PREFIX
+	MessageOption_MESSAGE_OPTION_DO_NOT_TRIGGER_ALF MessageOption = 11
 )
 
 // Enum value maps for MessageOption.
@@ -395,6 +397,7 @@ var (
 		8:  "MESSAGE_OPTION_PRIVATE",
 		9:  "MESSAGE_OPTION_SILENT_TO_MANAGER",
 		10: "MESSAGE_OPTION_SILENT_TO_USER",
+		11: "MESSAGE_OPTION_DO_NOT_TRIGGER_ALF",
 	}
 	MessageOption_value = map[string]int32{
 		"MESSAGE_OPTION_UNSPECIFIED":        0,
@@ -408,6 +411,7 @@ var (
 		"MESSAGE_OPTION_PRIVATE":            8,
 		"MESSAGE_OPTION_SILENT_TO_MANAGER":  9,
 		"MESSAGE_OPTION_SILENT_TO_USER":     10,
+		"MESSAGE_OPTION_DO_NOT_TRIGGER_ALF": 11,
 	}
 )
 
@@ -3328,7 +3332,7 @@ const file_channel_app_sdk_v1_common_proto_rawDesc = "" +
 	"\x19MESSAGE_COLOR_VARIANT_RED\x10\x04\x12\x1f\n" +
 	"\x1bMESSAGE_COLOR_VARIANT_BLACK\x10\x05\x12\x1e\n" +
 	"\x1aMESSAGE_COLOR_VARIANT_PINK\x10\x06\x12 \n" +
-	"\x1cMESSAGE_COLOR_VARIANT_PURPLE\x10\a*\x89\x03\n" +
+	"\x1cMESSAGE_COLOR_VARIANT_PURPLE\x10\a*\xb0\x03\n" +
 	"\rMessageOption\x12\x1e\n" +
 	"\x1aMESSAGE_OPTION_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dMESSAGE_OPTION_ACT_AS_MANAGER\x10\x01\x12%\n" +
@@ -3341,7 +3345,8 @@ const file_channel_app_sdk_v1_common_proto_rawDesc = "" +
 	"\x16MESSAGE_OPTION_PRIVATE\x10\b\x12$\n" +
 	" MESSAGE_OPTION_SILENT_TO_MANAGER\x10\t\x12!\n" +
 	"\x1dMESSAGE_OPTION_SILENT_TO_USER\x10\n" +
-	"*\x95\x01\n" +
+	"\x12%\n" +
+	"!MESSAGE_OPTION_DO_NOT_TRIGGER_ALF\x10\v*\x95\x01\n" +
 	"\x11MessageAlertLevel\x12#\n" +
 	"\x1fMESSAGE_ALERT_LEVEL_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19MESSAGE_ALERT_LEVEL_ALERT\x10\x01\x12\x1e\n" +

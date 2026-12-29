@@ -83,6 +83,10 @@ Prefer a typed client or proxy method. If the SDK exposes no wrapper for a publi
 use `native.CallNative[T]` to retain typed decoding, or `client.CallNativeFunction` when the result
 must remain raw JSON. Do not build a second HTTP transport in the app.
 
+When calling `writeUserChatMessageAsUser` through `native.CallNative`, pass option names in
+`dto.options`, for example `[]string{messaging.MessageOptionDoNotTriggerAlf.String()}`.
+Passing the enum directly makes `encoding/json` send a number that the API may interpret as a different option.
+
 ## Errors And Logging
 
 The client returns errors for transport failures, non-success status, response decoding, and Function error envelopes. Wrap errors with operation context, but do not log request bodies, access/refresh tokens, provider credentials, or customer data.

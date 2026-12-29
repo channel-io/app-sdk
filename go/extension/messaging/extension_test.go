@@ -3,6 +3,7 @@ package messaging_test
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/channel-io/app-sdk/go/appsdk"
@@ -19,7 +20,8 @@ func TestExtensionRegistersProtoHandlers(t *testing.T) {
 			if in.GetUserChat().GetVersion() != 5 {
 				t.Fatalf("expected protobuf JSON uint64 string to decode, got %d", in.GetUserChat().GetVersion())
 			}
-			if got := in.GetMessage().GetOptions(); len(got) != 1 || got[0] != messaging.MessageOptionPrivate {
+			want := []messaging.MessageOption{messaging.MessageOptionPrivate, messaging.MessageOptionDoNotTriggerAlf}
+			if got := in.GetMessage().GetOptions(); !slices.Equal(got, want) {
 				t.Fatalf("unexpected message options: %v", got)
 			}
 			errorCode := int32(91999)
@@ -64,7 +66,7 @@ func TestExtensionRegistersProtoHandlers(t *testing.T) {
 				"personId": "user-1",
 				"language": "ko",
 				"createdAt": "2026-04-09T11:47:05Z",
-				"options": ["MESSAGE_OPTION_PRIVATE"],
+				"options": ["MESSAGE_OPTION_PRIVATE", "MESSAGE_OPTION_DO_NOT_TRIGGER_ALF"],
 				"writingType": "WRITING_TYPE_STANDARD"
 			}
 		}`),

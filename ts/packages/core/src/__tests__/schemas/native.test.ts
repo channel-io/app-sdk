@@ -46,6 +46,11 @@ describe("native function schemas", () => {
     expect(nativeFunctionSchemaDefinitions).toHaveLength(10);
   });
 
+  it("accepts the ALF trigger option when writing a user chat message as a user", () => {
+    type Params = NativeFunctionParams<"writeUserChatMessageAsUser">;
+    expectTypeOf<["MESSAGE_OPTION_DO_NOT_TRIGGER_ALF"]>().toExtend<Params["dto"]["options"]>();
+  });
+
   it("validates createAppDataTable input", () => {
     expect(() =>
       NativeCreateAppDataTableParamsSchema.parse({
