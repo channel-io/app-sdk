@@ -110,6 +110,8 @@ enum MessageOption {
   MESSAGE_OPTION_SILENT_TO_MANAGER = 9;
   // buf:lint:ignore ENUM_VALUE_PREFIX
   MESSAGE_OPTION_SILENT_TO_USER = 10;
+  // buf:lint:ignore ENUM_VALUE_PREFIX
+  MESSAGE_OPTION_DO_NOT_TRIGGER_ALF = 11;
 }
 
 enum MessageAlertLevel {

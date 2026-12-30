@@ -14,6 +14,7 @@ const (
 	FunctionRequestExchangeOrder  = "extension.commerce.order.requestExchangeOrder"
 	FunctionGetExchangeableItems  = "extension.commerce.order.getExchangeableItems"
 	FunctionChangeShippingAddress = "extension.commerce.order.changeShippingAddress"
+	FunctionCreateOrder           = "extension.commerce.order.createOrder"
 	FunctionGetProducts           = "extension.commerce.product.getProducts"
 	FunctionSearchProduct         = "extension.commerce.product.searchProduct"
 )
@@ -38,6 +39,47 @@ type GetExchangeableItemsOutput = sdkv1.CommerceGetExchangeableItemsOutput
 type ChangeShippingAddressInput = sdkv1.CommerceChangeShippingAddressInput
 type GetProductsInput = sdkv1.CommerceGetProductsInput
 type GetProductsOutput = sdkv1.CommerceGetProductsOutput
+type ResultBody = sdkv1.CommerceResultBody
+
+// 주문 생성. 주문자·수령인은 필수 칸과 빈 칸을 채우는 규칙이 달라 Buyer·Address 와 따로 둔다.
+type CreateOrderInput = sdkv1.CommerceCreateOrderInput
+type CreateOrderOutput = sdkv1.CommerceCreateOrderOutput
+type CreateOrderItem = sdkv1.CommerceCreateOrderItem
+type CreateOrderOrderer = sdkv1.CommerceCreateOrderOrderer
+type CreateOrderReceiver = sdkv1.CommerceCreateOrderReceiver
+type CreateOrderPayment = sdkv1.CommerceCreateOrderPayment
+type CreatedOrder = sdkv1.CommerceCreatedOrder
+
+// createOrder 결제 수단 표준 값. 몰 원문 이름은 allowedValues 의 label 에만 둔다.
+const CreateOrderPaymentMethodBankTransfer = "bankTransfer"
+
+// createOrder 사유 코드 공용 목록. 출력은 열린 문자열이라 SDK 가 검증하지 않는다 — 오타 방지용이다.
+const (
+	CreateOrderReasonCodeCallerNotAllowed        = "CALLER_NOT_ALLOWED"
+	CreateOrderReasonCodeFeatureDisabled         = "FEATURE_DISABLED"
+	CreateOrderReasonCodeNotConnected            = "NOT_CONNECTED"
+	CreateOrderReasonCodeNotConfigured           = "NOT_CONFIGURED"
+	CreateOrderReasonCodeInvalidRequest          = "INVALID_REQUEST"
+	CreateOrderReasonCodeConfirmationRequired    = "CONFIRMATION_REQUIRED"
+	CreateOrderReasonCodeConfirmationInvalid     = "CONFIRMATION_INVALID"
+	CreateOrderReasonCodeConfirmationExpired     = "CONFIRMATION_EXPIRED"
+	CreateOrderReasonCodeConfirmationTooEarly    = "CONFIRMATION_TOO_EARLY"
+	CreateOrderReasonCodeConfirmationUnavailable = "CONFIRMATION_UNAVAILABLE"
+	CreateOrderReasonCodeRateLimited             = "RATE_LIMITED"
+	CreateOrderReasonCodeRateLimitUnavailable    = "RATE_LIMIT_UNAVAILABLE"
+	CreateOrderReasonCodeInvalidProduct          = "INVALID_PRODUCT"
+	CreateOrderReasonCodeOptionRequired          = "OPTION_REQUIRED"
+	CreateOrderReasonCodeInvalidVariant          = "INVALID_VARIANT"
+	CreateOrderReasonCodeOptionUnsupported       = "OPTION_UNSUPPORTED"
+	CreateOrderReasonCodeOutOfStock              = "OUT_OF_STOCK"
+	CreateOrderReasonCodeAmountMismatch          = "AMOUNT_MISMATCH"
+	CreateOrderReasonCodeDuplicateOrder          = "DUPLICATE_ORDER"
+	CreateOrderReasonCodeInProgress              = "IN_PROGRESS"
+	CreateOrderReasonCodeIdempotencyKeyReused    = "IDEMPOTENCY_KEY_REUSED"
+	CreateOrderReasonCodeUnreachable             = "UNREACHABLE"
+	CreateOrderReasonCodeUnexpectedResponse      = "UNEXPECTED_RESPONSE"
+	CreateOrderReasonCodeAmbiguous               = "AMBIGUOUS"
+)
 
 // Search types preserve Cafe24's size/amount/quantity contract.
 type SearchProductInput = sdkv1.CommerceSearchProductInput
