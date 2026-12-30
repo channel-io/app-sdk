@@ -47,6 +47,7 @@ export const AlfProtoSchema = z.object({
   handlingId: z.string().optional(),
   references: z.array(z.record(z.string(), z.any())).optional(),
   mentionAlfAnswered: z.boolean().optional(),
+  alfSessionId: z.string().optional(),
 }) satisfies z.ZodType<pb.Alf>;
 export type AlfProto = z.infer<typeof AlfProtoSchema>;
 
