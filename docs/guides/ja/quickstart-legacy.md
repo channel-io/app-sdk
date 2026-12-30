@@ -141,7 +141,7 @@ Developer portal から private app をテスト Channel にインストール�
 
 ## 6. Go を使う場合
 
-Go を使う場合は TypeScript の代わりにこの手順を実行します。Go 1.25 と、WAM build 用の Node.js および Corepack が必要です。
+Go を使う場合は TypeScript の代わりにこの手順を実行します。Go 1.26 と、WAM build 用の Node.js および Corepack が必要です。
 
 ```bash
 git clone https://github.com/channel-io/app-tutorial.git

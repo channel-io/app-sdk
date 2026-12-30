@@ -141,7 +141,7 @@ Function Endpoint 뒤에 `/v1`을 붙이거나 WAM Endpoint 뒤에 `/tutorial`�
 
 ## 6. Go로 진행하기
 
-Go를 사용한다면 TypeScript 대신 이 절차를 진행합니다. Go 1.25와 WAM build를 위한 Node.js 및 Corepack이 필요합니다.
+Go를 사용한다면 TypeScript 대신 이 절차를 진행합니다. Go 1.26와 WAM build를 위한 Node.js 및 Corepack이 필요합니다.
 
 ```bash
 git clone https://github.com/channel-io/app-tutorial.git
