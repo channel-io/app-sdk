@@ -27,6 +27,7 @@ func newExtension() appsdk.Extension {
 		RequestExchangeOrder(zero[commerce.ExchangeOrderInput, commerce.ActionResult]()).
 		GetExchangeableItems(zero[commerce.GetExchangeableItemsInput, commerce.GetExchangeableItemsOutput]()).
 		ChangeShippingAddress(zero[commerce.ChangeShippingAddressInput, commerce.ActionResult]()).
+		CreateOrder(zero[commerce.CreateOrderInput, commerce.CreateOrderOutput]()).
 		GetProducts(zero[commerce.GetProductsInput, commerce.GetProductsOutput]())
 }
 
@@ -36,8 +37,8 @@ func TestExtensionRegistersFunctions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := len(app.Methods()); got != 9 {
-		t.Fatalf("expected 9 methods, got %d", got)
+	if got := len(app.Methods()); got != 10 {
+		t.Fatalf("expected 10 methods, got %d", got)
 	}
 
 	targets := app.AutoRegisterTargets()
@@ -62,6 +63,7 @@ func TestSchemasMatchCanonicalRegistry(t *testing.T) {
 		commerce.FunctionRequestExchangeOrder,
 		commerce.FunctionGetExchangeableItems,
 		commerce.FunctionChangeShippingAddress,
+		commerce.FunctionCreateOrder,
 		commerce.FunctionGetProducts,
 	}
 
