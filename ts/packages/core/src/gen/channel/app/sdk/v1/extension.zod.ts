@@ -1263,6 +1263,7 @@ export type OrderProto = z.infer<typeof OrderProtoSchema>;
 export const OrderAllowedValueProtoSchema = z.object({
   value: z.string().optional(),
   label: z.string().optional(),
+  descriptionRequired: z.boolean().optional(),
 }) satisfies z.ZodType<pb.OrderAllowedValue>;
 export type OrderAllowedValueProto = z.infer<typeof OrderAllowedValueProtoSchema>;
 
@@ -1442,6 +1443,12 @@ export const CommerceOrderBundleItemProtoSchema = z.object({
 }) satisfies z.ZodType<pb.CommerceOrderBundleItem>;
 export type CommerceOrderBundleItemProto = z.infer<typeof CommerceOrderBundleItemProtoSchema>;
 
+export const CommerceOrderClaimabilityProtoSchema = z.object({
+  partialCancelable: z.boolean().optional(),
+  nonPartialCancelableReason: z.string().optional(),
+}) satisfies z.ZodType<pb.CommerceOrderClaimability>;
+export type CommerceOrderClaimabilityProto = z.infer<typeof CommerceOrderClaimabilityProtoSchema>;
+
 export const CommerceOrderProtoSchema = z.object({
   id: z.string().optional(),
   title: z.string().optional(),
@@ -1471,6 +1478,7 @@ export const CommerceOrderProtoSchema = z.object({
   marketId: z.string().optional(),
   marketOrderNo: z.string().optional(),
   tags: z.array(z.string()).optional(),
+  claimability: z.lazy(() => CommerceOrderClaimabilityProtoSchema).optional(),
 }) satisfies z.ZodType<pb.CommerceOrder>;
 export type CommerceOrderProto = z.infer<typeof CommerceOrderProtoSchema>;
 
